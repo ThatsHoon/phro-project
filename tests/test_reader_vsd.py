@@ -1865,6 +1865,241 @@ def test_no_visio_stream_routes():
             assert lines(doc.blocks[0]) == ["hi"]
 
 
+
+OWN, NO = 0xFFFFFFFD, 0xFFFFFFFE  # a cell's formula ref: its own block, none
+
+
+def literal(index, text, kind=2, version=11, codec="cp1252"):
+    """A formula block of one string literal: its length (u32, v5 u16; itself counted), the kind (2: the cell's
+    formula), the cell index, 0x60, the character count, the characters (UTF-16LE and two NULs; v5 and v6 8-bit in
+    `codec` and one NUL), 0xFE."""
+    head = "<HBBBB" if version == 5 else "<IBBBB"
+    raw = text.encode("utf-16-le") + b"\x00\x00" if version == 11 else text.encode(codec) + b"\x00"
+    return struct.pack(head, struct.calcsize(head) + len(raw) + 1, kind, index, 0x60, len(text)) + raw + b"\xfe"
+
+
+def formula(index, tokens=b"\x62\x05\x00\xfe", kind=2, version=11):
+    """A formula block of other tokens (by default the integer 5)."""
+    head = "<HBB" if version == 5 else "<IBB"
+    return struct.pack(head, struct.calcsize(head) + len(tokens), kind, index) + tokens
+
+
+def prop(value=None, label=None, unit=None, invisible=False, blocks=(), raw_value=None, version=11, lang=0x0409,
+         codec="cp1252"):
+    """A 0xB6 chunk's data (a Shape Data row): the unit at 0 and the value's double at 1 (for a string, -3: its block
+    holds it), the formula refs of cells 1-4 at 9 (u32; v5 s16), then (v6 and v11) the type at 25, the flags at 27 (1:
+    Invisible), the language at 28 and the blocks from 36; v5 the type at 17, the flags at 19, the language at 20 and
+    the blocks from 26. A str value is a literal in a cell-0 block, a float the double with a cell-0 formula; None has
+    no cell-0 block (with `raw_value` the double anyway)."""
+    v5 = version == 5
+    d = bytearray(26 if v5 else 36)
+    if isinstance(value, str):
+        d[0] = 0xE8 if unit is None else unit
+        struct.pack_into("<I", d, 1, OWN)
+    else:
+        d[0] = 0x20 if unit is None else unit
+        struct.pack_into("<d", d, 1, value if value is not None else raw_value or 0.0)
+    refs = (NO, OWN if label is not None else NO, NO, NO)
+    struct.pack_into("<4H" if v5 else "<4I", d, 9, *(r & 0xFFFF if v5 else r for r in refs))
+    d[19 if v5 else 27] = 1 if invisible else 0
+    struct.pack_into("<H", d, 20 if v5 else 28, lang)
+    kw = {"version": version, "codec": codec}
+    out = bytes(d) + (literal(2, label, **kw) if label is not None else b"")
+    if isinstance(value, str):
+        out += literal(0, value, **kw)
+    elif value is not None:
+        out += formula(0, version=version)
+    return out + b"".join(blocks)
+
+
+def link(description=None, address=None, sub=None, blocks=(), version=11):
+    """A 0xC4 chunk's data (a Hyperlink row, v6 and v11): the cells' refs and flags, the blocks from 46: Description
+    (cell 0), Address (1), SubAddress (2)."""
+    out = bytes(46)
+    for i, v in enumerate((description, address, sub)):
+        if v is not None:
+            out += literal(i, v, version=version)
+    return out + b"".join(blocks)
+
+
+def rows(*chunks):
+    """A shape's "chunks" of Shape Data (("p", row id, data)) and hyperlink (("l", row id, data)) rows."""
+    return [(0xB6 if k == "p" else 0xC4, d, {"cid": rid, "level": 3}) for k, rid, d in chunks]
+
+
+def test_shape_data_and_hyperlinks_follow_the_shape_s_text():
+    # vsdx's lines: `label: value` (no label: the value alone), then `Link: description address#subaddress`. A value
+    # is the cell-0 formula's: a string literal, else the row's number (as Python writes it, a whole one without
+    # ".0"; a date as vsdx writes it; a unit's value in that unit). No cell-0 formula (a blank row), a blank string,
+    # an Invisible row, a kind-3 block (the cells a formula feeds) and a link with no address hold nothing shown
+    data = rows(("p", 1, prop("10.0.0.5", "IP")), ("p", 2, prop("loose")),
+                ("p", 3, prop(None, "Spare", raw_value=7.0, blocks=[formula(0, kind=3)])),
+                ("p", 4, prop("s3cret", "Key", invisible=True)), ("p", 5, prop(2.5, "Load")),
+                ("p", 6, prop(3.0, "Count")), ("p", 7, prop(1.0, "Ask", unit=0x61)),
+                ("p", 8, prop(45000.5, "Due", unit=40)), ("p", 9, prop(1.23456, "Gap", unit=70)),
+                ("p", 10, prop(0.25, "Share", unit=33)), ("p", 11, prop(" ", "Blank")),
+                ("p", 12, prop(1 / 3, "Third")),
+                ("l", 1, link("Runbook", "https://example.com/runbook", "")), ("l", 2, link(None, "f.vsd", "P-2")),
+                ("l", 3, link("Nowhere")), ("l", 4, link("Here", None, "Page-3")))
+    doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "Server", "pin": (0.0, 9.0), "chunks": data},
+                                         {"id": 2, "text": "Below", "pin": (0.0, 1.0)}]}]))
+    assert lines(doc.blocks[0]) == [
+        "Server", "IP: 10.0.0.5", "loose", "Load: 2.5", "Count: 3", "Ask: 1", "Due: 2023-03-15T12:00:00",
+        "Gap: 31.357824 mm", "Share: 25%", "Third: 0.3333333333333333", "Link: Runbook https://example.com/runbook",
+        "Link: f.vsd#P-2", "Link: Here #Page-3", "Below"], lines(doc.blocks[0])
+    assert not ctx.skipped, ctx.skipped
+    # a shape with data alone is placed by it; the last chunk of a row id wins
+    data = rows(("p", 1, prop("old", "A")), ("p", 1, prop("new", "A")), ("l", 2, link(None, "x.vsd")))
+    doc, ctx = read(drawing([{"shapes": [{"id": 1, "chunks": data}]}]))
+    assert lines(doc.blocks[0]) == ["A: new", "Link: x.vsd"] and not ctx.skipped, lines(doc.blocks[0])
+
+
+def test_shape_data_merges_the_master_s_rows():
+    # as vsdx: the stencil shape's rows in its order, each cell the shape gives with a formula overriding, then the
+    # shape's new rows; a row's Invisible flag is the shape's own when it has the row. A stencil shape inheriting
+    # from another takes its rows the same way
+    master = rows(("p", 1, prop(None, "IP address")), ("p", 2, prop("Ops", "Owner")), ("l", 1, link("Docs", "d.htm")))
+    stencils = [[{"id": 2, "chunks": master}], [{"id": 3, "master": (0, 2), "chunks": rows(("p", 2, prop("Net")))}]]
+    shapes = [{"id": 1, "master": (0, 2), "pin": (0.0, 9.0), "chunks": rows(
+                  ("p", 9, prop("new", "Extra")), ("p", 1, prop("10.0.0.6")), ("l", 1, link(None, None, "Top")))},
+              {"id": 2, "master": (0, 2), "pin": (0.0, 8.0), "chunks": rows(("p", 2, prop(None, "Head")))},
+              {"id": 3, "master": (0, 2), "pin": (0.0, 7.0), "chunks": rows(("p", 2, prop(None, invisible=True)))},
+              {"id": 4, "master": (1, 3), "pin": (0.0, 6.0)}]
+    doc, ctx = read(drawing([{"shapes": shapes}], stencils=stencils))
+    assert lines(doc.blocks[0]) == ["IP address: 10.0.0.6", "Owner: Ops", "Extra: new", "Link: Docs d.htm#Top",
+                                    "Head: Ops", "Link: Docs d.htm", "Link: Docs d.htm",
+                                    "Owner: Net", "Link: Docs d.htm"], lines(doc.blocks[0])
+    assert not ctx.skipped, ctx.skipped
+
+
+def test_shape_data_is_the_diagram_node_s_data():
+    # in a page with connectors the lines follow the diagram under the node's id or the edge, never as a label
+    shapes = [{"id": 1, "text": "Server", "pin": (0.0, 9.0), "chunks": rows(("p", 1, prop("10.0.0.5", "IP")))},
+              {"id": 2, "text": "Store", "pin": (0.0, 5.0)},
+              {"id": 3, "text": "writes", "pin": (0.0, 7.0), "misc": misc(11, ends=(1, 2)),
+               "chunks": rows(("l", 1, link(None, "log.htm")))}]
+    doc, ctx = read(drawing([{"shapes": shapes}]))
+    assert lines(doc.blocks[0]) == ['flowchart TD\n  n1["Server"]\n  n2["Store"]\n  n1 -->|"writes"| n2', "n1:",
+                                    "IP: 10.0.0.5", "n1 --> n2:", "Link: log.htm"], lines(doc.blocks[0])
+    assert not ctx.skipped, ctx.skipped
+
+
+def test_shape_data_that_cannot_be_read_is_counted():
+    # a value or link cell whose formula is not one literal (a string's value is then not known), a row cut short, a
+    # block whose length breaks, and rows in a Visio 5 or 2000 file (not read) are counted `shape_data` once a shape;
+    # the shape's other rows are still read. An Invisible row is not read, so it counts nothing
+    bad = [prop(None, "Lost", unit=0xE8, blocks=[formula(0)]), prop("x", "Long")[:35],
+           prop("x", "Cut")[:-3], prop("x", "Tail") + struct.pack("<I", 8) + bytes(3), prop(math.nan, "NaN"),
+           prop(None, "Empty", unit=0xE8, blocks=[formula(0, b"")]), prop("x", None, blocks=[formula(2)]),
+           prop("x", "Four") + struct.pack("<I", 9), prop("x", "Five") + struct.pack("<IB", 5, 2),
+           prop(None, "NotLit", unit=0xE8, blocks=[formula(0, b"\x61\x01x\x00\x00\x00\xfe")]),
+           link("Desc", None, None, blocks=[formula(1)]), link("Desc", "a.htm")[:45]]
+    for i, data in enumerate(bad):
+        kind = "l" if i >= 10 else "p"
+        shapes = [{"id": 1, "text": "s", "chunks": rows((kind, 1, data), ("p", 2, prop("kept", "K")))},
+                  {"id": 2, "text": "t", "chunks": rows((kind, 1, data), (kind, 2, data))}]
+        doc, ctx = read(drawing([{"shapes": shapes}]))
+        assert lines(doc.blocks[0]) == ["s", "K: kept", "t"], (i, lines(doc.blocks[0]))
+        assert ctx.skipped == {"shape_data": 2}, (i, ctx.skipped)
+    # nor does a row with nothing shown: an Invisible one (broken too), a row or link with no blocks, a row with no
+    # value or a link with no address whose label or description is not known
+    for kind, data in (("p", prop(None, "Lost", unit=0xE8, invisible=True, blocks=[formula(0)])),
+                       ("p", prop("x", "Hid", invisible=True)[:-3]), ("p", prop()), ("l", link()),
+                       ("p", prop(blocks=[formula(2)])), ("l", link(blocks=[formula(0)]))):
+        doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "s", "chunks": rows((kind, 1, data))}]}]))
+        assert lines(doc.blocks[0]) == ["s"] and not ctx.skipped, (kind, data, ctx.skipped)
+    # trailing zero bytes end the blocks: nothing is lost
+    doc, ctx = read(drawing([{"shapes": [{"id": 1, "chunks": rows(("p", 1, prop("v", "L") + bytes(4)))}]}]))
+    assert lines(doc.blocks[0]) == ["L: v"] and not ctx.skipped, ctx.skipped
+    # a date past datetime's years is not known
+    doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "s", "chunks": rows(("p", 1, prop(1e9, "D", unit=40)))}]}]))
+    assert lines(doc.blocks[0]) == ["s"] and ctx.skipped == {"shape_data": 1}, ctx.skipped
+    # a Visio 5 hyperlink row is not read
+    doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "s", "chunks": rows(("l", 1, link(None, "a.htm")))}]}],
+                            version=5))
+    assert lines(doc.blocks[0]) == ["s"] and ctx.skipped == {"shape_data": 1}, ctx.skipped
+
+
+def test_shape_data_of_visio_5_and_2000():
+    # Visio 2000 (v6) keeps v11's layout with 8-bit literals (one NUL), in the row's language's code page (none:
+    # cp1252); Visio 5 the cell refs as s16, so the flags at 19, the language at 20 and the blocks from 26, each with
+    # a u16 length. Hyperlinks of v6 as v11's
+    for version in (6, 5):
+        data = rows(("p", 1, prop("Sélection", "Profondeur", version=version)),
+                    ("p", 2, prop("Мир", "Город", version=version, lang=0x0419, codec="cp1251")),
+                    ("p", 3, prop(2.5, "Cost", version=version)),
+                    ("p", 4, prop("hidden", "Class", invisible=True, version=version)),
+                    ("p", 5, prop(None, "Blank", version=version, blocks=[formula(1, kind=3, version=version)])))
+        if version == 6:
+            data += rows(("l", 1, link("Docs", "d.htm", "Top", version=6)))
+        doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "s", "chunks": data}]}], version=version))
+        want = ["s", "Profondeur: Sélection", "Город: Мир", "Cost: 2.5"]
+        want += ["Link: Docs d.htm#Top"] if version == 6 else []
+        assert lines(doc.blocks[0]) == want, (version, lines(doc.blocks[0]))
+        assert not ctx.skipped, (version, ctx.skipped)
+        # a literal of UTF-16's length in an 8-bit file is not one literal: not known
+        bad = prop(None, "L", unit=0xE8, version=version,
+                   blocks=[formula(0, b"\x60\x01x\x00\x00\x00\xfe", version=version)])
+        doc, ctx = read(drawing([{"shapes": [{"id": 1, "text": "s", "chunks": rows(("p", 1, bad))}]}], version=version))
+        assert lines(doc.blocks[0]) == ["s"] and ctx.skipped == {"shape_data": 1}, (version, ctx.skipped)
+
+
+def test_shape_data_bounds():
+    # SHAPE_ROWS rows a document, a shape's own rows and the rows it takes from its stencil shape: past it the shape's
+    # data is left out, counted `shape_data`; each line is charged to the room as shape text (its characters and
+    # LINE), past it left out and counted `text`; each block read is an item of the BIN_RECORDS meter
+    stencils = [[{"id": 1, "chunks": rows(("p", 1, prop("m", "M")), ("l", 1, link(None, "m.htm")))}]]
+    shapes = [{"id": 1, "text": "a", "pin": (0.0, 9.0), "chunks": rows(("p", 1, prop("1", "A")))},
+              {"id": 2, "text": "b", "pin": (0.0, 8.0), "master": (0, 1), "chunks": rows(("p", 2, prop("2", "B")))},
+              {"id": 3, "text": "c", "pin": (0.0, 7.0), "chunks": rows(("l", 1, link(None, "c.htm")))}]
+    old = limits.SHAPE_ROWS
+    try:
+        for room, want, lost in ((5, ["a", "A: 1", "b", "M: m", "B: 2", "Link: m.htm", "c", "Link: c.htm"], 0),
+                                 (4, ["a", "A: 1", "b", "M: m", "B: 2", "Link: m.htm", "c"], 1),
+                                 (3, ["a", "A: 1", "b", "c"], 2)):
+            limits.SHAPE_ROWS = room
+            doc, ctx = read(drawing([{"shapes": shapes}], stencils=stencils))
+            assert lines(doc.blocks[0]) == want, (room, lines(doc.blocks[0]))
+            assert ctx.skipped == ({"shape_data": lost} if lost else {}), (room, ctx.skipped)
+    finally:
+        limits.SHAPE_ROWS = old
+    one = [{"id": 1, "text": "a", "chunks": rows(("p", 1, prop("1", "A")), ("p", 2, prop("22", "B")))}]
+    old = limits.MAX_OUTPUT
+    try:
+        for room, want, lost in ((10 + 3 * vsdx.LINE, ["a", "A: 1", "B: 22"], 0),
+                                 (9 + 3 * vsdx.LINE, ["a", "A: 1"], 1)):
+            limits.MAX_OUTPUT = room
+            doc, ctx = read(drawing([{"shapes": one}]))
+            assert lines(doc.blocks[0]) == want, (room, lines(doc.blocks[0]))
+            assert ctx.skipped == ({"text": lost} if lost else {}), (room, ctx.skipped)
+    finally:
+        limits.MAX_OUTPUT = old
+    many = prop("22", "B", blocks=[formula(1, kind=3)] * 30)  # the walk's chunks stay well under the meter
+    old = limits.BIN_RECORDS
+    try:
+        for room, want, lost in ((36, ["a", "A: 1", "B: 22"], {}), (35, ["a", "A: 1"], {"record": 1, "shape_data": 1})):
+            limits.BIN_RECORDS = room
+            shape = {**one[0], "chunks": rows(("p", 1, prop("1", "A")), ("p", 2, many))}
+            doc, ctx = read(drawing([{"shapes": [shape]}]))
+            assert lines(doc.blocks[0]) == want and ctx.skipped == lost, (room, lines(doc.blocks[0]), ctx.skipped)
+    finally:
+        limits.BIN_RECORDS = old
+
+
+def test_stencil_rows_share_the_stencil_room():
+    # a stencil shape's rows are kept with its text, their characters charged to the stencil room: past it the
+    # stencil shape is lost and its inheritors count `stencil`; a stencil shape with rows alone keeps an entry
+    old = limits.MAX_OUTPUT
+    try:
+        limits.MAX_OUTPUT = 200
+        for filler, want, lost in ((179, ["L: " + "v" * 20], {}), (180, [], {"stencil": 1})):
+            stencils = [[{"id": 1, "text": "x" * filler}, {"id": 2, "chunks": rows(("p", 1, prop("v" * 20, "L")))}]]
+            doc, ctx = read(drawing([{"shapes": [{"master": (0, 2), "pin": (0.0, 8.0)}]}], stencils=stencils))
+            assert lines(doc.blocks[0]) == want and ctx.skipped == lost, (filler, lines(doc.blocks[0]), ctx.skipped)
+    finally:
+        limits.MAX_OUTPUT = old
+
+
 # -- measure: the hostile-input probes, all in memory
 
 def _walk_all(data):

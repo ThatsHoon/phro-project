@@ -107,6 +107,27 @@ ArcTo, 0x90 EllipticalArcTo, 0xA5 SplineStart, 0xA6 SplineKnot, 0xC1 PolylineTo,
 under `ctx.guard("shape")`, a failed `place` leaving the flow as it is. The project in a `_VBA_PROJECT_CUR` storage is read by
 containers.vba, never run.
 
+Shape Data and hyperlinks (libvisio reads neither; the layout as Apache POI's chunks_parse_cmds.tbl at
+47dcff769bb395034dddfd59c4609659b6dbc6a4 gives it, CustomProps 182 and Hyperlink 196, its offsets less the 19-byte
+chunk header, probed on the bench samples): a 0xB6 chunk is a Shape Data row and a 0xC4 a
+Hyperlink row of its shape, the chunk id the row's (the last chunk of an id wins). A 0xB6 holds the unit at 0, the
+row's number at 1, the refs of cells 1-4, then (v6 and v11) the type at 25, the flags at 27 (1: Invisible) and the
+language at 28; v5 its refs as s16, so its flags at 19 and its language at 20 (inferred: the v11 layout less the
+refs' bytes). Then come the formula blocks (from 36; v5 26; a 0xC4's from 46, v6 and v11), each a length (u32; v5
+u16) counting itself, the kind (2 the cell's own formula; others, such as 3 the cells it feeds, are passed over), the
+cell index and the tokens. A string literal is 0x60, the character count and the characters: UTF-16LE then two NULs,
+v5 and v6 8-bit in the row's language's code page (LID for none) then one NUL; then 0xFE. A row's Value (cell 0)
+with a formula of its own is its literal for a string unit (232), else the row's number: a date (unit 40) as vsdx's
+`YYYY-MM-DDTHH:MM:SS`, a unit `_UNITS` names in that unit, any other as Python writes it, a whole one without ".0";
+no formula of its own is no value. Its Label is cell 2. A Hyperlink row's Description, Address and SubAddress are
+cells 0, 1 and 2 (its Invisible flag is not known: every one is read). A shape's rows are its stencil shape's (kept
+with its entry, their characters charged to the stencil room, in its order) with each cell the shape gives a formula
+of its own overriding and the row's Invisible flag the shape's, then the shape's new rows, as vsdx merges them; then
+vsdx's lines (`label: value`, `Link: description address#subaddress`) follow the shape's text and picture in its slot
+and are its `data` in the diagram, never its label. A shown row whose cell this reader cannot know (a formula other
+than one literal for a string or a link, a number not finite, a date outside datetime's years, a row cut short, a
+block whose length breaks or the meter refuses, a Visio 5 hyperlink) is left out, counted `shape_data` once a shape.
+
 Background pages (readPage): the page chunk 0x15's u32 at 8 (v5 the s16 at 0) is the pointer index of its
 background page; a page naming another one that is a background page begins with `Background page: <name>`, and a
 background page with `Background of: <names>`, or `Background page` when none names it, as vsdx does.
@@ -128,8 +149,10 @@ it is left out. Each cut or refusal counts once, `text` for own text, `stencil` 
 picture; blank text never counts. Pictures: a DIB gets its file header from `officeart.dib_to_bmp` and becomes a PNG;
 each picture's emitted bytes are charged to `limits.IMAGE_BYTES` a document (past it counted `image`). Group chains
 deeper than `limits.MAX_DEPTH` are left out, counted `depth` once a page. Masters up to `vsdx.MASTERS` pages; edges up
-to the budget's room. Text and names are cut to their caps before they are decoded, and nothing is allocated from a
-declared count.
+to the budget's room. A page shape's rows, its own and its stencil shape's, count against `limits.SHAPE_ROWS` a
+document, past which its rows are not read (counted `shape_data`); each data line is charged to the room as shape text,
+its characters and LINE, past it left out and counted `text`; each formula block is one item of the meter. Text and
+names are cut to their caps before they are decoded, and nothing is allocated from a declared count.
 """
 import datetime
 import math
@@ -139,7 +162,7 @@ from .. import diagram, embedded, images, limits, officeart, text as textmod
 from ..containers import vba
 from ..containers.cfb import CfbError, Compound, is_cfb
 from ..limits import ReadError
-from ..model import Doc, Equation, Image, Para, Section
+from ..model import Doc, Equation, Image, Para, Section, Text
 from . import cfb_route, vsd_stream, vsdx, zip_route
 from .vsd_stream import Chunk
 
@@ -158,6 +181,12 @@ STRING_CELL, DATE_CELL = 232, 40
 UNKNOWN_FORMAT = 0xFFFF
 FONT_NAME = 256            # bytes of a FontIX name looked at for its charset suffix
 _D = struct.Struct("<d")
+# a Shape Data row (0xB6) by version: (where its formula blocks start, its flags byte, its language u16, the
+# struct of a block's length); a Hyperlink row's (0xC4) blocks start at LINK_BLOCKS (v6, v11)
+ROWS = {11: (36, 27, 28, "<I"), 6: (36, 27, 28, "<I"), 5: (26, 19, 20, "<H")}
+LINK_BLOCKS = 46
+LITERAL = 0x60
+_UNREAD = object()         # a cell whose formula holds a value this reader cannot know
 _BLANKS = b"\x00 \t\r\n"
 _SCAN = 1 << 16
 
@@ -317,10 +346,50 @@ def number(fmt: int, cell: int, value: float) -> str:
     return f"{value:.4f}"
 
 
+def _value(unit, value):
+    """A Shape Data row's number as text: a date as vsdx writes it, a value of a unit _UNITS names in that unit, any
+    other as Python writes it, a whole one without ".0"; _UNREAD when it is not finite or no date."""
+    if value is None:
+        return _UNREAD
+    if unit == DATE_CELL:
+        try:
+            t = datetime.datetime(1899, 12, 30) + datetime.timedelta(seconds=round(value * 86400))
+        except (OverflowError, ValueError):
+            return _UNREAD
+        return t.strftime("%Y-%m-%dT%H:%M:%S")
+    if unit in _UNITS:
+        return f"{value * _SCALE.get(unit, 1.0):.10g}{_UNITS[unit]}"
+    text = repr(value)
+    return text[:-2] if text.endswith(".0") else text
+
+
+def _merged(base, own, merge):
+    """A shape's rows over its stencil shape's: the stencil shape's in its order, a row the shape has merged into
+    it, then the shape's new rows."""
+    rows = dict(base)
+    for key, row in own.items():
+        rows[key] = merge(rows[key], row) if key in rows else row
+    return rows
+
+
+def _prop_over(base, own):
+    """A Shape Data row over its stencil shape's: the shape's Invisible flag, each cell's own formula else the
+    base's."""
+    return own[0], base[1] if own[1] is None else own[1], base[2] if own[2] is None else own[2]
+
+
+def _link_over(base, own):
+    return tuple(b if o is None else o for b, o in zip(base, own))
+
+
+def _chars(props, links) -> int:
+    return sum(len(v) for row in (*props.values(), *links.values()) for v in row if isinstance(v, str))
+
+
 class _Shape:
     __slots__ = ("sid", "level", "parent", "master", "home", "pin", "text", "cut", "names", "names_size",
                  "names_cut", "order", "fields", "ftype", "fformat", "data", "ole", "ole_size", "broken", "has_misc", "hide", "begin",
-                 "end", "runs", "geo", "ends", "arrows", "line_style", "path", "path_done")
+                 "end", "runs", "geo", "ends", "arrows", "line_style", "path", "path_done", "props", "links")
 
     def __init__(self, sid, level, parent, master, home, line_style=None):
         self.sid, self.level, self.parent, self.master, self.home = sid, level, parent, master, home
@@ -346,16 +415,21 @@ class _Shape:
         self.runs = None      # 8-bit text's runs: [(count, codec)]
         self.path = []
         self.path_done = False
+        self.props = {}       # 0xB6 row id -> (Invisible, value, label); a cell None: no formula of its own
+        self.links = {}       # 0xC4 row id -> (description, address, subaddress), the same
 
 
 class _Entry:
     """A stencil shape as its inheritors see it: its text (fields resolved), cut, hidden flag, XForm pin and size,
-    XForm1D, markers and line style (each None when it has none); inlines built once."""
-    __slots__ = ("text", "cut", "hide", "pin", "geo", "ends", "arrows", "line_style", "_inlines")
+    XForm1D, markers and line style (each None when it has none), Shape Data and hyperlink rows (its own over its
+    stencil shape's); inlines built once."""
+    __slots__ = ("text", "cut", "hide", "pin", "geo", "ends", "arrows", "line_style", "props", "links", "_inlines")
 
-    def __init__(self, text, cut, hide, pin=None, geo=None, ends=None, arrows=None, line_style=None):
+    def __init__(self, text, cut, hide, pin=None, geo=None, ends=None, arrows=None, line_style=None, props=None,
+                 links=None):
         self.text, self.cut, self.hide, self.pin, self._inlines = text, cut, hide, pin, None
         self.geo, self.ends, self.arrows, self.line_style = geo, ends, arrows, line_style
+        self.props, self.links = props or {}, links or {}
 
     def inlines(self):
         if self._inlines is None:
@@ -378,11 +452,12 @@ class _Stencil:
 
 class _Item:
     """A page shape as the page's flow and diagram see it."""
-    __slots__ = ("sid", "parent", "pin", "geo", "ends", "blocks", "hidden", "text", "conn", "name", "part", "path")
+    __slots__ = ("sid", "parent", "pin", "geo", "ends", "blocks", "hidden", "text", "conn", "name", "part", "path",
+                 "data")
 
-    def __init__(self, sid, parent, pin, geo, ends, blocks, hidden, text, conn, name, part, path):
+    def __init__(self, sid, parent, pin, geo, ends, blocks, hidden, text, conn, name, part, path, data):
         self.sid, self.parent, self.pin, self.geo, self.ends, self.name = sid, parent, pin, geo, ends, name
-        self.part, self.path = part, path
+        self.part, self.path, self.data = part, path, data  # data: its Shape Data and hyperlink lines
         self.blocks, self.hidden, self.text = blocks, hidden, text  # its text hidden; its shown text
         self.conn = conn      # a connector's (begin id, end id, arrows); None for a node
 
@@ -409,6 +484,7 @@ class _Reader:
         self.items_cut = False
         self.room = limits.MAX_OUTPUT    # shape text the document may still emit (vsdx's charge)
         self.stencil_room = limits.MAX_OUTPUT  # stencil shape text the document may keep
+        self.rows_left = limits.SHAPE_ROWS     # Shape Data and hyperlink rows the page shapes may still take
         self.image_bytes = 0
         self.objects = embedded.of(ctx)
         self.budget = diagram.ConnectionBudget(ctx)
@@ -709,7 +785,8 @@ class _Reader:
             key = it.sid if it.sid not in keys else ("unkeyed", len(keys))  # glue names the first shape of an id
             keys.add(key)
             kept.append((key, it, base))
-            slot = (None if it.conn is not None and it.hidden and it.text else key, it.blocks)  # hidden: no label
+            slot = (None if it.conn is not None and it.hidden and it.text else key,  # hidden: no label
+                    it.blocks + it.data)
             x, y = (it.pin[0], it.pin[1]) if it.pin is not None else (None, None)
             if x is None or y is None:
                 loose.append(slot)
@@ -739,7 +816,7 @@ class _Reader:
         if it.conn is None:
             dia.shape(key, it.blocks, vsdx._kind(it.name), _bound(it.pin, it.geo, ox, oy),
                       it.hidden and bool(it.text), parent=None if it.parent in (0, NONE) else it.parent, name=it.name,
-                      part=True if it.part else None)
+                      part=True if it.part else None, data=it.data)
             return
         begin, end, arrows = it.conn
         bx, by, ex, ey = it.ends or (None, None, None, None)
@@ -748,7 +825,8 @@ class _Reader:
         px, py, lx, ly = it.pin or (None, None, None, None)
         _, _, a, fx, fy = it.geo or (None, None, None, None, None)
         path = vsdx._placed(it.path, px, py, lx, ly, a, fx, fy, ox, oy) if px is not None and py is not None else []
-        dia.connector(key, begin, end, p0, p1, arrows, blocks=[] if it.hidden and it.text else it.blocks, path=path)
+        dia.connector(key, begin, end, p0, p1, arrows, blocks=[] if it.hidden and it.text else it.blocks, path=path,
+                      data=it.data)
 
     @staticmethod
     def origin(ids, memo, sid):
@@ -876,15 +954,62 @@ class _Reader:
             text, cut = "", False
         if not text.strip():
             text = ""
-        cost = len(text) + vsdx.LINE * (text.count("\n") + text.count("\r"))
+        props, links = self.rows_of(s, entry)
+        cost = len(text) + vsdx.LINE * (text.count("\n") + text.count("\r")) + _chars(props, links)
         self.inherit(s, entry)
         if cost > self.stencil_room:
             spage.shapes[s.sid] = _LOST
-        elif not (text or cut or hide or s.pin or s.ends or s.arrows):  # a line style alone keeps no entry
+        elif not (text or cut or hide or s.pin or s.ends or s.arrows or props or links):  # a line style alone: none
             spage.shapes.pop(s.sid, None)  # blank: no entry, as a missing id reads _EMPTY (an earlier one dropped)
         else:
             self.stencil_room -= cost
-            spage.shapes[s.sid] = _Entry(text, cut, hide, s.pin, s.geo, s.ends, s.arrows, s.line_style)
+            spage.shapes[s.sid] = _Entry(text, cut, hide, s.pin, s.geo, s.ends, s.arrows, s.line_style, props, links)
+
+    @staticmethod
+    def rows_of(s, entry) -> tuple:
+        """(Shape Data rows, hyperlink rows) of shape `s` over its stencil shape's (`entry`, None for none)."""
+        if entry is None:
+            return s.props, s.links
+        return _merged(entry.props, s.props, _prop_over), _merged(entry.links, s.links, _link_over)
+
+    def data_of(self, s, entry) -> list:
+        """The shape's Shape Data and hyperlink lines (vsdx._data), each a Para charged to the room as shape text
+        (its characters and LINE; past the room left out, counted `text`). The rows it takes, its own and its stencil
+        shape's, are charged to SHAPE_ROWS: past what is left none is read, counted `shape_data`; so is a shown row
+        holding a cell this reader cannot know (once a shape)."""
+        taken = len(s.props) + len(s.links) + (len(entry.props) + len(entry.links) if entry is not None else 0)
+        if taken > self.rows_left:
+            self.rows_left = 0
+            self.ctx.skipped["shape_data"] += 1
+            return []
+        self.rows_left -= taken
+        props, links = self.rows_of(s, entry)
+        rows, refs, lost = [], [], False
+        for key, (hidden, value, label) in props.items():
+            if hidden or value is None:
+                continue
+            if value is _UNREAD or label is _UNREAD:
+                lost = True
+                continue
+            rows.append((key, {"Value": value, "Label": label}))
+        for key, cells in links.items():
+            if cells[1] is None and cells[2] is None:
+                continue
+            if _UNREAD in cells:
+                lost = True
+                continue
+            refs.append((key, dict(zip(("Description", "Address", "SubAddress"), cells))))
+        if lost:
+            self.ctx.skipped["shape_data"] += 1
+        out = []
+        for line in vsdx._data(rows, refs):
+            cost = len(line) + vsdx.LINE
+            if cost > self.room:
+                self.ctx.skipped["text"] += 1
+                continue
+            self.room -= cost
+            out.append(Para([Text(line)]))
+        return out
 
     def master_name(self, s, page) -> tuple:
         """(name, part): the stencil page's name for a shape naming a master page its group is not of, and whether
@@ -929,6 +1054,7 @@ class _Reader:
             blocks.append(Para(inlines if inlines is not None else vsdx._inlines(text.strip("\n")),
                                hidden="hidden" if hidden else ""))
         blocks.extend(self.picture(s))
+        data = self.data_of(s, entry)
         self.inherit(s, entry)
         pin = s.pin or (None, None, None, None)
         if s.sid not in page.ids and (s.pin is not None or s.parent not in (0, NONE)):
@@ -939,9 +1065,9 @@ class _Reader:
             conn = (s.begin, s.end, self.arrows_of(s))
             page.conns += 1
         name, part = self.master_name(s, page)
-        if blocks or s.pin is not None or conn is not None:
+        if blocks or data or s.pin is not None or conn is not None:
             page.items.append(_Item(s.sid, s.parent, s.pin, s.geo, s.ends, blocks, hidden, text, conn, name, part,
-                                    s.path))
+                                    s.path, data))
 
     # ---- chunk readers (libvisio's names)
     def xform(self, s, data):
@@ -1002,6 +1128,64 @@ class _Reader:
         cap = vsdx.MAX_TEXT * (2 if self.wide else 1)
         s.text = bytes(data[8:8 + cap])
         s.cut = not _blank_after(data, 8 + cap, self.wide)
+
+    def blocks(self, data, at, cells) -> dict | None:
+        """{cell index: tokens} of the `cells` formula blocks (kind 2, the cell's own formula) from `at`: each block a
+        length (u32, v5 u16; itself counted), the kind, the cell index, then its tokens; a length of 0 ends them, and
+        a block of another kind (3: the cells the formula feeds) is passed over. Each block is one item of the meter;
+        None when a length breaks or the meter refuses. The last block of a cell wins."""
+        fmt = ROWS[self.v][3]
+        width = struct.calcsize(fmt)
+        out, n = {}, len(data)
+        while at + width <= n:
+            size = struct.unpack_from(fmt, data, at)[0]
+            if not size:
+                break
+            if size < width + 2 or at + size > n or not self.take(1):
+                return None
+            if data[at + width] == 2 and data[at + width + 1] in cells:
+                out[data[at + width + 1]] = data[at + width + 2:at + size]
+            at += size
+        return out
+
+    def literal(self, tokens, lang):
+        """A formula's text when it is one string literal: 0x60, the character count, the characters (UTF-16LE then
+        two NULs; v5 and v6 8-bit in `lang`'s code page, LID for none, then one NUL), 0xFE; else _UNREAD."""
+        if len(tokens) < 2 or tokens[0] != LITERAL:
+            return _UNREAD
+        n = tokens[1]
+        if self.wide:
+            return bytes(tokens[2:2 + 2 * n]).decode("utf-16-le", "replace") if len(tokens) == 2 * n + 5 else _UNREAD
+        return textmod.decode_8bit(tokens[2:2 + n], lang or LID) if len(tokens) == n + 4 else _UNREAD
+
+    def prop(self, s, c):
+        """A Shape Data row (0xB6; its chunk id the row's), laid out by ROWS: the unit at 0, the number at 1, the cell
+        refs, the flags (1: Invisible) and the language, then the blocks: the Value (cell 0) and the Label (cell 2). A
+        Value with a formula of its own is a string unit's literal, else the row's number; none, no value of its own.
+        A row cut short or broken holds a value not known. The last row of an id wins."""
+        d = c.data
+        start, flags, lang = ROWS[self.v][:3]
+        cells = self.blocks(d, start, (0, 2)) if len(d) >= start else None
+        hidden = len(d) > flags and bool(d[flags] & 1)
+        if cells is None:
+            s.props[c.id] = (hidden, _UNREAD, None)
+            return
+        lang = struct.unpack_from("<H", d, lang)[0]
+        value = None
+        if 0 in cells:
+            value = self.literal(cells[0], lang) if d[0] == STRING_CELL else _value(d[0], _double(d, 1))
+        s.props[c.id] = (hidden, value, self.literal(cells[2], lang) if 2 in cells else None)
+
+    def link(self, s, c):
+        """A Hyperlink row (0xC4, v6 and v11): the blocks from LINK_BLOCKS give the Description (cell 0), Address (1)
+        and SubAddress (2), each a literal (8-bit text in LID); read as Shape Data rows are. A Visio 5 row is not
+        read: a value not known."""
+        d = c.data
+        cells = self.blocks(d, LINK_BLOCKS, (0, 1, 2)) if self.v != 5 and len(d) >= LINK_BLOCKS else None
+        if cells is None:
+            s.links[c.id] = (_UNREAD,) * 3
+            return
+        s.links[c.id] = tuple(self.literal(cells[i], 0) if i in cells else None for i in range(3))
 
     def name_list(self, s, data):
         s.names, s.names_size, s.names_cut = {}, 0, False
@@ -1238,9 +1422,9 @@ class _Reader:
 # chunk type -> the _Reader method that reads it (looked up per call); _BY_CHUNK's take the chunk, the rest its data
 _HANDLERS = {0x9B: "xform", 0x9D: "xform1d", 0x85: "line", 0x0E: "text", 0x2C: "name_list", 0x2D: "listed",
              0x66: "field_list", 0xA1: "field", 0xA4: "misc", 0x94: "char_ix", 0x98: "foreign_type",
-             0x0C: "foreign_data", 0x1F: "ole_data", 0x89: "geometry", **dict.fromkeys((0x8A, 0x8B, 0x8C, 0x90, 0xA5, 0xA6, 0xC1, 0xC3),
-                                                                     "vertex")}
-_BY_CHUNK = frozenset((0x2D, 0xA1))
+             0x0C: "foreign_data", 0x1F: "ole_data", 0x89: "geometry", 0xB6: "prop", 0xC4: "link",
+             **dict.fromkeys((0x8A, 0x8B, 0x8C, 0x90, 0xA5, 0xA6, 0xC1, 0xC3), "vertex")}
+_BY_CHUNK = frozenset((0x2D, 0xA1, 0xB6, 0xC4))
 
 
 def parse(path, ctx) -> Doc:
