@@ -342,9 +342,9 @@ def string_entry(key, text) -> bytes:
 
 def table(name, rows, cols, *, tiles, strings=(), rich=(), merges=(), hidden_rows=(), hidden_cols=(), comments=(),
           formats=(), id=600, tile_size=None, info_type=6000, hiding=1, string_segments=(),
-          string_list=None, styles=()) -> list[bytes]:
-    """The archives of one table: TST.TableInfoArchive (`info_type`, id `id`) -> model (6001, id+1) {4 data store,
-    6 rows, 7 columns, 8 name}. The data store embeds 3 TileStorage {1 [{1 tileid, 2 tile}], 2 tile size} and
+          string_list=None, styles=(), uid="t", header_rows=None, footer_rows=None) -> list[bytes]:
+    """The archives of one table: TST.TableInfoArchive (`info_type`, id `id`) -> model (6001, id+1) {1 table id
+    `uid`, 4 data store, 6 rows, 7 columns, 8 name, 9 and 11 the header and footer row counts when given}. The data store embeds 3 TileStorage {1 [{1 tileid, 2 tile}], 2 tile size} and
     names 4 strings ((key, text); `string_segments` are the ids of 6011 segments the caller adds; `string_list` names
     a list the caller adds instead), 17 rich text
     ((key, storage id) through 6218), 19 comments ((key, 3056 id)), 22 formats ((key, `fmt` bytes)), 13 the merges
@@ -390,7 +390,8 @@ def table(name, rows, cols, *, tiles, strings=(), rich=(), merges=(), hidden_row
     out.append(archive(id + 7, 6006, bucket(hidden_rows)))
     out.append(archive(id + 8, 6006, bucket(hidden_cols)))
     ds[:0] = [(1, pb((1, 1), (2, pb_ref(id + 7)))), (2, pb_ref(id + 8))]
-    out.append(archive(id + 1, 6001, pb((1, "t"), (4, pb(*ds)), (6, rows), (7, cols), (8, name))))
+    counts = [(f, n) for f, n in ((9, header_rows), (11, footer_rows)) if n is not None]
+    out.append(archive(id + 1, 6001, pb((1, uid), (4, pb(*ds)), (6, rows), (7, cols), (8, name), *counts)))
     info = pb((1, b""), (2, pb_ref(id + 1)))
     out.append(archive(id, info_type, pb((1, info)) if info_type == 6007 else info))
     return out
@@ -422,19 +423,68 @@ def numbers_doc(sheets) -> list[bytes]:
 
 # -- charts and Keynote documents (Task 14)
 
-def chart(type, rows, cols, values, title=None, *, id=500, by_row=False, show_title=True) -> list[bytes]:
+def chart(type, rows, cols, values, title=None, *, id=500, by_row=False, show_title=True, mediator=None) -> list[bytes]:
     """A TSCH.ChartDrawableArchive (5021, id `id`) whose extension 10000 is a ChartArchive {1 type, 5 series
-    direction (1 by row, when `by_row`), 7 grid {1 row names, 2 column names, 3 rows {1 values {1 numeric}}}, 10 ->
-    5023 at id+1}. `values` holds one list a row, None for a value with no number; with a `title` the non-style
-    archive's 10000 {21 show title, 23 title} holds it."""
+    direction (1 by row, when `by_row`), 7 grid {1 row names, 2 column names, 3 rows {1 values {1 numeric}}}, 8 ->
+    the `mediator` payload (12006) at id+2, 10 -> 5023 at id+1}. `values` holds one list a row, None for a value
+    with no number; with a `title` the non-style archive's 10000 {21 show title, 23 title} holds it."""
     grid_rows = [(3, pb(*((1, pb(*([(1, float(v))] if v is not None else []))) for v in row))) for row in values]
     grid = pb(*((1, n) for n in rows), *((2, n) for n in cols), *grid_rows)
     pairs = [(1, type), *([(5, 1)] if by_row else []), (7, grid)]
     out = []
+    if mediator is not None:
+        pairs.append((8, pb_ref(id + 2)))
+        out.append(archive(id + 2, 12006, mediator))
     if title is not None:
         pairs.append((10, pb_ref(id + 1)))
         out.append(archive(id + 1, 5023, pb((10000, pb((21, int(show_title)), (23, title))))))
     return [archive(id, 5021, pb((1, b""), (10000, pb(*pairs))))] + out
+
+
+def _zigzag(n: int) -> int:
+    return n << 1 if n >= 0 else (-n << 1) - 1
+
+
+def cell_ref(uid, row=None, col=None, *, absolute=False, raw_uuid=False) -> bytes:
+    """A TSCE.ASTNodeArchive CELL_REFERENCE_NODE (36) {26 column, 27 row (each {1 sint32, 2 absolute}, left out
+    when None), 28 cross-table info {1 CFUUIDArchive}}: the table id `uid` as words 2-5 (each 4 bytes of it, little
+    endian), or as `uuid_bytes` (1) with `raw_uuid`."""
+    b = bytes.fromhex(uid.replace("-", ""))
+    words = pb((1, b)) if raw_uuid else pb(*((2 + i, int.from_bytes(b[4 * i:4 * i + 4], "little")) for i in range(4)))
+    pairs = [(1, 36)]
+    if col is not None:
+        pairs.append((26, pb((1, _zigzag(col)), (2, int(absolute)))))
+    if row is not None:
+        pairs.append((27, pb((1, _zigzag(row)), (2, int(absolute)))))
+    return pb(*pairs, (28, pb((1, words))))
+
+
+def formula(*nodes, host=None, function=175) -> bytes:
+    """A TSCE.FormulaArchive {1 AST node array {1 nodes}, 2 host column, 3 host row}, the nodes followed by the
+    one-argument FUNCTION_NODE (16) a chart's formulas end with."""
+    end = pb((1, 16), (2, function), (3, 1))
+    where = [(2, host[1]), (3, host[0])] if host is not None else []
+    return pb((1, pb(*((1, n) for n in (*nodes, end)))), *where)
+
+
+def cell_formula(uid, row, col, **kw) -> bytes:
+    return formula(cell_ref(uid, row, col), **kw)
+
+
+def range_formula(uid, r1, c1, r2, c2) -> bytes:
+    """`uid`'s cells (r1, c1) to (r2, c2) as two references and a COLON_NODE (29); None rows make a whole column."""
+    return formula(cell_ref(uid, r1, c1), cell_ref(uid, r2, c2), pb((1, 29)))
+
+
+def string_formula(text) -> bytes:
+    return formula(pb((1, 19), (6, text)))
+
+
+def mediator(direction, data, rows=(), cols=()) -> bytes:
+    """A TN.ChartMediatorArchive (12006) {1 super, 2 entity id, 3 formula storage {1 data, 3 row labels, 4 column
+    labels, 5 direction (1 a data formula a row, 2 a column)}}."""
+    store = pb(*((1, f) for f in data), *((3, f) for f in rows), *((4, f) for f in cols), (5, direction))
+    return pb((1, b""), (2, "entity"), (3, store))
 
 
 KEYNOTE_ROOT, SHOW, THEME = 1, 3, 4  # metadata_iwa takes id 2

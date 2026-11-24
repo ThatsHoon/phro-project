@@ -111,14 +111,15 @@ def data_block(series):
     return None
 
 
-def data_range(block) -> str:
+def data_range(block, where: str | None = None) -> str:
     """A data_block as a caption names it: `Sheet1!A1:C9`, `, series in rows` when each series is a row; "" for
-    None."""
+    None. `where` replaces the `Sheet1!` before the cells (a Numbers table's `Table 1::`)."""
     if block is None:
         return ""
     sheet, by_rows, (r1, c1, r2, c2) = block[:3]
     a, b = _a1(r1, c1), _a1(r2, c2)
-    return f"{_sheet(sheet)}!{a if a == b else a + ':' + b}" + (", series in rows" if by_rows else "")
+    head = _sheet(sheet) + "!" if where is None else where
+    return f"{head}{a if a == b else a + ':' + b}" + (", series in rows" if by_rows else "")
 
 
 def source(block) -> tuple:
