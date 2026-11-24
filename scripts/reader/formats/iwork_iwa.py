@@ -102,6 +102,9 @@ class Store:
         self.scan = 0
         self.cache: dict = {}
         self.chart_cells = 0              # chart table cells placed (limits.CHART_TOTAL)
+        self.tables: dict | None = None   # Numbers with charts: table key -> (model id, name, sheet, written)
+        self.cited: list = []             # Numbers charts that may name their cells (`iwork_tables.settle`)
+        self.sheet = ""                   # the name of the sheet being read
 
     def _count(self, kind: str):
         self.ctx.skipped[kind] += 1
@@ -479,6 +482,7 @@ def _sheet(store: Store, sid: int, text, doc: Doc, ctx) -> Section | None:
         f = store.get(sid, NUMBERS_SHEET)
         name = pbwire.one(f, 1)
         sec = Section("sheet", (bytes(name).decode("utf-8", "replace") if isinstance(name, memoryview) else "").strip())
+        store.sheet = sec.title
         for d in dict.fromkeys(iwork_text.refs(f, 2)):
             if store.objects.get(d, (None,))[0] == COMMENT_INFO:
                 sec.comments.extend(_sticky(store, d, text, doc.notes, ctx))
@@ -490,7 +494,9 @@ def _sheet(store: Store, sid: int, text, doc: Doc, ctx) -> Section | None:
 
 def _numbers(store: Store, ctx) -> Doc | None:
     """TN.DocumentArchive (1, the lowest id when there are several) field 1: each TN.SheetArchive (2) once, under
-    `ctx.guard("sheet")`. None without the root, or when it names no sheet (so a renamed file tries the next app)."""
+    `ctx.guard("sheet")`, then `iwork_tables.settle` for its charts (when it has a chart mediator, its tables are
+    kept by table id as they are read). None without the root, or when it names no sheet (so a renamed file tries the
+    next app)."""
     root = min((i for i, (t, _) in store.objects.items() if t == NUMBERS_DOCUMENT), default=None)
     if root is None:
         return None
@@ -499,6 +505,8 @@ def _numbers(store: Store, ctx) -> Doc | None:
     if not sheets:
         return None
     doc = Doc()
+    if any(t == iwork_tables.MEDIATOR for t, _ in store.objects.values()):
+        store.tables = {}
     text = iwork_text.TextReader(store, ctx, doc.notes, lambda d: drawable_blocks(store, d, ctx, text, "numbers"))
     for sid in dict.fromkeys(sheets):
         if ctx.late():
@@ -506,6 +514,7 @@ def _numbers(store: Store, ctx) -> Doc | None:
         sec = _sheet(store, sid, text, doc, ctx)
         if sec is not None:
             doc.blocks.append(sec)
+    iwork_tables.settle(store)
     return doc
 
 
@@ -698,6 +707,7 @@ def walk(store: Store, app: str, ctx) -> Doc | None:
         store._path.clear()
         store.cache.clear()  # each app reads with its own caches and its own CHART_TOTAL
         store.chart_cells = 0
+        store.tables, store.cited, store.sheet = None, [], ""
         store.budget = sheet_grid.Budget()
         store.scan = 0
         store.image_bytes = 0

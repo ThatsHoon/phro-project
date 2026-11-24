@@ -42,6 +42,10 @@ Charts (`chart_block`) are ported from docling `docling/backend/iwork/charts.py`
 a grid past CHART_CELLS is read in part and counted `chart_cut` (docling drops its data), the kind is named in
 charts.kind's words (stacked, 3-D and doughnut kept; docling reads them as the flat kind), a series without a name is
 "Series N" as in the other formats' charts, and a non-style archive is read once a document by id.
+
+A Numbers chart's 8 names its TN.ChartMediatorArchive (12006), whose formulas (read as numbers-parser `model.py`
+`node_to_ref` reads a reference, at the same pin) give the table cells it is drawn from; `settle` names them in the
+caption, as xlsx charts name their data range, and drops the rows a table read whole already shows.
 """
 import collections
 import math
@@ -49,7 +53,7 @@ import struct
 from decimal import Decimal
 from functools import lru_cache
 
-from .. import limits
+from .. import charts, limits
 from ..charts import caption, kind, series_table
 from ..containers import pbwire
 from ..model import Break, Cell, Hidden, Image, NoteRef, Table
@@ -524,6 +528,10 @@ class _Reader:
         self._cells(grid, entries, size, (strings, rich, comments, formats, fills), marks, filled)
         self._place(grid, marks)
         out = grid.blocks()
+        key = table_key(model)
+        if self.store.tables is not None and key is not None:
+            tables = self.store.tables
+            tables[key] = None if key in tables else (model_id, name, self.store.sheet, grid.written())
         images = self.pictures(filled)
         if not out:
             return [Table([], caption=name), *images] if images else []
@@ -789,6 +797,7 @@ class _Tally:
 
     def __init__(self):
         self.skipped = collections.Counter()
+        self.cite = None  # (kind, title, mediator formulas, series, points) of a Numbers chart
 
 
 def _chart(store, chart_id, ctx, tally) -> Table:
@@ -845,6 +854,11 @@ def _chart(store, chart_id, ctx, tally) -> Table:
         tally.skipped["chart"] += 1
     # by row a cut row list drops series and a cut row drops points; by column the other way round
     series_cut = len(series) < n_series or (rows_cut if by_row else values_cut)
+    mid = ref(c, 8)
+    if store.tables is not None and mid is not None and not (rows_cut or values_cut or bad):
+        spec = _mediated(store, mid)
+        if spec is not None:
+            tally.cite = (kind, title, spec, n_series, len(cats))
     return series_table(caption(kind, title), cats, series, series_cut, values_cut if by_row else rows_cut, tally)
 
 
@@ -857,7 +871,8 @@ def chart_block(store, chart_id: int, ctx) -> Table | None:
     the points or series cut. A chart that cannot be read or holds no values counts `chart`, as does one with a grid
     row that is not a message (once, the rest shown) and one that would take the document past CHART_TOTAL table
     cells (each placement charged, as in the other formats). One chart counts once: a chart left out by CHART_TOTAL
-    counts `chart` only, not also its bad row or its cut (`_Tally`)."""
+    counts `chart` only, not also its bad row or its cut (`_Tally`). A Numbers chart whose grid was read whole and
+    whose mediator (8) holds its formulas is kept in `store.cited` for `settle`."""
     table, tally = None, _Tally()
     with ctx.guard("chart"):
         table = _chart(store, chart_id, ctx, tally)
@@ -868,4 +883,183 @@ def chart_block(store, chart_id: int, ctx) -> Table | None:
         ctx.skipped["chart"] += 1
         return None
     ctx.skipped.update(tally.skipped)
+    if tally.cite is not None:
+        store.cited.append((table, store.sheet, *tally.cite))
     return table
+
+
+# ---- the cells a Numbers chart is drawn from, from numbers-parser `model.py` (`node_to_ref`) and its protos
+MEDIATOR = 12006  # TN.ChartMediatorArchive
+SERIES_BY_COLUMN = 2
+FUNCTION_NODE, CHART_FUNCTION, COLON_NODE, CELL_REFERENCE_NODE = 16, 175, 29, 36
+
+
+def table_key(model: dict) -> str | None:
+    """A table model's table id (field 1, a UUID string) as the 32 hex digits a reference to the table names it by;
+    None when it is not a UUID."""
+    s = _str(pbwire.one(model, 1)) or ""
+    try:
+        b = bytes.fromhex(s.replace("-", ""))
+    except ValueError:
+        return None
+    return b.hex()
+
+
+def _uuid(m: dict) -> str | None:
+    """A TSP.CFUUIDArchive as table_key gives it: 1 its 16 bytes, else 2-5 four words, each 4 of them little
+    endian."""
+    raw = pbwire.one(m, 1)
+    if isinstance(raw, memoryview) and len(raw) == 16:
+        return bytes(raw).hex()
+    words = [pbwire.one(m, k) for k in (2, 3, 4, 5)]
+    if all(isinstance(w, int) and 0 <= w < 2**32 for w in words):
+        return b"".join(w.to_bytes(4, "little") for w in words).hex()
+    return None
+
+
+def _cell_ref(n: dict, host: tuple):
+    """A CELL_REFERENCE_NODE to another table as (table key, row, column), a coordinate None when the node has
+    none: 27 row and 26 column {1 sint32, 2 absolute}, a relative one counted from the formula's host cell, 28 the
+    table {1 CFUUIDArchive}. False for any other node."""
+    if pbwire.one(n, 1) != CELL_REFERENCE_NODE:
+        return False
+    key = _uuid(pbwire.msg(pbwire.msg(n, 28), 1))
+    if key is None:
+        return False
+    out = [key]
+    for field, base in zip((27, 26), host):
+        if field not in n:
+            out.append(None)
+            continue
+        a = pbwire.msg(n, field)
+        k = pbwire.one(a, 1, 0)
+        if not isinstance(k, int):
+            return False
+        k = (k >> 1) ^ -(k & 1)
+        out.append(k if pbwire.one(a, 2) else base + k)
+    return tuple(out) if all(v is None or v >= 0 for v in out[1:]) else False
+
+
+def _target(v):
+    """A chart formula (TSCE.FormulaArchive {1 nodes {1 node}, 2 host column, 3 host row}) as the cells it names,
+    (table key, r1, c1, r2, c2), its rows None for a whole column: one reference, or two and a COLON_NODE, then the
+    one-argument function a chart's formulas end with. False for any other formula."""
+    if not isinstance(v, memoryview):
+        return False
+    fa = pbwire.fields(v)
+    nodes = pbwire.msg(fa, 1).get(1, [])
+    if not all(isinstance(x, memoryview) for x in nodes):
+        return False
+    nodes = [pbwire.fields(x) for x in nodes]
+    host = (pbwire.one(fa, 3, 0), pbwire.one(fa, 2, 0))
+    if not nodes or [pbwire.one(nodes[-1], k) for k in (1, 2, 3)] != [FUNCTION_NODE, CHART_FUNCTION, 1]:
+        return False
+    body = nodes[:-1]
+    if len(body) == 3 and pbwire.one(body[2], 1) == COLON_NODE:
+        body = body[:2]
+    if len(body) not in (1, 2) or not all(isinstance(x, int) for x in host):
+        return False
+    ends = [_cell_ref(n, host) for n in body]
+    if False in ends or len({e[0] for e in ends}) > 1:
+        return False
+    rows, cols = [e[1] for e in ends], [e[2] for e in ends]
+    if None in cols or (None in rows and any(r is not None for r in rows)):
+        return False
+    if rows[0] is None:
+        return ends[0][0], None, min(cols), None, max(cols)
+    return ends[0][0], min(rows), min(cols), max(rows), max(cols)
+
+
+def _mediated(store, mid):
+    """The formulas of a TN.ChartMediatorArchive (12006) {3 storage {1 data, 3 row labels, 4 column labels, 5
+    direction}}: (direction, data, row labels, column labels), each formula a `_target`; None without them or when
+    they cannot be read (the chart is still shown, its grid read)."""
+    try:
+        f = store.get(mid, MEDIATOR)
+        st = pbwire.msg(f, 3) if f is not None else {}
+        return pbwire.one(st, 5), *([_target(x) for x in st.get(k, [])] for k in (1, 3, 4))
+    except ValueError:
+        return None
+
+
+def _one_cell(t) -> bool:
+    return bool(t) and t[1] is not None and t[1] == t[3] and t[2] == t[4]
+
+
+def _line(ts):
+    """Single cells of one table in one row or column, in order, as one range; False otherwise."""
+    if not all(_one_cell(t) for t in ts) or len({t[0] for t in ts}) > 1:
+        return False
+    key, r, c = ts[0][:3]
+    if all(t[1:3] == (r, c + i) for i, t in enumerate(ts)):
+        return key, r, c, r, c + len(ts) - 1
+    if all(t[1:3] == (r + i, c) for i, t in enumerate(ts)):
+        return key, r, c, r + len(ts) - 1, c
+    return False
+
+
+def _body(store, v):
+    """A whole column as the table's body rows: after its header rows (model 9), before its footer rows (11), of
+    its rows (6)."""
+    if not v or v[1] is not None:
+        return v
+    got = store.tables.get(v[0])
+    model = store.get(got[0], MODEL) if got is not None else None
+    if model is None:
+        return False
+    rows, head, foot = (pbwire.one(model, k, 0) for k in (6, 9, 11))
+    if not all(isinstance(x, int) for x in (rows, head, foot)):
+        return False
+    return v[0], head, v[2], rows - foot - 1, v[4]
+
+
+def _series(store, spec, n_series, n_points):
+    """The chart's series as charts.data_block takes them, (name, categories, values) each, from its formulas: a
+    data formula a series, in the chart's order; when the storage direction (5) has each series a table row, the
+    row labels name the series and the column labels are the categories, when a table column the other way round.
+    None when they do not give the chart's series and points."""
+    direction, data, row_f, col_f = spec
+    if direction not in (SERIES_BY_ROW, SERIES_BY_COLUMN) or len(data) != n_series:
+        return None
+    names, cats = (row_f, col_f) if direction == SERIES_BY_ROW else (col_f, row_f)
+    cat = _line(cats[:n_points]) if cats else None
+    out = []
+    for s, v in enumerate(data):
+        v = _body(store, v)
+        if not v or max(v[3] - v[1], v[4] - v[2]) + 1 != n_points:
+            return None
+        out.append((names[s] if s < len(names) else None, cat, v))
+    return out
+
+
+def settle(store) -> None:
+    """Once every sheet of a Numbers document is read: each chart drawn from the cells of one table it read names
+    them in its caption (`. Data: Table 1::A1:C9`, the sheet before the table when another sheet has a table of
+    that name and the chart is not on the table's), through charts.data_block, and keeps its caption alone when
+    that table showed them whole (sheet_grid.settle). A chart cut to CHART_CELLS names them and keeps its table."""
+    if not store.cited:
+        return
+    tables = store.tables
+    names = collections.Counter(got[1] for got in tables.values() if got is not None)
+    written, placed = {}, []
+    for t, sheet, kinds, title, spec, n_series, n_points in store.cited:
+        series = _series(store, spec, n_series, n_points)
+        block = charts.data_block(series) if series else None
+        got = tables.get(block[0]) if block is not None else None
+        if got is None or not got[1]:
+            continue
+        _, name, at, wrote = got
+        if names[name] == 1 or at == sheet:
+            where = f"{name}::"
+        elif at:
+            where = f"{at}::{name}::"
+        else:
+            continue
+        head = caption(kinds, title)
+        notes = t.caption[len(head):]
+        t.caption = caption(kinds, title, data=charts.data_range(block, where)) + notes
+        if not notes:
+            t.source = charts.source(block)
+            written[block[0]] = wrote
+            placed.append(t)
+    sheet_grid.settle(placed, written)
