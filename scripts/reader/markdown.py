@@ -98,7 +98,8 @@ LOST = (
 # Named items: reported after the counted ones, by name only (a flag, not a count).
 NAMED = (("vba", "VBA macros"), ("script", "document scripts"),
          ("script_locked", "password-protected Basic libraries"),
-         ("linked_basic", "linked Basic libraries (in other files)"), ("xfa", "XFA form"),
+         ("linked_basic", "linked Basic libraries (in other files)"),
+         ("dialog_strings", "Basic dialog strings (their ids shown)"), ("xfa", "XFA form"),
          ("attachment", "attached files"),
          ("kf8_fallback", "KF8 layout (the MOBI 6 copy was read)"), ("plain_text", "book markup (read as plain text)"),
          ("page_images", "page images (text layer only)"), ("linked_data", "linked tables' data (in other files)"),

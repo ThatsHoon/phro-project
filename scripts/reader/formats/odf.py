@@ -2,16 +2,17 @@
 
 An odt body that holds a connector is read as one diagram scope (`Body.scope`, `Body.place`); one without reads as
 before. An odt's meta.xml gives its title (Doc.title) and its properties line (`_meta`). Every kind's macros, its
-Basic libraries and scripts, go to the document's scripts (`macros`)."""
+Basic libraries, scripts and Basic dialogs, go to the document's scripts (`macros`)."""
+import json
 import posixpath
 import re
 
-from .. import diagram
+from .. import diagram, limits
 from ..containers.zipx import Package, attr, first, kids, local, parse_xml, walk
 from ..limits import ReadError
 from ..model import Doc, Para
 from ..text import source
-from . import odf_sheets, odf_slides
+from . import odf_sheets, odf_slides, odf_strings
 from .odf_base import Body, Styles
 from .word_fields import properties, when
 
@@ -26,6 +27,14 @@ _BASIC_NEW = "REM ***** BASIC ***** Sub Main End Sub"
 _LANGUAGES = {"python": ("Python", ".py"), "javascript": ("JavaScript", ".js"), "beanshell": ("BeanShell", ".bsh")}
 # a DOCTYPE naming only an external DTD, as LibreOffice opens its Basic files with: the parser refuses any DOCTYPE
 _EXTERNAL_DTD = re.compile(rb'\A(\s*<\?xml[^>]*\?>)?\s*<!DOCTYPE\s+[\w:.-]+\s+PUBLIC\s+"[^"<>\[]*"\s+"[^"<>\[]*"\s*>')
+# a dialog's children that are not controls (xmlscript dialog.dtd), and the one container shown as its controls
+_NOT_CONTROLS = frozenset({"styles", "menupopup", "title", "event", "listener-event"})
+_CONTAINER = "bulletinboard"
+_SCRIPT_URL = "vnd.sun.star.script:"
+_IN_DOCUMENT = "?language=Basic&location=document"
+# basctl names a dialog library's string resources DialogStrings_<locale>.properties, the default locale's marked
+# by an empty DialogStrings_<locale>.default
+_STRINGS = "DialogStrings_"
 
 
 # ---- package
@@ -229,12 +238,160 @@ def _script(pkg, ctx, name):
     return stem, f"{_LANGUAGES[lang][0]} script" + (f", in {folder}" if folder else ""), text, ext[1:].lower()
 
 
+def _strings(pkg, ctx, lib):
+    """(strings, locale, other locales) of dialog library `lib`'s string resources: the default locale's, or the
+    first locale's by name when none is marked; None when it has none, and named under dialog_strings when the
+    file is past the room for scripts or broken."""
+    head = f"Dialogs/{lib}/{_STRINGS}"
+    found = sorted(n[len(head):-len(".properties")] for n in pkg.names
+                   if n.startswith(head) and n.endswith(".properties") and "/" not in n[len(head):])
+    if not found:
+        return None
+    pick = next((f for f in found if pkg.has(f"{head}{f}.default")), found[0])
+    try:
+        if not ctx.script_room(pkg.size(f"{head}{pick}.properties")):
+            ctx.skipped["dialog_strings"] = 1
+            return None
+        data = pkg.read(f"{head}{pick}.properties")
+    except ReadError as e:
+        if e.kind not in ("damaged", "too_large"):
+            raise
+        ctx.skipped["dialog_strings"] = 1
+        return None
+    return odf_strings.strings(data), pick, [f for f in found if f != pick]
+
+
+def _macro(url: str) -> str:
+    return url.removeprefix(_SCRIPT_URL).removesuffix(_IN_DOCUMENT)
+
+
+def _quote(v: str) -> str:
+    return json.dumps(v, ensure_ascii=False)
+
+
+def _event(el):
+    """(event, macro) of a dialog event element, None for any other."""
+    n = local(el.tag)
+    if n == "event" and attr(el, "event-name") is not None:
+        return attr(el, "event-name"), _macro(attr(el, "macro-name") or "")
+    if n == "listener-event":
+        name = (attr(el, "listener-type") or "").rsplit(".", 1)[-1] + "." + (attr(el, "listener-method") or "")
+        return name, _macro(attr(el, "macro-name") or "")
+    if n == "event":
+        name = (attr(el, "listener-type") or "").rsplit(".", 1)[-1] + "." + (attr(el, "event-method") or "")
+        return name, _macro(attr(el, "script-code") or "")
+    return None
+
+
+def _outline(el, depth, out, say, ctx):
+    """The lines of dialog element `el` into `out`: its kind and id, its label, text, help, link, list items and
+    page, then the macros its events call and its controls a level in; a bulletinboard's controls as its own, and a
+    control nested past MAX_DEPTH counted under depth."""
+    if depth > limits.MAX_DEPTH:
+        ctx.skipped["depth"] += 1
+        return
+    kind = local(el.tag)
+    if kind == _CONTAINER:
+        for c in el:
+            if local(c.tag) not in _NOT_CONTROLS:
+                _outline(c, depth, out, say, ctx)
+        return
+    head = " ".join(x for x in (kind, attr(el, "id")) if x)
+    label = say(attr(el, "title") if kind == "window" else
+                next((attr(t, "value") for t in kids(el, "title")), None) if kind == "titledbox" else attr(el, "value"))
+    if label:
+        head += " " + _quote(label)
+    parts = [head] + [f"{word} {_quote(v)}" for key, word in (("text", "text"), ("help-text", "help"), ("url", "url"))
+                      if (v := say(attr(el, key)))]
+    items = [say(attr(i, "value")) or "" for m in kids(el, "menupopup") for i in kids(m, "menuitem")]
+    if items:
+        parts.append("items " + ", ".join(_quote(i) for i in items))
+    if attr(el, "page") not in (None, "0"):
+        parts.append(f"page {attr(el, 'page')}")
+    out.append("  " * depth + ", ".join(parts))
+    for c in el:
+        if got := _event(c):
+            out.append("  " * (depth + 1) + f"on {got[0]}: {got[1]}")
+    for c in el:
+        if local(c.tag) not in _NOT_CONTROLS:
+            _outline(c, depth + 1, out, say, ctx)
+
+
+def _dialog(pkg, ctx, path, lib, name, words):
+    """The dialog at `path` as a scripts entry, its strings from `words` (`_strings`); counted under dialog when it is
+    missing, broken or past the document's room for scripts."""
+    try:
+        if not ctx.script_room(pkg.size(path)):
+            ctx.skipped["dialog"] += 1
+            return None
+        root = _xml(pkg, path)
+    except KeyError:
+        ctx.skipped["dialog"] += 1
+        return None
+    except ReadError as e:
+        if e.kind not in ("damaged", "too_large"):
+            raise
+        ctx.skipped["dialog"] += 1
+        return None
+    table = words[0] if words else {}
+
+    def say(v):
+        v = table.get(v[1:], v) if v and v.startswith("&") else v
+        return v if v and v.strip() else None
+
+    out = []
+    if words:
+        out.append(f"(strings in {words[1]}" + (f"; also in {', '.join(words[2])})" if words[2] else ")"))
+    _outline(root, 0, out, say, ctx)
+    return name, f"Basic dialog, library {lib}", "\n".join(out), "txt"
+
+
+def _dialogs(pkg, ctx):
+    """Each dialog Dialogs/dialog-lc.xml lists, by library as Dialogs/<library>/dialog-lb.xml lists them, into
+    ctx.scripts (`_dialog`). A library linked from another file is named under linked_basic, and a dialog file under
+    Dialogs/ that no readable index lists is counted under dialog."""
+    done = set()
+    try:
+        index = _xml(pkg, "Dialogs/dialog-lc.xml")
+    except KeyError:
+        index = None
+    except ReadError as e:
+        if e.kind not in ("damaged", "too_large"):
+            raise
+        index = None
+    for lib in kids(index, "library") if index is not None else ():
+        name = attr(lib, "name") or ""
+        if attr(lib, "link") == "true":
+            ctx.skipped["linked_basic"] = 1
+            continue
+        try:
+            listed = _xml(pkg, f"Dialogs/{name}/dialog-lb.xml")
+        except KeyError:
+            continue
+        except ReadError as e:
+            if e.kind not in ("damaged", "too_large"):
+                raise
+            continue
+        words = _strings(pkg, ctx, name)
+        for el in kids(listed, "element"):
+            if ctx.late():
+                return
+            path = f"Dialogs/{name}/{attr(el, 'name') or ''}.xml"
+            if path not in done:
+                done.add(path)
+                if got := _dialog(pkg, ctx, path, name, attr(el, "name") or "", words):
+                    ctx.scripts.append(got)
+    for name in pkg.names:
+        if (name.startswith("Dialogs/") and name.endswith(".xml") and name not in done
+                and posixpath.basename(name) not in ("dialog-lc.xml", "dialog-lb.xml")):
+            ctx.skipped["dialog"] += 1
+
+
 def macros(pkg, ctx, closed):
     """The package's macros into ctx.scripts (LibreOffice's XML Basic and script provider layouts): each library
     Basic/script-lc.xml lists, its modules as Basic/<library>/script-lb.xml lists them (`_library`), then each source
-    under Scripts/ (`_script`). A library linked from another file is named under linked_basic, the dialogs under
-    Dialogs/ are counted under dialog, and Basic files without a readable index under script. `closed` is what
-    `locked` gave."""
+    under Scripts/ (`_script`), then the Basic dialogs (`_dialogs`). A library linked from another file is named under
+    linked_basic, and Basic files without a readable index under script. `closed` is what `locked` gave."""
     try:
         index = _xml(pkg, "Basic/script-lc.xml")
     except KeyError:
@@ -257,9 +414,7 @@ def macros(pkg, ctx, closed):
         if name.startswith("Scripts/"):
             if got := _script(pkg, ctx, name):
                 ctx.scripts.append(got)
-        elif (name.startswith("Dialogs/") and name.endswith(".xml")
-              and posixpath.basename(name) not in ("dialog-lc.xml", "dialog-lb.xml")):
-            ctx.skipped["dialog"] += 1
+    _dialogs(pkg, ctx)
 
 
 def read_package(pkg, ctx) -> Doc:
