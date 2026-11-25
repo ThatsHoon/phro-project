@@ -41,7 +41,8 @@ SAVE_AS = {**dict.fromkeys(("doc", "dot", "docx", "docm", "dotx", "dotm", "rtf",
            **dict.fromkeys(("ppt", "pot", "pps", "pptx", "pptm", "ppsx", "potx", "potm", "ppsm", "odp", "otp", "fodp",
                             "key"), "pptx or pdf"),
            **dict.fromkeys(("hwp", "hwpx", "hwt", "hwtx"), "hwpx or pdf"),
-           **dict.fromkeys(("vsd", "vst"), "vsdx or pdf"), **dict.fromkeys(("mpp", "mpt"), "xlsx or pdf")}
+           **dict.fromkeys(("vsd", "vst"), "vsdx or pdf"), **dict.fromkeys(("mpp", "mpt"), "xlsx or pdf"),
+           **dict.fromkeys(("msg", "oft"), "html or pdf")}
 PROTECTED = " phro-project cannot open protected files; ask the user for an unprotected copy"
 VANISHED = "cache entry vanished"
 READER_FAULTS = ("internal error", "conversion gave no output", VANISHED)
@@ -159,6 +160,19 @@ def looks_like_text(path):
     else:
         return False
     return not text.lstrip("﻿").startswith("{\\rtf")
+
+
+def _is_mail(path):
+    """True for an .eml or .msg that starts as an Internet message does (`mail.starts`)."""
+    if reader.ext_of(path) not in ("eml", "msg"):
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(256)
+    except OSError:
+        return False
+    from reader.formats import mail
+    return mail.starts(head)
 
 
 def _is_cfb(path):
@@ -722,12 +736,12 @@ def decide(event, *, timeout=limits.CONVERT_SECONDS, command=None):
     path = scope(event)
     if path is None:
         return None
-    if looks_like_text(path):
+    if looks_like_text(path) and not _is_mail(path):
         return None
     if reader.ext_of(path) == "key" and not _is_zip(path):
         return None  # a binary .key (a DER or PKCS key, say) is not a Keynote file
-    if reader.ext_of(path) in ("vst", "mpt") and not _is_cfb(path):
-        return None  # .vst is also a Targa image extension; a Visio or Project template is a compound file
+    if reader.ext_of(path) in ("vst", "mpt", "msg", "oft") and not _is_cfb(path) and not _is_mail(path):
+        return None  # .vst is also a Targa image, .msg a message catalog; Visio, Project and Outlook are compound files
     if reader.ext_of(path) not in reader.BUILT:
         return _deny(path, "unsupported")
     if path.stat().st_size > limits.MAX_INPUT:

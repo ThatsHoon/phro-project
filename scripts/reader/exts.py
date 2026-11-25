@@ -12,6 +12,7 @@ FORMATS = {
     "vsdx": "vsdx", "epub": "epub", "xps": "xps", "oxps": "xps",
     "doc": "doc", "dot": "doc", "xls": "xls", "xlt": "xls", "xla": "xls", "ppt": "ppt", "pot": "ppt", "pps": "ppt",
     "xlsb": "xlsb",
+    "eml": "mail", "msg": "msg", "oft": "msg",
     "rtf": "rtf", "wpd": "wpd", "wp": "wpd", "wp5": "wpd", "wp6": "wpd", "wp7": "wpd", "wpt": "wpd",
     "mobi": "mobi", "azw3": "mobi",
     "pages": "iwork", "numbers": "iwork", "key": "iwork",

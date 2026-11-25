@@ -294,19 +294,8 @@ class _Book:
         return Section("chapter", number=number, blocks=blocks)
 
     def stylesheet(self, part, node) -> xhtml.Css:
-        texts, stack = [], [node]
-        while stack and len(texts) < MAX_SHEETS:
-            n = stack.pop()
-            if not isinstance(n, xhtml.Node):
-                continue
-            if n.tag == "style":
-                texts.append("".join(c for c in n.children if isinstance(c, str)))
-            elif n.tag == "link" and "stylesheet" in n.attrs.get("rel", "").lower().split():
-                text = self.sheet(part, n.attrs.get("href", ""))
-                if text is not None:
-                    texts.append(text)
-            stack.extend(reversed(n.children))
-        key = tuple(texts)
+        key = tuple(xhtml.sheets(node, lambda n: self.sheet(part, n.attrs.get("href", "")) if "stylesheet" in
+                                 n.attrs.get("rel", "").lower().split() else None, MAX_SHEETS))
         if key not in self.css:
             self.css[key] = xhtml.Css(list(key))
             if self.css[key].capped:
