@@ -36,6 +36,7 @@ def _interpreter():
 
 
 PY = _interpreter()
+SKIP = None if PY else "no pdf venv"
 
 
 def run(data, **opts):
@@ -890,8 +891,8 @@ def test_pdfium_unmapped_page_read_by_ocr():
 
 
 def main():
-    if PY is None:
-        print("skip: no pdf venv")
+    if SKIP:
+        print(f"skip: {SKIP}")
         print("pass")
         return
     for name, fn in sorted(globals().items()):

@@ -173,8 +173,11 @@ def test_native_page_read_twice():
     assert doc.cut["page_part"] == 1 and again.cut["page_part"] == 1, doc.cut
 
 
-def main():
+def test_page_image_cap():
     assert pdf_caps.PDF_PAGE_IMAGES == 64
+
+
+def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
             fn()

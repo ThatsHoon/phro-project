@@ -66,6 +66,8 @@ phro-project/
     midwork.jsonl              synthetic mid-task conversation that route-test resumes
     make_midwork.py            regenerates it
   tests/
+    run_tests.py               every test of every tests/test_*.py, a process a file; --list indexes them
+    test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pin taken
     test_project.py            seeded-defect test of project.py
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py
@@ -378,6 +380,13 @@ Flagging ruled-out work came from `goals.md`, which both sides read, not from th
 One pytest group was skipped in the first project because its environment variable was unset. Flagged lines in the second were fixed by a replacement script, not by a person. Both moves were small and chosen by the author, so neither is a whole-project restructure.
 
 ## Check and install
+
+Every test, after any change, so a fix in one format is checked against all the others. `-k hwp pdf` runs only the
+files whose name holds a part, `--list` shows what each file covers.
+
+```bash
+python -I -X utf8 tests/run_tests.py
+```
 
 ```bash
 python -I -X utf8 tests/test_project.py
