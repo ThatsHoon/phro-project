@@ -92,9 +92,9 @@ def test_huge_area_bounded():
     sheet = {"name": "Sheet1", "cells": {(0, 0): "a", (1, 0): "b", (2, 0): "c"}}
     chart = biff_chart([{"name": "V", "ref": [(1, area3d(0, 0, 65535, 0, 255)), (2, area3d(0, 0, 65535, 0, 255))]}],
                        cache=False)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     md = run([sheet, chart_sheet(chart)], globals_extra=externsheet(0))
-    assert time.monotonic() - t0 < 1, time.monotonic() - t0
+    assert time.process_time() - t0 < 1, time.process_time() - t0
     assert "Chart: column" in md, md
 
 

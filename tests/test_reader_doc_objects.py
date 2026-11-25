@@ -359,13 +359,13 @@ def test_objects_read_once():
     Compound.read = lambda self, name: reads.append(name) or real_read(self, name)
     mtef.to_tex = lambda data, lost=None: converts.append(1) or real_tex(data, lost)
     try:
-        t0 = time.monotonic()
+        t0 = time.process_time()
         d, ctx = parse(embed_doc({1: {"Equation Native": eq_native(FRAC)}}, text="a" + EMBED * n + "\r"))
         assert len(d.blocks[0].inlines) == n + 1 and not ctx.skipped, ctx.skipped
         assert reads.count("ObjectPool/_1/Equation Native") == 1 and converts == [1], (reads, converts)
         d, ctx = parse(embed_doc({}, text="a" + EMBED * n + "\r", preview=EMF_PREVIEW))
         assert ctx.skipped == {"object": n}, ctx.skipped
-        assert time.monotonic() - t0 < 10
+        assert time.process_time() - t0 < 10
     finally:
         Compound.read, mtef.to_tex = real_read, real_tex
 
@@ -549,14 +549,14 @@ def test_mtef_bounds():
         raise AssertionError("past MAX_BYTES")
     except ValueError:
         pass
-    t0 = time.monotonic()
+    t0 = time.process_time()
     assert to_tex(mtef_v3(b"\x0a" * ((1 << 20) - 16) + c3("x"))) == "x"
     big = mtef_v3(c3("x", opts=2) + b"\x06\x09" * 300_000 + b"\x00")
     tex = to_tex(big)
     assert tex.startswith(r"\hat{\hat{") and len(tex) == 300_000 * 6 + 1
     tex = to_tex(mtef_v5(l5(t5(11, l5(c5("a")), l5(c5("b"))) * 20_000)))
     assert tex == r"\frac{a}{b}" * 20_000
-    assert time.monotonic() - t0 < 20
+    assert time.process_time() - t0 < 20
 
 
 

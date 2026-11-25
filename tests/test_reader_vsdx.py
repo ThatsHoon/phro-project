@@ -266,9 +266,9 @@ def test_deep_groups_do_not_recurse_forever():
     xml = shape(1, "leaf")
     for i in range(5000):
         xml = shape(i + 2, "g", (0, 0), f"<Shapes>{xml}</Shapes>")
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out, ctx = md(vsdx({"P": xml}))
-    assert time.monotonic() - t0 < 10 and ctx.skipped["depth"] >= 1 and "g" in out
+    assert time.process_time() - t0 < 10 and ctx.skipped["depth"] >= 1 and "g" in out
 
 
 def test_bad_numbers_mean_no_position():
@@ -839,9 +839,9 @@ def test_deep_master_group():
     for i in range(300):
         xml = shape(i + 2, None, (), f"<Shapes>{xml}</Shapes>")
     page = shape(1, None, (0, 0), "", 'Master="1" MasterShape="1"')
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse_mem(vsdx({"P": page}, masters={"1": xml}, mem=True))
-    assert time.monotonic() - t0 < 10 and not page_text(doc) and ctx.skipped["depth"] >= 1, ctx.skipped
+    assert time.process_time() - t0 < 10 and not page_text(doc) and ctx.skipped["depth"] >= 1, ctx.skipped
 
 
 def test_master_too_large_counted():
@@ -893,10 +893,10 @@ def test_line_dense_master_memory():
     data = vsdx({"P": refs}, masters={"1": shape(1, "a\n" * 10_000)}, mem=True)
     tracemalloc.start()
     try:
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         ctx = Context()
         out = markdown.render(VX.parse(data, ctx), tmp() / "assets")
-        took = time.perf_counter() - t0
+        took = time.process_time() - t0
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()

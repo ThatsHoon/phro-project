@@ -162,9 +162,9 @@ def test_intersection_cap():
     old = T.MAX_PAGE_CELLS
     T.MAX_PAGE_CELLS = 10 ** 7
     try:
-        t0 = time.time()
+        t0 = time.process_time()
         found, cut = run(segs, frags)
-        spent = time.time() - t0
+        spent = time.process_time() - t0
     finally:
         T.MAX_PAGE_CELLS = old
     assert found == [] and cut["cells"] == 1 and sum(cut.values()) == 1
@@ -260,9 +260,9 @@ def test_many_tall_boxes_fast():
         segs += [Segment(x, 0, x + 8.5, 0), Segment(x, 5000, x + 8.5, 5000),
                  Segment(x, 0, x, 5000), Segment(x + 8.5, 0, x + 8.5, 5000)]
     frags = [frag("a", (i % n) * 11.0 + 2, 10 + (i // n) * 2.0, i, size=1) for i in range(20000)]
-    t0 = time.time()
+    t0 = time.process_time()
     run(segs[:20000], frags)
-    assert time.time() - t0 < 1, time.time() - t0
+    assert time.process_time() - t0 < 1, time.process_time() - t0
 
 
 def test_split_cap_counts_once():

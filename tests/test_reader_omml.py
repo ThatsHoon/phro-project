@@ -163,9 +163,9 @@ def test_deep_nesting_keeps_text():
     n = 5_000
     body = "<m:sSup><m:e>" * n + r("z") + ("</m:e><m:sup>" + r("1") + "</m:sup></m:sSup>") * n
     el = ET.fromstring(f'<m:oMath xmlns:m="{M}">{body}</m:oMath>')
-    start = time.perf_counter()
+    start = time.process_time()
     out = omml.tex(el)
-    assert time.perf_counter() - start < 1
+    assert time.process_time() - start < 1
     assert "z" in out and out.count("1") == n, out[:200]
 
 

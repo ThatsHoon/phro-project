@@ -322,9 +322,9 @@ def test_lists_bounded():
     rec = lfo[4:20]
     rec255 = rec[:12] + bytes([255]) + rec[13:]
     huge = struct.pack("<I", 0xFFFFFFFF) + rec255 + rec + b"\xff" * 4 + bytes(4)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     s = doc_fib.Lists(lst + lvls + huge, (0, len(lst)), (at_lfo, 4))
-    assert time.monotonic() - t0 < 1 and s.bad == 2 and len(s.lfos) == 2, (s.bad, len(s.lfos))
+    assert time.process_time() - t0 < 1 and s.bad == 2 and len(s.lfos) == 2, (s.bad, len(s.lfos))
     assert s.marker(1, 0) == "1." and s.marker(2, 0) == "2."
     # a marker is at most 64 characters, however long the number text
     long = doc_lists([(7, [(0, "%1" + "x" * 5000)])], [(7, ())])
@@ -338,9 +338,9 @@ def test_list_counters_bounded():
     lv = [(0, f"%{k}.") for k in range(1, 10)]
     items = [(f"p{k}", 1, k % 9) for k in range(20_000)]
     p = list_doc(items, [(7, lv)], [(7, ())])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, _ = parse(p)
-    assert len(d.blocks) == 20_000 and time.monotonic() - t0 < 10
+    assert len(d.blocks) == 20_000 and time.process_time() - t0 < 10
     s = doc_fib.Lists()
     assert s.marker(1, 0) is None and s.marker(0, 0) is None and s.marker(0xF801, 0) is None
 
@@ -375,10 +375,10 @@ def test_tdef_damaged():
     wide = [tdef([0, 30000], [VERT_MERGE | VERT_RESTART])]
     wide += [tdef([r + 400 * k for k in range(21)])[:1 + 2 * 21] for r in range(100)]  # boundaries, no TC80s
     p = table_doc(rows, wide)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(p)
     out = markdown.render(d, tmp() / "a", False, ctx.skipped)
-    assert time.monotonic() - t0 < 10 and "x" in out and "y99" in out and not ctx.skipped, ctx.skipped
+    assert time.process_time() - t0 < 10 and "x" in out and "y99" in out and not ctx.skipped, ctx.skipped
     assert max(c.colspan for row in d.blocks[0].rows for c in row) > 90
 
 
@@ -410,23 +410,23 @@ def test_table_depth_capped():
 def test_tables_linear():
     rows = [[f"r{r}c{c}" for c in range(3)] for r in range(20_000)]
     p = table_doc(rows)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, _ = parse(p)
-    assert len(d.blocks[0].rows) == 20_000 and time.monotonic() - t0 < 10
+    assert len(d.blocks[0].rows) == 20_000 and time.process_time() - t0 < 10
     # one row of 100,000 cells and no TTP
     cell = u16(0) + sp(IN_TABLE, 1)
     q = doc_file([("x\x07" * 100_000, False)], papx=[(0, 200_000, cell)])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, _ = parse(q)
-    assert len(d.blocks[0].rows[0]) == 100_000 and time.monotonic() - t0 < 10
+    assert len(d.blocks[0].rows[0]) == 100_000 and time.process_time() - t0 < 10
     # depth alternating between 1 and 40 at each paragraph: tables open and close linearly
     text = "p\r" * 4_000 + "\x07\x07"
     spans = [(2 * k, 2 * k + 2, u16(0) + sp(IN_TABLE, 1) + sp(ITAP, 40 if k % 2 else 1)) for k in range(4_000)]
     spans += [(8_000, 8_001, u16(0) + sp(IN_TABLE, 1)), (8_001, 8_002, u16(0) + sp(IN_TABLE, 1) + sp(TTP, 1))]
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(doc_file([(text, False)], papx=spans))
     out = markdown.render(d, tmp() / "a", False, ctx.skipped)
-    assert len(d.blocks) == 1 and time.monotonic() - t0 < 10 and not ctx.skipped, ctx.skipped
+    assert len(d.blocks) == 1 and time.process_time() - t0 < 10 and not ctx.skipped, ctx.skipped
     assert out == "p\n\n" * 3_999 + "p\n", out[:200]
 
 
@@ -440,10 +440,10 @@ def test_depth_flip_table_budget():
     spans = [(2 * k, 2 * k + 2, deep[k % 2]) for k in range(n)]
     spans += [(2 * n, 2 * n + 1, deep[0]), (2 * n + 1, 2 * n + 2, deep[0] + sp(TTP, 1))]
     p = doc_file([(text, False)], papx=spans)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(p)
     out = markdown.render(d, tmp() / "a", False, ctx.skipped)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     tables = paras = 0
     todo = list(d.blocks)
     while todo:

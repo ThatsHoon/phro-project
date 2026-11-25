@@ -315,7 +315,7 @@ def test_wmf_mutated_records_never_raise():
         wmf(wmf_window((0, 1000), (1000, -1000)) + [wmf_text(0, 100, b"x"), wmf_rec(0x061C, 5, 5, 90, 90, 1, 1)],
             placeable=None)]
     rnd = random.Random(7)
-    t0 = time.time()
+    t0 = time.process_time()
     for n in range(1200):
         b = bytearray(seeds[n % len(seeds)])
         for _ in range(rnd.randint(1, 6)):
@@ -325,7 +325,7 @@ def test_wmf_mutated_records_never_raise():
         except ReadError:
             continue
         _assert_finite(d)
-    assert time.time() - t0 < 5
+    assert time.process_time() - t0 < 5
 
 
 # ---- EMF ---------------------------------------------------------------------------------------------------------------
@@ -859,7 +859,7 @@ def test_emf_mutated_records_never_raise():
              emf_font(-50), emf_textw(1, 1, "gdi"), _wrap(emf([emf_textw(1, 1, "in")]))[108:-20]]),
         _wrap(emf([emf_font(-10), emf_textw(1, 1, "nested"), emf_rect(0, 0, 5, 5)]))]
     rnd = random.Random(11)
-    t0 = time.time()
+    t0 = time.process_time()
     for n in range(1500):
         b = bytearray(seeds[n % len(seeds)])
         for _ in range(rnd.randint(1, 6)):
@@ -869,7 +869,7 @@ def test_emf_mutated_records_never_raise():
         except ReadError:
             continue
         _assert_finite(d)
-    assert time.time() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_not_a_metafile():

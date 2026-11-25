@@ -592,9 +592,9 @@ def test_doubling_chain_linear():
         nxt = k + 3
         packets.append((0x08, _text(b"L%d" % k + _grp(0xDF, 0, [1, nxt]) + _grp(0xDF, 0, [1, nxt]))))
     packets.append((0x08, _text(b"leaf")))
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     doc, ctx = _read(_wp6(b"Body" + _grp(0xDF, 0, [1, 2]) + _grp(0xDF, 0, [1, 2]), packets))
-    took = time.perf_counter() - t0
+    took = time.process_time() - t0
     assert _plain(doc) == ["Body", *("L%d" % k for k in range(levels)), "leaf"], _plain(doc)
     assert ctx.skipped["depth"] == levels + 1 and set(ctx.skipped) == {"depth"}, ctx.skipped
     assert took < 2, took

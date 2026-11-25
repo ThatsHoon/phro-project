@@ -261,9 +261,9 @@ def test_parent_tree_read_once_and_bounded():
     tags = tagged.read(PDFFile(simple_pdf([b""] * 3, catalog={"StructTreeRoot": Ref(600),
                                                              "MarkInfo": {"Marked": True}},
                                           page_extra={"StructParents": 0}, extra_objects=tree)))
-    t = time.perf_counter()
+    t = time.process_time()
     got = [list(tags.page(i)) for i in range(3)]
-    assert time.perf_counter() - t < 1 and got == [[0]] * 3, (time.perf_counter() - t, got)
+    assert time.process_time() - t < 1 and got == [[0]] * 3, (time.process_time() - t, got)
     saved = tagged.TREE_ITEMS
     tagged.TREE_ITEMS = 2000
     try:

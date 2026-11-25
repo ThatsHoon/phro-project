@@ -569,11 +569,11 @@ def test_duplicate_offset():
 
 def test_sparse_far_rows():
     ctx = Context()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     wb = xls.Workbook(biff_workbook([{"name": "S", "cells": {(0, 0): "top", (65535, 0): "bottom"}}]), ctx,
                       sheet_grid.Budget())
     secs = wb.sections()
-    assert time.monotonic() - t0 < 2
+    assert time.process_time() - t0 < 2
     assert len(secs) == 1 and not ctx.skipped, ctx.skipped
     assert ["".join(i.text for i in b.inlines) for b in secs[0].blocks] == ["A1: top", "A65536: bottom"], secs[0].blocks
 

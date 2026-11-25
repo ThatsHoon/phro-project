@@ -235,10 +235,10 @@ def test_numbering_many_placeholders():
     nm = ('<w:numbering {NS}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/>'
           f'<w:lvlText w:val="{"%1" * 5000}"/></w:lvl></w:abstractNum>'
           '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>')
-    t0 = time.time()
+    t0 = time.process_time()
     out = md(docm("".join(P("x", num(0)) for _ in range(200)), {"word/numbering.xml": nm},
                   (("rN", "numbering", "numbering.xml", False),)))
-    assert time.time() - t0 < 5 and "x" in out
+    assert time.process_time() - t0 < 5 and "x" in out
 
 
 def tc(text, props=""):
@@ -432,17 +432,17 @@ def test_damaged_parts_lose_only_themselves():
 def test_grid_numbers_in_millions():
     body = ('<w:tbl><w:tr><w:trPr><w:gridBefore w:val="9000000"/></w:trPr>' + tc("a", '<w:gridSpan w:val="99999999"/>') + tc("b")
             + '</w:tr><w:tr>' + tc("c", '<w:gridSpan w:val="8000000"/>') + '</w:tr></w:tbl>')
-    t0 = time.time()
+    t0 = time.process_time()
     out = md(docm(body))
-    assert time.time() - t0 < 3 and "a" in out and "b" in out and "c" in out
+    assert time.process_time() - t0 < 3 and "a" in out and "b" in out and "c" in out
 
 
 def test_field_begin_without_end_and_deep_fields():
     body = ('<w:p>' + '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>HYPERLINK "https://x.example"</w:instrText></w:r>'
             '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' * 5000 + '<w:r><w:t>끝없는</w:t></w:r></w:p>' + P("다음"))
-    t0 = time.time()
+    t0 = time.process_time()
     out = md(docm(body))
-    assert time.time() - t0 < 5 and "끝없는" in out and "다음" in out
+    assert time.process_time() - t0 < 5 and "끝없는" in out and "다음" in out
     out = md(docm('<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>고아</w:t></w:r></w:p>'))
     assert "고아" in out
 
@@ -464,10 +464,10 @@ def test_deep_nesting_tables_sdt_and_textbox():
     for _ in range(300):
         t = '<w:tbl><w:tr><w:tc>' + t + '</w:tc></w:tr></w:tbl>'
     body = '<w:p><w:r><w:t>머리</w:t></w:r></w:p>' + t
-    t0 = time.time()
+    t0 = time.process_time()
     doc, ctx = parse(docm(body))
     out = markdown.render(doc, tmp() / "a")
-    assert time.time() - t0 < 5 and "머리" in out and ctx.skipped["depth"] >= 1
+    assert time.process_time() - t0 < 5 and "머리" in out and ctx.skipped["depth"] >= 1
     sdt = P("속")
     for _ in range(500):
         sdt = f"<w:sdt><w:sdtContent>{sdt}</w:sdtContent></w:sdt>"
@@ -508,10 +508,10 @@ def test_repeated_parts_and_references():
             ("rC", "chart", "charts/c1.xml", False), ("rF", "footnotes", "footnotes.xml", False))
     p = docm(body, {"word/header1.xml": '<w:hdr {NS}>' + P("머리글") + '</w:hdr>', "word/charts/c1.xml": chart_xml(),
                     "word/footnotes.xml": fn}, rels)
-    t0 = time.time()
+    t0 = time.process_time()
     doc, _ = parse(p)
     out = markdown.render(doc, tmp() / "a")
-    assert time.time() - t0 < 5
+    assert time.process_time() - t0 < 5
     assert doc.headers == ["머리글"]
     assert out.count("[^1]: 하나") == 1
 
@@ -1005,9 +1005,9 @@ def test_alt_chunk_of_another_kind_never_fails_the_document():
 def test_alt_chunk_with_many_comments_reads_in_time():
     body = P("BEFORE") + '<w:altChunk r:id="rH"/>' + P("AFTER")
     part = b"<!---->" * 60 + b"<p>CHUNK</p>"
-    t = time.perf_counter()
+    t = time.process_time()
     out = md(docm(body, {"word/h.html": part}, (("rH", "aFChunk", "h.html", False),)))
-    assert time.perf_counter() - t < 5, time.perf_counter() - t
+    assert time.process_time() - t < 5, time.process_time() - t
     assert out == "BEFORE\n\nCHUNK\n\nAFTER\n", out
 
 

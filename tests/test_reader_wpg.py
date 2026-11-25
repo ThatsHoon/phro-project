@@ -469,7 +469,7 @@ def test_wpg_bitmap_hostile():
     # a bitmap past the pixel cap is stepped over without allocating
     huge = wpg1_bitmap1(30000, 30000, 8, bytes([0x84, 1]))
     old = images._MAX_PIXELS
-    t0 = time.time()
+    t0 = time.process_time()
     tracemalloc.start()
     d = wpg.parse(wpg1([huge, wpg1_line(0, 0, 1, 1)]))
     peak = tracemalloc.get_traced_memory()[1]
@@ -494,7 +494,7 @@ def test_wpg_bitmap_hostile():
     d = wpg.parse(wpg2([wpg2_bitmap(0, 0, 10, 10), wpg2_bitmap_data(100, 100, 4, 1, bytes([0x7D, 255, 0xFF, 255]) * 50)]))
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
-    assert peak < 20 * 2**20 and time.time() - t0 < 20, peak
+    assert peak < 20 * 2**20 and time.process_time() - t0 < 20, peak
 
 
 def test_wpg_tall_narrow_bitmap_is_bounded_by_its_pixels():
@@ -547,9 +547,9 @@ def test_wpg_rle_bombs_stay_bounded():
                  # three bytes of data for a million pixels
                  wpg2([wpg2_bitmap(0, 0, 10, 10), wpg2_bitmap_data(1000, 1000, 4, 1, bytes([0xFF, 255, 0x7F]))])]
         for blob in blobs:
-            t0 = time.time()
+            t0 = time.process_time()
             wpg.parse(blob)
-            took = time.time() - t0
+            took = time.process_time() - t0
             assert took < 1, took
             tracemalloc.start()
             wpg.parse(blob)
@@ -710,7 +710,7 @@ def test_wpg_mutated_never_raises():
         assert not d.damaged, s
         _assert_finite(d)
     rnd = random.Random(7)
-    t0 = time.time()
+    t0 = time.process_time()
     for n in range(1500):
         b = bytearray(seeds[n % len(seeds)])
         for _ in range(rnd.randint(1, 6)):
@@ -722,7 +722,7 @@ def test_wpg_mutated_never_raises():
         except ReadError:
             continue
         _assert_finite(d)
-    assert time.time() - t0 < 20
+    assert time.process_time() - t0 < 20
 
 
 def main():

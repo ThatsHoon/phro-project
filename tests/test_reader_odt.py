@@ -399,10 +399,10 @@ def test_hostile_repeats_and_spans():
             + f'<table:table-row table:number-rows-repeated="{huge}">{cell("e")}</table:table-row>'
             + f'<table:table-row table:number-rows-repeated="{huge}">{cell("")}</table:table-row></table:table>'
             + f'<text:p>x<text:s text:c="{huge}"/>y</text:p>')
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(odt_doc(body))
     out = markdown.render(doc, tmp() / "a")
-    assert time.monotonic() - t0 < 5
+    assert time.process_time() - t0 < 5
     t = doc.blocks[0]
     assert len(t.rows[0]) == 1  # the repeated empty trailing cell is dropped
     assert len(t.rows[1]) == 100 and ctx.skipped["repeat"] >= 2  # non-empty repeat capped and counted
@@ -417,10 +417,10 @@ def test_nested_repeat_bomb_is_budgeted():
         xml = ('<table:table><table:table-row table:number-rows-repeated="100">'
                f'<table:table-cell table:number-columns-repeated="100"><text:p>첫</text:p>{xml}'
                '</table:table-cell></table:table-row></table:table>')
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(odt_doc(xml))
     out = markdown.render(doc, tmp() / "a")
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     # 0.3 s alone (50,000 cells); with the budget raised 30-fold (1,500,000 cells) it takes 8 s, 60-fold 14 s, and
     # the unbudgeted bomb is 10**12 cells. 6 s holds when two suites share the machine and fails a budget 20 times
     # too large
@@ -436,11 +436,11 @@ def test_object_chain_bomb_is_budgeted():
             f'<office:document-content {NS}><office:body><office:chart><chart:chart chart:class="chart:bar">'
             + table_xml([f"<table:table-cell>{P('첫' + str(k))}{ref}</table:table-cell>"])
             + '</chart:chart></office:chart></office:body></office:document-content>')
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(odt_doc(frame('<draw:object xlink:href="./Object 1"/>'), extra=members))
     out = markdown.render(doc, tmp() / "a")
     # about 1 s here; the bound only has to catch the unbudgeted build, which took far longer
-    assert time.monotonic() - t0 < 10 and ctx.skipped["cells"] > 0 and "첫1" in out
+    assert time.process_time() - t0 < 10 and ctx.skipped["cells"] > 0 and "첫1" in out
 
 
 def test_repeated_big_cell_is_budgeted_by_characters():
@@ -451,13 +451,13 @@ def test_repeated_big_cell_is_budgeted_by_characters():
     path = odt_doc(body)
     out = tmp() / "out"
     tracemalloc.start()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     meta = reader.convert(path, out)
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     data = (out / "out.md").read_bytes()
     # a full 20 MB output costs about this much; the unbudgeted build peaked at 478 MiB
-    assert time.monotonic() - t0 < 10 and peak < 200 * 2**20, peak / 2**20
+    assert time.process_time() - t0 < 10 and peak < 200 * 2**20, peak / 2**20
     assert data.startswith("(could not read: 1 table cut short)\n\n앞 글\n\nxxx".encode("utf-8")), data[:80]
     assert len(data) <= limits.MAX_OUTPUT + 64 and data.endswith(b"x\n(output truncated at 20 MB)\n")
     assert meta["unread"] == ["1 table cut short"], meta
@@ -526,10 +526,10 @@ def test_deep_nesting_is_capped():
         "boxes": nest('<text:p><draw:frame><draw:text-box>', "</draw:text-box></draw:frame></text:p>", 300, inner),
     }
     for name, xml in cases.items():
-        t0 = time.monotonic()
+        t0 = time.process_time()
         doc, ctx = parse(odt_doc(xml + P("뒤")))
         out = markdown.render(doc, tmp() / "a")
-        assert time.monotonic() - t0 < 5, name
+        assert time.process_time() - t0 < 5, name
         assert "뒤" in out and ctx.skipped["depth"] >= 1, name
 
 
@@ -548,9 +548,9 @@ def test_self_referencing_object_terminates():
             + table_xml([cell("", "") .replace("</table:table-cell>", frame('<draw:object xlink:href="./Object 1"/>') * 2
                                                + "</table:table-cell>")])
             + '</chart:chart></office:chart></office:body></office:document-content>')
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = md(odt_doc(frame('<draw:object xlink:href="./Object 1"/>') + P("뒤"), extra={"Object 1/content.xml": loop}))
-    assert time.monotonic() - t0 < 5 and "뒤" in out
+    assert time.process_time() - t0 < 5 and "뒤" in out
 
 
 def test_strings_are_capped():

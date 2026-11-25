@@ -166,9 +166,9 @@ def test_distribution_large_section():
     hr.crypto.aes128_ecb_decrypt = spy
     try:
         out = tmp() / "out"
-        t0 = time.monotonic()
+        t0 = time.process_time()
         meta = reader.convert(p, out)
-        took = time.monotonic() - t0
+        took = time.process_time() - t0
     finally:
         hr.crypto.aes128_ecb_decrypt = old
     assert took < 15, took
@@ -313,9 +313,9 @@ def test_many_ranges_are_linear():
     tags = b"".join(struct.pack("<III", 2 * k, 2 * k + 1, DELETE | 1) for k in range(n // 2))
     view = deflate(hwp_para("가" * n) + hwp_record(hr.PARA_RANGE_TAG, 1, tags))
     p = tracked_file(hwp_para("가"), view)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(p)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
     assert out == f"({n // 2} hidden places left out)\n\n" + "가" * (n // 2) + "\n"
     assert took < 5, took

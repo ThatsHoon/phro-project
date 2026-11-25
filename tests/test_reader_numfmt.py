@@ -250,14 +250,14 @@ def test_code_for():
 
 
 def test_hostile_is_bounded():
-    t = time.time()
+    t = time.process_time()
     for code in ("[" * 250, '"' * 250, "0," * 120, "0/" * 120, "[$-" * 80, ";" * 250, "0.0E+" * 40,
                  "# ?/?" * 40, "_" * 250, "\\" * 249, "*" * 249):
         display(1234.5678, code)
         display("abc", code)
     assert display(1e308, "0." + "0" * 30) != ""
     assert display(1.7976931348623157e308, "#,##0") != ""
-    assert time.time() - t < 3
+    assert time.process_time() - t < 3
 
 
 def main():

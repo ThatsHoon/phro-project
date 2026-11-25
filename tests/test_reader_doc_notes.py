@@ -531,9 +531,9 @@ def test_many_stories_linear():
     hdrs = SEP + ["", "머리\r", "", "바닥\r", "", ""] * 3_000
     p = story_doc(main, footnotes=notes, comments=[(k, 0, f"\x05{k}\r") for k in range(0, n, 2)], authors=["A"],
                   headers=hdrs, textboxes=[f"상자{k}\r" for k in range(n)])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(p)
-    assert time.monotonic() - t0 < 10 and not ctx.skipped, (time.monotonic() - t0, ctx.skipped)
+    assert time.process_time() - t0 < 10 and not ctx.skipped, (time.process_time() - t0, ctx.skipped)
     assert len(d.notes) == n + n // 2 and len(d.headers) == len(d.footers) == 3_000 and len(d.blocks) == n + 1
 
 

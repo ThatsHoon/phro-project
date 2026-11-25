@@ -197,10 +197,10 @@ def test_form_bbox_clips():
 def test_form_self_reference():
     form = form_xobject(b"/Fm1 Do")
     form.dictionary["Resources"] = {"XObject": {"Fm1": Ref(20)}}
-    start = time.time()
+    start = time.process_time()
     pc = run(b"/Fm1 Do", res(XObject={"Fm1": Ref(20)}), {20: form})
     assert pc.cut["page_part"] == 1 and sum(pc.cut.values()) == 1, pc.cut
-    assert time.time() - start < 1
+    assert time.process_time() - start < 1
 
 
 def test_form_depth_cap():
@@ -361,10 +361,10 @@ def test_inline_image_keeps_following_text():
 
 def test_deep_q_nesting():
     body = b"2 0 0 2 0 0 cm " + b"q " * 200000 + b"Q " * 300000 + text_ops("A")
-    start = time.time()
+    start = time.process_time()
     f = run(body).fragments[0]
     assert f.size == 24 and f.x == 144
-    assert time.time() - start < 10
+    assert time.process_time() - start < 10
 
 
 def test_vertical_text():

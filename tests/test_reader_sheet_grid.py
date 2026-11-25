@@ -63,9 +63,9 @@ def test_gap_capped():
     g, ctx = mk()
     g.put(0, 0, "a")
     g.put(60000, 0, "z")
-    t0 = time.monotonic()
+    t0 = time.process_time()
     t = table(g)
-    assert time.monotonic() - t0 < 1
+    assert time.process_time() - t0 < 1
     assert len(t.rows) == 66 and ctx.skipped["repeat"] == 1, (len(t.rows), ctx.skipped)
     assert txt(t.rows[-1][0]) == "z"
 
@@ -74,9 +74,9 @@ def test_huge_extent_is_cheap():
     g, _ = mk()
     g.put(0, 0, "a")
     g.put(99_999, 999, "z")
-    t0 = time.monotonic()
+    t0 = time.process_time()
     g.blocks()
-    assert time.monotonic() - t0 < 2
+    assert time.process_time() - t0 < 2
 
 
 def test_merge_spans():
@@ -211,7 +211,7 @@ def test_merge_cap():
 
 def test_dense_merges_are_fast():
     g, _ = mk()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     for r in range(40):  # 20,000 1x2 merges packed into the first rows
         for k in range(500):
             g.merge(r, r, 2 * k, 2 * k + 1)
@@ -219,14 +219,14 @@ def test_dense_merges_are_fast():
             g.put(r, 2 * k + 1, "covered")
     g.put(5, 999, "tail")
     t = table(g)
-    assert time.monotonic() - t0 < 3
+    assert time.process_time() - t0 < 3
     assert t.rows[0][0].colspan == 2 and txt(t.rows[0][1]) == "x"
     assert not any("covered" in txt(c) for row in t.rows for c in row)
 
 
 def test_tall_merges_are_fast():
     g, _ = mk()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     for k in range(900):  # tall 1-column merges, stacked twice
         g.merge(0, 40_000, k, k)
         g.merge(40_001, 99_999, k, k)
@@ -234,7 +234,7 @@ def test_tall_merges_are_fast():
         g.put(40_001, k, "b")
         g.put(20_000, k, "covered")
     t = table(g)
-    assert time.monotonic() - t0 < 3
+    assert time.process_time() - t0 < 3
     assert len(t.rows) <= 140 and t.rows[0][0].rowspan > 1
 
 
@@ -248,9 +248,9 @@ def test_open_merges_do_not_cost_every_row():
         g.put(0, c, f"m{c}")
     for r in range(100_000):
         g.put(r, 999, str(r))
-    t0 = time.monotonic()
+    t0 = time.process_time()
     t = table(g)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert took < 5, took
     assert len(t.rows[0]) == 1000 and [c.rowspan for c in t.rows[0][19:21]] == [100_000, 1], t.rows[0][19:21]
     assert [txt(c) for c in t.rows[1]] == [""] * 979 + ["1"], t.rows[1][-2:]
@@ -259,14 +259,14 @@ def test_open_merges_do_not_cost_every_row():
 
 def test_merge_cap_dense():
     g, ctx = mk()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     for i in range(100_001):
         g.merge(i // 500, i // 500, 2 * (i % 500), 2 * (i % 500) + 1)
     for r in range(200):
         for c in range(0, 1000, 2):
             g.put(r, c, "v")
     g.blocks()
-    assert time.monotonic() - t0 < 6
+    assert time.process_time() - t0 < 6
     assert ctx.skipped["sheet_cut"] == 1
 
 
@@ -573,9 +573,9 @@ def test_islands_are_cheap_on_a_full_sheet():
     for r in range(1_000):
         for c in range(100):
             g.put(r, c, "v")
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = g.sheet_blocks()
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert len(out) == 1 and out[0].caption == "A1:CV1000" and took < 3, took
 
 
@@ -706,9 +706,9 @@ def test_references_inside_quoted_sheet_names_and_structured_references_stay_tex
         assert formula_text(pat, r, c) == text, (text, pat)
         assert formula_text(pat, r2, c2) == moved, (text, formula_text(pat, r2, c2))
     assert pattern("'Q1 2024'!B2*2", 1, 0) == pattern("'Q1 2024'!B5*2", 4, 0)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     pattern("[a" * 20_000 + "'b" * 20_001, 0, 0)
-    assert time.perf_counter() - t0 < 2
+    assert time.process_time() - t0 < 2
 
 
 def test_formula_of_a_cell_without_a_value_is_listed_and_spends_no_cell():

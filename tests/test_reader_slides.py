@@ -257,9 +257,9 @@ def test_deep_groups_stop():
     inner = sp("core", off=(0, 0), ext=(1, 1))
     for _ in range(200):
         inner = grp(inner, (0, 0), (10, 10), (0, 0), (10, 10))
-    t = time.time()
+    t = time.process_time()
     doc, ctx = parse(deck([sp("t", "title") + inner]))
-    assert time.time() - t < 5 and ctx.skipped["depth"] >= 1
+    assert time.process_time() - t < 5 and ctx.skipped["depth"] >= 1
     assert doc.blocks[0].title == "t"
 
 
@@ -281,9 +281,9 @@ def test_table_huge_spans_fast():
     rows = f"<a:tr>{cells}</a:tr>" * 50
     tbl = ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="t"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>'
            f'<a:graphic><a:graphicData><a:tbl>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>')
-    t = time.time()
+    t = time.process_time()
     out = md(deck([tbl + sp("after")]))
-    assert time.time() - t < 5 and "after" in out and "c" in out
+    assert time.process_time() - t < 5 and "after" in out and "c" in out
 
 
 def test_bullets_and_runs():

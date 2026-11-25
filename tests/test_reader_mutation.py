@@ -160,7 +160,7 @@ def render(doc, skipped):
 def outcome(read, label, routed=True):
     """"doc", "routed" (another parser's compound file; only when `routed`) or the ReadError kind; any other
     exception fails with the case's label, a case past SLOW is a hang."""
-    t0 = time.monotonic()
+    t0 = time.process_time()
     try:
         got = read()
         kind = "doc" if isinstance(got, Doc) else "routed" if routed and isinstance(got, str) else None
@@ -172,7 +172,7 @@ def outcome(read, label, routed=True):
         raise
     except BaseException as e:
         raise AssertionError(f"{label}: {type(e).__name__}: {e}") from e
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert took < SLOW, f"{label}: {took:.1f}s"
     return kind
 

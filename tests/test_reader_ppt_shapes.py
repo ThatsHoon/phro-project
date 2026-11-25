@@ -194,9 +194,9 @@ def test_hyperlink_wraps_its_text():
 def test_many_field_marks_in_one_text_stay_linear():
     n = 200_000
     item = ["text", 4, "ab" * n, None, [], list(range(0, 2 * n, 2))]
-    t = time.perf_counter()
+    t = time.process_time()
     out = ppt_shapes.text_blocks([item], ppt_shapes.Walk(Context()))
-    assert time.perf_counter() - t < 8, time.perf_counter() - t
+    assert time.process_time() - t < 8, time.process_time() - t
     assert out[0][2] == "b" * n
 
 

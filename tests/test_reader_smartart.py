@@ -71,9 +71,9 @@ def test_textless_node_promotes():
 def test_cycle_listed_once():
     d = data_xml([DOC, ("A", None, "A"), ("B", None, "B"), ("C", None, "C")],
                  [("0", "A", 0, None), ("B", "C", 0, "parOf"), ("C", "B", 0, "parOf")])
-    t = time.time()
+    t = time.process_time()
     ls, _ = lines(word(d))
-    assert time.time() - t < 1
+    assert time.process_time() - t < 1
     assert items(ls) == ["- A", "- B", "- C"], ls
 
 

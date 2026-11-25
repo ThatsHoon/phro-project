@@ -184,12 +184,12 @@ def test_shared_looping_chain_is_fast():
         struct.pack_into("<I", b, entry_off(info, k) + 116, chain[0])
         struct.pack_into("<I", b, entry_off(info, k) + 120, 5000)
     p.write_bytes(bytes(b))
-    t0 = time.monotonic()
+    t0 = time.process_time()
     with Compound(p) as c:
         for k in range(5000):
             raises(CfbError, c.read, f"S{k}")
         raises(CfbError, c.read, "Filler")
-    assert time.monotonic() - t0 < 2.0
+    assert time.process_time() - t0 < 2.0
 
 
 def test_directory_loop():

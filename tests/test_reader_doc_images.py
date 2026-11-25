@@ -134,10 +134,10 @@ def test_missing_data_stream_counted():
 def test_metafile_bomb_counted():
     bomb = blip_metafile(0xF01A, 0x3D4, EMF + bytes(4 << 20))
     assert len(bomb) < 64 * 1024
-    t0 = time.monotonic()
+    t0 = time.process_time()
     got = md(inline_doc(picf_inline(bomb), "a\x01\r"))
     assert got == "(could not read: 1 image)\n\na\n", got
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 # ---- hidden and deleted pictures follow their text
@@ -231,10 +231,10 @@ def test_group_anchored_again_bounded():
     group = oa_group(1025, *(oa_shape(1026 + k, 1) for k in range(m)))
     p = float_doc("\x08" * n + "\r", dgg_with_bstore([blip_png(PNG)], shapes=[group]),
                   anchors=[(k, 1025) for k in range(n)], chpx=[(0, n, sp(SPEC))])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(p)
     assert len(d.blocks) == m and ctx.skipped == {"image": (n - 1) * m}, (len(d.blocks), ctx.skipped)
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_pib_out_of_range_counted():
@@ -321,9 +321,9 @@ def test_form_data_is_read_once_a_field_and_only_for_a_form_field():
     text = "pick \x13 FORMDROPDOWN " + "\x01" * n + "\x15\r"
     at = text.index("\x01")
     p = inline_doc(dd, text, chpx=[(at, at + n, sp(SPEC) + sp(PIC, AT))])
-    t = time.perf_counter()
+    t = time.process_time()
     out = md(p)
-    assert time.perf_counter() - t < 10, time.perf_counter() - t
+    assert time.process_time() - t < 10, time.process_time() - t
     assert out.startswith("pick DD-SECONDxxx"), out[:40]
     link = md(inline_doc(ffdata(1, 1), 'see \x13 HYPERLINK "http://example.com/" \x01\x14site\x15\r'))
     assert "☒" not in link and "site" in link, link
@@ -333,9 +333,9 @@ def test_form_data_at_one_place_is_read_once_a_document():
     n = 100_000
     dd = ffdata(2, 1, 0, ("DD-FIRST", "DD-SECOND" + "x" * 30_000))
     p = inline_doc(dd, "\x13\x01\x15" * n + "\r", chpx=[(0, 3 * n, sp(SPEC) + sp(PIC, AT))])
-    t = time.perf_counter()
+    t = time.process_time()
     out = md(p)
-    assert time.perf_counter() - t < 10 and out.startswith("DD-SECONDxxx"), (time.perf_counter() - t, out[:40])
+    assert time.process_time() - t < 10 and out.startswith("DD-SECONDxxx"), (time.process_time() - t, out[:40])
     old = limits.FORM_BYTES
     limits.FORM_BYTES = 0
     try:
@@ -514,10 +514,10 @@ def test_delay_blips_read_once_within_budget():
                   chpx=[(0, n, sp(SPEC))], word_extra=heads + inner)
     with Compound(p) as cf:
         word = len(cf.read("WordDocument"))
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = run(p)
     assert sum(reads) <= word and ctx.skipped == {"image": n}, (len(reads), sum(reads), word, ctx.skipped)
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_overlapping_picfs_read_within_budget():
@@ -535,23 +535,23 @@ def test_overlapping_picfs_read_within_budget():
             walked[0] += 1
             yield rec
     officeart.records = spy
-    t0 = time.monotonic()
+    t0 = time.process_time()
     try:
         d, ctx = parse(p)
     finally:
         officeart.records = real
     assert ctx.skipped == {"image": n} and walked[0] <= len(data) // 8, (walked, ctx.skipped)
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_many_shapes_linear():
     n = 20000
     dgg = dgg_with_bstore([blip_png(PNG)], shapes=[(1025 + k, 1) for k in range(n)])
     p = float_doc("\x08" * n + "\r", dgg, chpx=[(0, n, sp(SPEC))])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(p)
     assert len(d.blocks) == n and all(b == Image(PNG, codepage="cp1252") for b in d.blocks) and not ctx.skipped
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_picture_codepage_is_the_document_code_page():

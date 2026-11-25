@@ -454,9 +454,9 @@ def test_shared_annotations_charged_per_repeat():
     djvu.bzz.BZZ_TOTAL = 2 * 2**20
     djvu._sexp = counted
     try:
-        t0 = time.monotonic()
+        t0 = time.process_time()
         doc, ctx = read(data)
-        took = time.monotonic() - t0
+        took = time.process_time() - t0
     finally:
         djvu.bzz.BZZ_TOTAL = saved
         djvu._sexp = real

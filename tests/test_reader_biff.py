@@ -164,9 +164,9 @@ def test_sst_runs_split_mid_run():
 
 def test_sst_count_lies():
     body = u32(9) + u32(0xFFFFFFFF) + u16(1) + b"\x00a" + u16(1) + b"\x00b"
-    t = time.perf_counter()
+    t = time.process_time()
     assert biff.sst(biff.Cursor(body, [(0, len(body))])) == ["a", "b"]
-    assert time.perf_counter() - t < 0.1
+    assert time.process_time() - t < 0.1
     body = u32(1) + u32(5) + u16(40) + b"\x00ab"  # a string longer than the data
     assert biff.sst(biff.Cursor(body, [(0, len(body))])) == []
 

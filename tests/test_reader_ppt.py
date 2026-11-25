@@ -363,9 +363,9 @@ def test_failed_slide_does_not_leave_its_bullets_to_the_notes():
 def test_many_clicked_ranges_stay_linear():
     n = 8000
     links = [(2 * k, 2 * k + 1, f"https://example.com/{k}", "") for k in range(n)]
-    t = time.perf_counter()
+    t = time.process_time()
     out = ppt_text.blocks("a\r" * n, None, None, (), links)
-    assert time.perf_counter() - t < 6, time.perf_counter() - t
+    assert time.process_time() - t < 6, time.process_time() - t
     assert len(out) == n and all(isinstance(b, Para) and isinstance(b.inlines[0], Link) for b in out), out[:2]
     assert out[5].inlines[0].url == "https://example.com/5"
 
