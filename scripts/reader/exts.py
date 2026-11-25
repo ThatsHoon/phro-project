@@ -1,7 +1,7 @@
 """Extension -> module name under reader.formats. Data only: `read.py hook` executes this file to tell a
 document from anything else before it imports the reader."""
 FORMATS = {
-    "hwpx": "hwpx", "hwp": "hwp",
+    "hwpx": "hwpx", "hwp": "hwp", "hwt": "hwp", "hwtx": "hwp",
     "odt": "odf", "ods": "odf", "odp": "odf", "odg": "odf", "odc": "odf", "odf": "odf", "odm": "odf",
     "ott": "odf", "ots": "odf", "otp": "odf", "otg": "odf", "otc": "odf", "oth": "odf",
     "fodt": "odf", "fods": "odf", "fodp": "odf", "fodg": "odf",

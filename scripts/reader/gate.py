@@ -40,7 +40,7 @@ SAVE_AS = {**dict.fromkeys(("doc", "dot", "docx", "docm", "dotx", "dotm", "rtf",
                             "numbers"), "xlsx or pdf"),
            **dict.fromkeys(("ppt", "pot", "pps", "pptx", "pptm", "ppsx", "potx", "potm", "ppsm", "odp", "otp", "fodp",
                             "key"), "pptx or pdf"),
-           **dict.fromkeys(("hwp", "hwpx"), "hwpx or pdf"),
+           **dict.fromkeys(("hwp", "hwpx", "hwt", "hwtx"), "hwpx or pdf"),
            **dict.fromkeys(("vsd", "vst"), "vsdx or pdf"), **dict.fromkeys(("mpp", "mpt"), "xlsx or pdf")}
 PROTECTED = " phro-project cannot open protected files; ask the user for an unprotected copy"
 VANISHED = "cache entry vanished"
