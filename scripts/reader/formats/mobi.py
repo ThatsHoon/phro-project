@@ -768,22 +768,15 @@ def _title(head: Head) -> str:
 def _css(node, ctx, sheet=None, flows: int = 0) -> xhtml.Css:
     """The stylesheets of a part: its `<style>` elements and, in KF8, the flows its `kindle:flow:N?mime=text/css`
     links name (sheet(N) gives a flow's text). At most MAX_SHEETS, in document order."""
-    texts, stack = [], [node]
-    while stack and len(texts) < MAX_SHEETS:
-        n = stack.pop()
-        if not isinstance(n, xhtml.Node):
-            continue
-        if n.tag == "style":
-            texts.append("".join(c for c in n.children if isinstance(c, str)))
-        elif n.tag == "link" and sheet is not None:
-            href = n.attrs.get("href", "").strip()
-            m = _KINDLE_FLOW.match(href)
-            if m and ("text/css" in href.lower() or "stylesheet" in n.attrs.get("rel", "").lower().split()):
-                i = int(m.group(1), 32)
-                if 0 < i < flows:
-                    texts.append(sheet(i))
-        stack.extend(reversed(n.children))
-    css = xhtml.Css(texts)
+    def flow(n):
+        href = n.attrs.get("href", "").strip()
+        m = _KINDLE_FLOW.match(href) if sheet is not None else None
+        if m and ("text/css" in href.lower() or "stylesheet" in n.attrs.get("rel", "").lower().split()):
+            i = int(m.group(1), 32)
+            if 0 < i < flows:
+                return sheet(i)
+        return None
+    css = xhtml.Css(xhtml.sheets(node, flow, MAX_SHEETS))
     if css.capped:
         ctx.skipped["css"] += 1
         ctx.warnings.append("css: stylesheet limits reached; part of the rules were not read")

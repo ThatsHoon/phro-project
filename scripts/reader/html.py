@@ -218,6 +218,24 @@ def tree(data: bytes) -> Node:
     return p.root
 
 
+def sheets(root: Node, linked: Callable[[Node], str | None], cap: int) -> list:
+    """The stylesheet texts a tree uses, in document order: its <style> elements and the sheets its <link> elements
+    name, as `linked` (a link element -> its sheet's text, None when it names none) gives them; `cap` at most."""
+    texts, stack = [], [root]
+    while stack and len(texts) < cap:
+        n = stack.pop()
+        if not isinstance(n, Node):
+            continue
+        if n.tag == "style":
+            texts.append("".join(c for c in n.children if isinstance(c, str)))
+        elif n.tag == "link":
+            text = linked(n)
+            if text is not None:
+                texts.append(text)
+        stack.extend(reversed(n.children))
+    return texts
+
+
 def text_of(node) -> str:
     """All text under node (script and style left out)."""
     out, stack = [], [node]

@@ -1,15 +1,15 @@
 """Which parser a compound file belongs to, by its top-level streams, so a file renamed between the compound-file
 formats is read by its own parser whichever extension it came with.
 
-Each of xls, ppt, doc, xlsb, wpd, vsd, pub and mpp asks `route` when its own main stream is missing. An encrypted OOXML
-package (EncryptedPackage) is `encrypted`; a PowerPoint 95 presentation (PP40) is `unsupported`; a Workbook or Book
-(Excel 5.0/95), PowerPoint Document, WordDocument, hwp FileHeader, WordPerfect PerfectOffice_MAIN,
-VisioDocument or Publisher Quill/QuillSub/CONTENTS stream names the parser that reads the file, and the caller hands
-it on with `parse` once its own compound file is closed. A stream naming the caller itself is passed over (pub's own
-stream is Contents, so a Quill stream without one is not sent back to pub). After the streams, a `\\x01CompObj` whose
-clipboard format or ProgID starts `MSProject.` names mpp (Project has no stream name of its own; mpp itself asks
-`route` when its CompObj does not name it). Anything else keeps the caller's damaged detail. Parsers are imported
-late, since they import this module.
+Each of xls, ppt, doc, xlsb, wpd, vsd, pub, mpp and msg asks `route` when its own main stream is missing. An encrypted
+OOXML package (EncryptedPackage) is `encrypted`; a PowerPoint 95 presentation (PP40) is `unsupported`; a Workbook or
+Book (Excel 5.0/95), PowerPoint Document, WordDocument, hwp FileHeader, WordPerfect PerfectOffice_MAIN, VisioDocument,
+Publisher Quill/QuillSub/CONTENTS or Outlook __properties_version1.0 stream names the parser that reads the file, and
+the caller hands it on with `parse` once its own compound file is closed. A stream naming the caller itself is passed
+over (pub's own stream is Contents, so a Quill stream without one is not sent back to pub). After the streams, a
+`\\x01CompObj` whose clipboard format or ProgID starts `MSProject.` names mpp (Project has no stream name of its own;
+mpp itself asks `route` when its CompObj does not name it). Anything else keeps the caller's damaged detail. Parsers are
+imported late, since they import this module.
 """
 import struct
 
@@ -18,11 +18,12 @@ from ..limits import ReadError
 
 PP95 = "PowerPoint 95 presentation"
 _OWN = {"xls": ("Workbook", "Book"), "ppt": ("PowerPoint Document",), "doc": ("WordDocument",),
-        "hwp": ("FileHeader",), "wpd": ("PerfectOffice_MAIN",), "vsd": ("VisioDocument",), "pub": ("Contents",)}
+        "hwp": ("FileHeader",), "wpd": ("PerfectOffice_MAIN",), "vsd": ("VisioDocument",), "pub": ("Contents",),
+        "msg": ("__properties_version1.0",)}
 # in this order: a stream naming a parser, or an old format's refusal
 _STREAMS = (("Workbook", "xls"), ("Book", "xls"), ("PowerPoint Document", "ppt"), ("PP40", PP95),
             ("WordDocument", "doc"), ("FileHeader", "hwp"), ("PerfectOffice_MAIN", "wpd"), ("VisioDocument", "vsd"),
-            ("Quill/QuillSub/CONTENTS", "pub"))
+            ("Quill/QuillSub/CONTENTS", "pub"), ("__properties_version1.0", "msg"))
 COMP_OBJ = "\x01CompObj"
 COMP_OBJ_MAX = 4096  # bytes of a CompObj stream read for its ProgID (a real one is a few dozen); past it, not read
 MSPROJECT = "MSProject."
@@ -74,9 +75,9 @@ def msproject(cf) -> bool:
 
 
 def route(cf, own: str, damaged: str) -> str | None:
-    """The parser ("xls", "ppt", "doc", "hwp", "wpd", "vsd", "pub" or "mpp") that reads the open compound file `cf`;
-    None when that is `own` itself. Raises ReadError("encrypted") for an encrypted package, "unsupported" for an old
-    format, and "damaged" with the detail `damaged` when no other stream or ProgID names a format."""
+    """The parser ("xls", "ppt", "doc", "hwp", "wpd", "vsd", "pub", "msg" or "mpp") that reads the open compound file
+    `cf`; None when that is `own` itself. Raises ReadError("encrypted") for an encrypted package, "unsupported" for an
+    old format, and "damaged" with the detail `damaged` when no other stream or ProgID names a format."""
     if any(cf.exists(s) for s in _OWN.get(own, ())):
         return None
     if cf.exists("EncryptedPackage"):

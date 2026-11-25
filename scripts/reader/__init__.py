@@ -14,10 +14,11 @@ STARTED = time.monotonic()
 # extensions with a working parser; each format task adds its own
 BUILT = {"hwpx", "hwp", "hwt", "hwtx", "doc", "dot", "xls", "xlt", "xla", "odt", "ods", "odp", "odg", "odc", "odf",
          "odm", "ott", "ots", "otp", "otg", "otc", "oth", "fodt", "fods", "fodp", "fodg", "docm", "pptm", "ppsx",
-         "vsdx", "epub", "xps", "oxps", "xlsb", "ppt", "pot", "pps", "rtf", "docx", "dotx", "dotm", "pptx", "potx",
-         "potm", "ppsm", "xlsx", "xlsm", "xltx", "xltm", "pdf", "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "mobi",
-         "azw3", "pages", "numbers", "key", "djvu", "djv", "mdb", "accdb", "mde", "accde", "accdr", "pub", "vsd",
-         "vst", "vsdm", "vstx", "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg"}
+         "vsdx", "epub", "xps", "oxps", "xlsb", "ppt", "pot", "pps", "eml", "msg", "oft", "rtf", "docx", "dotx",
+         "dotm", "pptx", "potx", "potm", "ppsm", "xlsx", "xlsm", "xltx", "xltm", "pdf", "wpd", "wp", "wp5", "wp6",
+         "wp7", "wpt", "mobi", "azw3", "pages", "numbers", "key", "djvu", "djv", "mdb", "accdb", "mde", "accde",
+         "accdr", "pub", "vsd", "vst", "vsdm", "vstx", "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct",
+         "pict", "wpg"}
 
 
 def ext_of(path) -> str:
