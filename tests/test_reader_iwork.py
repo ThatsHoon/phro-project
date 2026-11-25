@@ -21,7 +21,7 @@ from iwork_fix import (SECTION, archive, attachment, author, cell_style, cell_v4
                        pages_doc, pb, pb_ref, segment, shape, slide09, slide_ids, snappy_copy, snappy_literal, sticky,
                        storage, string_entry, style, table, tile)
 from reader import markdown  # noqa: E402
-from reader import limits  # noqa: E402
+from reader import embedded, limits  # noqa: E402
 from reader.containers import flate, pbwire, snappy  # noqa: E402
 from reader.containers.zipx import Package  # noqa: E402
 from reader.formats import iwork, iwork_iwa, iwork_tables, iwork_text, sheet_grid  # noqa: E402
@@ -1742,11 +1742,11 @@ def test_walk_resets_between_apps():
 
     def first(store, ctx):
         store.cache["x"] = 1
-        store.chart_cells = limits.CHART_TOTAL
+        embedded.of(ctx).cells = limits.CHART_TOTAL
         return None
 
     def second(store, ctx):
-        seen.append((dict(store.cache), store.chart_cells))
+        seen.append((dict(store.cache), embedded.of(ctx).cells))
         return Doc(blocks=[Para([Text("ok")])])
 
     old = dict(iwork_iwa.WALKS)

@@ -88,7 +88,7 @@ class Objects:
     def __init__(self, ctx):
         self.ctx = ctx
         self.sheets = None  # the document's one sheet_grid.Budget, made when first asked for
-        self.cells = 0      # table cells placed, copies counted
+        self.cells = 0      # table cells placed from charts and objects, copies counted (CHART_TOTAL)
         self.count = 0      # objects read
         self.depth = 0      # objects open around the one being read
         self.inflated = 0   # bytes the members read from embedded packages inflate to
@@ -146,13 +146,18 @@ class Objects:
         self.count += 1
         return read(data, ctx or self.ctx, self.budget())
 
+    def charge(self, cells: int) -> bool:
+        """Charge `cells` table cells placed from a chart or an object's workbook, copies counted; False once the
+        document's placed cells pass CHART_TOTAL (the caller then places none of them and counts a chart)."""
+        self.cells += cells
+        return self.cells <= limits.CHART_TOTAL
+
     def place(self, got) -> list | None:
         """Copies of a "table" object's tables for one placement, or None when they would pass CHART_TOTAL (the
         caller counts a chart, as for a workbook that gave no table); a "document" object's quote, never charged."""
         if got[0] == "document":
             return [copy.copy(b) for b in got[1]]
-        self.cells += sum(len(row) for t in got[1] for row in t.rows)
-        if self.cells > limits.CHART_TOTAL:
+        if not self.charge(sum(len(row) for t in got[1] for row in t.rows)):
             return None
         return [copy.copy(t) for t in got[1]]
 

@@ -70,6 +70,7 @@ class Workbook:
 
     def __init__(self, data: bytes, ctx, budget: sheet_grid.Budget, pictures: bool = True):
         self.data, self.ctx, self.budget, self.pictures = data, ctx, budget, pictures
+        self._fits = {}  # chart offset -> whether its table fit under CHART_TOTAL, charged on the first sections()
         self.st = biff.Stream(data, ctx)
         self.g = biff.read_globals(self.st)
         if self.g.filepass is not None:
@@ -160,8 +161,7 @@ class Workbook:
         """Every chart of the shown sheets, in sheet then stream order: {sheet index: [Table]}. Each placement is
         charged against CHART_TOTAL, and one past it, or past MAX_CHARTS, is counted under chart, as is every chart
         of a BIFF5 workbook."""
-        out, seen = {}, set()
-        charts = chart_cells = 0  # per call, so a second sections() counts what the first did
+        out, seen, charts = {}, set(), 0
         for i, ref, _ in shown:
             for start in [ref.offset] if ref.kind == _CHART else self._starts.get(i, ()):
                 if start in seen or charts >= MAX_CHARTS or self.g.ansi:
@@ -173,8 +173,9 @@ class Workbook:
                     tbl, _ = biff_chart.chart(self.data, start, self.g, self.cells, self.ctx, self.st, workbook=True)
                     if tbl is None:
                         continue
-                    chart_cells += sum(len(r) for r in tbl.rows)
-                    if chart_cells > limits.CHART_TOTAL:
+                    if start not in self._fits:
+                        self._fits[start] = embedded.of(self.ctx).charge(sum(len(r) for r in tbl.rows))
+                    if not self._fits[start]:
                         self.ctx.skipped["chart"] += 1
                     else:
                         out.setdefault(i, []).append(tbl)
