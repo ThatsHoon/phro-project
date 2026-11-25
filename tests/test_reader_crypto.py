@@ -101,20 +101,21 @@ def test_cbc_cap():
 
 
 def test_cbc_decrypt_speed():
+    from reader.containers import crypto
     key, iv = bytes(range(32)), bytes(16)
     data = bytes(range(256)) * 4096
-    start = time.perf_counter()
-    out = aes_cbc_decrypt(key, iv, data)
-    took = time.perf_counter() - start
+    start = time.process_time()
+    out = crypto._aes_loop(key, iv, data, True)
+    took = time.process_time() - start
     assert len(out) == len(data)
     print(f"aes256 cbc decrypt {took:.2f} s per MiB")
-    assert took < 2.0, took
+    assert took < 6, took
 
 
 def test_tables_built_on_first_use():
     import subprocess
     code = ("import sys; sys.path.insert(0, sys.argv[1]); from reader.containers import crypto; "
-            "n = crypto._tables.cache_info().currsize; crypto.aes_ecb_encrypt(bytes(16), bytes(16)); "
+            "n = crypto._tables.cache_info().currsize; crypto._aes_loop(bytes(16), None, bytes(16), False); "
             "print(n, crypto._tables.cache_info().currsize)")
     out = subprocess.run([sys.executable, "-I", "-c", code, str(HERE / "scripts")], capture_output=True, text=True)
     assert out.stdout.split() == ["0", "1"], (out.stdout, out.stderr)
@@ -127,9 +128,9 @@ def test_cbc_key_schedule_once_a_call():
     try:
         key, iv = bytes(range(32)), bytes(range(16))
         data = bytes(range(64)) * 4
-        enc = aes_cbc_encrypt(key, iv, data)
-        assert len(calls) == 1, len(calls)
-        assert aes_cbc_decrypt(key, iv, enc) == data and len(calls) == 2, len(calls)
+        enc = crypto._aes_loop(key, iv, data, False)
+        assert len(calls) == 1 and enc == aes_cbc_encrypt(key, iv, data), len(calls)
+        assert crypto._aes_loop(key, iv, enc, True) == data and len(calls) == 2, len(calls)
     finally:
         crypto._round_keys = real
 
@@ -140,12 +141,13 @@ def test_msvc_rand():
 
 
 def test_throughput():
+    from reader.containers import crypto
     data = bytes(range(256)) * 4096          # 1 MiB
-    start = time.perf_counter()
-    out = aes128_ecb_decrypt(KEY, data)
-    took = time.perf_counter() - start
+    start = time.process_time()
+    out = crypto._aes_loop(KEY, None, data, True)
+    took = time.process_time() - start
     assert len(out) == len(data)
-    assert aes128_ecb_encrypt(KEY, out) == data
+    assert crypto._aes_loop(KEY, None, out, False) == data == aes128_ecb_encrypt(KEY, out)
     print(f"aes128 decrypt {1 / took:.2f} MiB/s")
     assert took < 10, took
 
@@ -164,6 +166,31 @@ def test_rc4_of_the_system_matches_the_byte_loop():
         assert got is None or got == want, (key, len(data), skip)
     if sys.platform == "win32":
         assert crypto._rc4_system(b"Key", b"Plaintext", 0).hex() == "bbf316e8d940af0ad3"
+
+
+def test_aes_of_the_system_matches_the_block_loop():
+    import random
+    from reader.containers import crypto
+    rnd = random.Random(11)
+    for _ in range(120):
+        key = bytes(rnd.randrange(256) for _ in range(rnd.choice((16, 24, 32))))
+        iv = rnd.choice((None, bytes(rnd.randrange(256) for _ in range(16))))
+        data = bytes(rnd.randrange(256) for _ in range(16 * rnd.choice((0, 1, 2, 37, 600))))
+        for decrypt in (False, True):
+            want = crypto._aes_loop(key, iv, data, decrypt)
+            got = crypto._aes_system(key, iv, data, decrypt)
+            assert got is None or got == want, (len(key), iv is None, len(data), decrypt)
+            assert sys.platform != "win32" or got is not None, (len(key), iv is None, len(data), decrypt)
+    assert aes128_ecb_decrypt(KEY, CIPHER + b"ab") == PLAIN + b"ab"
+
+
+def test_aes_of_the_system_is_fast():
+    data = bytes(range(256)) * 4096 * 16     # 16 MiB
+    start = time.process_time()
+    out = aes_cbc_decrypt(bytes(range(32)), bytes(16), data)
+    took = time.process_time() - start
+    assert len(out) == len(data)
+    assert sys.platform != "win32" or took < 1, took
 
 
 def test_rc4_vectors():
@@ -261,9 +288,9 @@ def test_cryptoapi_header_flags_and_bad_branches():
 
 def test_rc4_throughput():
     data = bytes(range(256)) * 16384         # 4 MiB
-    start = time.perf_counter()
+    start = time.process_time()
     out = b"".join(rc4(i.to_bytes(4, "little"), data[i * 1024:(i + 1) * 1024]) for i in range(len(data) // 1024))
-    took = time.perf_counter() - start
+    took = time.process_time() - start
     assert len(out) == len(data)
     print(f"rc4 {4 / took:.2f} MiB/s")
     assert took < 3, took

@@ -2,11 +2,13 @@
 
 AES-192 and AES-256 and CBC mode for the pdf standard security handler.
 
-HWP distribution documents decrypt whole sections with these two, so the
-block loop is table-driven: four 32-bit lookups per column per round, the key
-schedule once per call, and one struct call each way for the whole buffer.
-CBC encryption chains its blocks one at a time on one key schedule. The tables
-are built on first use, so importing this module costs nothing.
+AES and RC4 run on the system's own cipher where there is one (Windows CNG,
+through ctypes), and otherwise in Python. HWP distribution documents decrypt
+whole sections with these, so the Python block loop is table-driven: four
+32-bit lookups per column per round, the key schedule once per call, and one
+struct call each way for the whole buffer. CBC encryption chains its blocks one
+at a time on one key schedule. The tables are built on first use, so importing
+this module costs nothing.
 """
 import struct
 from functools import cache
@@ -165,14 +167,67 @@ def _crypt(key, data, decrypt: bool):
     return struct.pack(f">{n * 4}I", *transform(words, sched)) + bytes(data[n * 16:])
 
 
+def _aes(key, iv, data, decrypt: bool) -> bytes:
+    """ECB when iv is None, else CBC, over whole blocks; ECB returns a trailing partial block as is."""
+    if len(key) not in (16, 24, 32):
+        raise ValueError("AES needs a 16-, 24- or 32-byte key")
+    n = len(data) // 16 * 16
+    body = bytes(data[:n])
+    out = _aes_system(key, iv, body, decrypt)
+    return (_aes_loop(key, iv, body, decrypt) if out is None else out) + bytes(data[n:])
+
+
+def _aes_system(key, iv, data, decrypt: bool) -> bytes | None:
+    """`_aes` over whole blocks by the system's own AES (Windows CNG); None where there is none or it refuses."""
+    got = _cng("AES", "ChainingModeECB" if iv is None else "ChainingModeCBC")
+    if got is None:
+        return None
+    if not data:
+        return b""
+    import ctypes
+    lib, alg = got
+    handle, done = ctypes.c_void_p(), ctypes.c_ulong()
+    if lib.BCryptGenerateSymmetricKey(alg, ctypes.byref(handle), None, 0, bytes(key), len(key), 0):
+        return None
+    try:
+        out = ctypes.create_string_buffer(len(data))
+        chain = None if iv is None else ctypes.create_string_buffer(bytes(iv), 16)
+        run = lib.BCryptDecrypt if decrypt else lib.BCryptEncrypt
+        if run(handle, data, len(data), None, chain, 0 if iv is None else 16, out, len(data), ctypes.byref(done), 0) \
+                or done.value != len(data):
+            return None
+        return out.raw
+    finally:
+        lib.BCryptDestroyKey(handle)
+
+
+def _aes_loop(key, iv, data, decrypt: bool) -> bytes:
+    """`_aes` over whole blocks in Python, for where the system has no AES."""
+    if iv is None:
+        return _crypt(key, data, decrypt)
+    if not data:
+        return b""
+    if decrypt:
+        raw = _crypt(key, data, True)
+        prev = bytes(iv) + data[:-16]
+        return (int.from_bytes(raw, "big") ^ int.from_bytes(prev, "big")).to_bytes(len(data), "big")
+    sched = _schedule(key, False)
+    a, b, c, d = struct.unpack(">4I", iv)
+    out = []
+    for w0, w1, w2, w3 in struct.iter_unpack(">4I", data):
+        a, b, c, d = _encrypt_words((w0 ^ a, w1 ^ b, w2 ^ c, w3 ^ d), sched)
+        out += (a, b, c, d)
+    return struct.pack(f">{len(out)}I", *out)
+
+
 def aes_ecb_encrypt(key: bytes, data: bytes) -> bytes:
     """Encrypt whole 16-byte blocks with a 16-, 24- or 32-byte key; a trailing partial block is returned as is."""
-    return _crypt(key, data, False)
+    return _aes(key, None, data, False)
 
 
 def aes_ecb_decrypt(key: bytes, data: bytes) -> bytes:
     """Decrypt whole 16-byte blocks with a 16-, 24- or 32-byte key; a trailing partial block is returned as is."""
-    return _crypt(key, data, True)
+    return _aes(key, None, data, True)
 
 
 aes128_ecb_encrypt = aes_ecb_encrypt
@@ -193,24 +248,13 @@ def _cbc_check(key, iv, data):
 def aes_cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
     """CBC decrypt without padding removal; the caller strips PKCS#7."""
     _cbc_check(key, iv, data)
-    if not data:
-        return b""
-    raw = aes_ecb_decrypt(key, data)
-    prev = bytes(iv) + bytes(data[:-16])
-    n = len(data)
-    return (int.from_bytes(raw, "big") ^ int.from_bytes(prev, "big")).to_bytes(n, "big")
+    return _aes(key, iv, data, True)
 
 
 def aes_cbc_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
-    """CBC encrypt without padding; blocks chain, so they run one at a time on one key schedule."""
+    """CBC encrypt without padding; in Python the blocks chain one at a time on one key schedule."""
     _cbc_check(key, iv, data)
-    sched = _schedule(key, False)
-    a, b, c, d = struct.unpack(">4I", iv)
-    out = []
-    for w0, w1, w2, w3 in struct.iter_unpack(">4I", data):
-        a, b, c, d = _encrypt_words((w0 ^ a, w1 ^ b, w2 ^ c, w3 ^ d), sched)
-        out += (a, b, c, d)
-    return struct.pack(f">{len(out)}I", *out)
+    return _aes(key, iv, data, False)
 
 
 class MsvcRand:
@@ -241,16 +285,23 @@ _CNG_KEY = 64  # CNG's RC4 takes keys of up to 512 bits and cuts a longer one sh
 
 
 @cache
-def _cng():
-    """(bcrypt.dll, its RC4 provider) on Windows, None elsewhere or when it does not open."""
+def _cng(name: str, chaining: str | None = None):
+    """(bcrypt.dll, its provider of cipher `name` in chaining mode `chaining`) on Windows, None elsewhere or when it
+    does not open. A provider handle is shared across threads
+    (learn.microsoft.com/windows/win32/seccng/cng-features)."""
     import sys
     if sys.platform != "win32":
         return None
     import ctypes
     try:
         lib, alg = ctypes.WinDLL("bcrypt"), ctypes.c_void_p()
-        if lib.BCryptOpenAlgorithmProvider(ctypes.byref(alg), ctypes.c_wchar_p("RC4"), None, 0):
+        if lib.BCryptOpenAlgorithmProvider(ctypes.byref(alg), ctypes.c_wchar_p(name), None, 0):
             return None
+        if chaining is not None:
+            mode = ctypes.create_unicode_buffer(chaining)
+            if lib.BCryptSetProperty(alg, ctypes.c_wchar_p("ChainingMode"), mode, ctypes.sizeof(mode), 0):
+                lib.BCryptCloseAlgorithmProvider(alg, 0)
+                return None
     except (OSError, AttributeError):
         return None
     return lib, alg
@@ -258,7 +309,7 @@ def _cng():
 
 def _rc4_system(key: bytes, data: bytes, skip: int) -> bytes | None:
     """`rc4` by the system's own RC4 (Windows CNG); None where there is none or it refuses the key."""
-    got = _cng()
+    got = _cng("RC4")
     if got is None or len(key) > _CNG_KEY:
         return None
     import ctypes
@@ -269,7 +320,8 @@ def _rc4_system(key: bytes, data: bytes, skip: int) -> bytes | None:
     try:
         buf = bytes(skip) + bytes(data)
         out = ctypes.create_string_buffer(len(buf))
-        if lib.BCryptEncrypt(handle, buf, len(buf), None, None, 0, out, len(buf), ctypes.byref(done), 0)                 or done.value != len(buf):
+        if lib.BCryptEncrypt(handle, buf, len(buf), None, None, 0, out, len(buf), ctypes.byref(done), 0) \
+                or done.value != len(buf):
             return None
         return out.raw[skip:]
     finally:
