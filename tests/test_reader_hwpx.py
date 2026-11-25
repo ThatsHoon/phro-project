@@ -63,7 +63,7 @@ def md(path, hidden=False):
 
 
 def test_registered():
-    assert "hwpx" in reader.BUILT and len(reader.FORMATS) == 77
+    assert "hwpx" in reader.BUILT and len(reader.FORMATS) == 82
 
 
 def test_text_tail_and_tab():
