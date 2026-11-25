@@ -308,6 +308,29 @@ def test_piece_reaching_into_the_next_row_is_read_once():
         assert sum(len(t.replace(" ", "")) for t in got) == sum(len(f.text) for f in fs), (x, got)
 
 
+def test_words_of_two_rows_made_one_line_keep_a_space():
+    """OCR pieces are word boxes: two rows' words that touch or overlap along one line are still two words, so the line
+    they make keeps a space between them, in a page of one column and in a column of two."""
+    from dataclasses import replace
+    from reader.formats import pdf_layout
+
+    def fr(text, x, y, w, size=10.0):
+        n = len(text)
+        return pdf_layout.Fragment(x=x, y=y, width=w, size=size, text=text, space_width=0.25 * size, order=0,
+                                   char_offsets=tuple(w * k / n for k in range(n + 1)))
+    for x in (-3.5, 0.0, 0.5):
+        for columns in (0, 4):
+            fs = [fr("Title-that-crosses-the-middle-of-page", 200, 700, 200)]
+            for k in range(columns):
+                fs += [fr("Left-column-line-%d" % k, 40, 670 - 20 * k, 150),
+                       fr("Right-column-line-%d" % k, 340, 670 - 20 * k, 200)]
+            top = 700 if not columns else 560
+            fs += [fr("Anchor", 40, top, 40), fr("Xleft-piece", 82, top - 4, 60),
+                   fr("Ylost-words", 142 + x, top - 6, 50, size=6.0)]
+            got = [ln.text for ln in ocr_layout.read([replace(f, order=i) for i, f in enumerate(fs)], 600.0)]
+            assert any("Xleft-piece Ylost-words" in t for t in got), (x, columns, got)
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

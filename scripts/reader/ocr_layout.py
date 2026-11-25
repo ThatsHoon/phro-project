@@ -136,7 +136,7 @@ def read(frags, width, links=()) -> list:
     page into bands; when the rows leave a gutter clear inside the band (`_gutter`), only the rows with a line over the
     gutter's middle do. A band clear of it with two clean columns reads its left column, then its right, a line that
     goes on along the one before it made one with it (`pdf_layout._whole`: the bands are cut on lines made row by row,
-    so that each lies in one row). The rows
+    so that each lies in one row; two words so made one line keep a space between them). The rows
     between such bands keep the engine's order through `pdf_layout.reading_order`, taken over all of them at once."""
     ordered, row_of = _by_position(frags)
     numbered = [replace(f, order=k) for k, f in enumerate(ordered)]
@@ -152,7 +152,7 @@ def read(frags, width, links=()) -> list:
     out, rest = [], []
 
     def engine():
-        out.extend(pdf_layout.reading_order(pdf_layout.lines(rest, links), width))
+        out.extend(pdf_layout.reading_order(pdf_layout.lines(rest, links, words=True), width))
         rest.clear()
 
     for cross, band in groupby(range(len(ordered)), key=lambda k: row_of[k] in crossing):
@@ -163,7 +163,7 @@ def read(frags, width, links=()) -> list:
             rest += [ordered[k] for k in band]
         else:
             engine()
-            out += pdf_layout._whole(split)
+            out += pdf_layout._whole(split, words=True)
     engine()
     return out
 
