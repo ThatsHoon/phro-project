@@ -368,6 +368,8 @@ def _calendars(project, ctx, budget) -> list:
 def _tasks(project, ctx, budget, pending) -> list:
     """The Tasks table; each task put is appended to `pending` (task, ID, name, active) for its note."""
     grid = sheet_grid.Grid("Tasks", budget, ctx)
+    ids = {}
+    grid.rows = ("tasks, ID", ids.__getitem__)
     baseline = project.baseline
     columns = list(TASK_COLUMNS)
     if baseline:
@@ -387,6 +389,7 @@ def _tasks(project, ctx, budget, pending) -> list:
         if got is None:
             continue
         row, active, ident, name = got
+        ids[r] = ident or name
         if not active:
             grid.hide_row(r)
         if not _put(grid, r, row):
@@ -409,6 +412,8 @@ def _resource(res):
 def _resources(project, ctx, budget) -> list:
     """The Resources table, or [] when no resource row was put (its header is put with the first row)."""
     grid = sheet_grid.Grid("Resources", budget, ctx)
+    ids = {}
+    grid.rows = ("resources, ID", ids.__getitem__)
     r = seen = 1
     for res in project.resources:
         if seen >= limits.SHEET_ROWS:
@@ -421,6 +426,7 @@ def _resources(project, ctx, budget) -> list:
         if got is None:
             continue
         row, active = got
+        ids[r] = row[0] or row[1]
         if r == 1 and not _put(grid, 0, list(RESOURCE_COLUMNS)):
             break
         if not active:
