@@ -894,6 +894,21 @@ def test_attachments_listed():
     assert ctx.skipped["attachment"] == 1
 
 
+def test_a_range_read_lists_only_its_own_attachments():
+    """The document's embedded files are listed, and counted, by the read that holds its first page; a later range
+    lists the file attachment annotations on its own pages alone."""
+    files = {**embedded_file(500, "data.csv", b"a,b\n1,2\n", kind="text/csv"), **embedded_file(502, "note.txt")}
+    annot = dict(text_annot((72, 600, 90, 620), "see file", subtype="FileAttachment"), FS=Ref(502))
+    data = simple_pdf([text_ops("P1"), text_ops("P2"), text_ops("P3")],
+                      catalog={"Names": {"EmbeddedFiles": {"Names": [b"d", Ref(500)]}}},
+                      extra_objects={**files, 510: annot}, page_extra=[{}, {}, {"Annots": [Ref(510)]}])
+    for pages, want in ((None, 2), ((1, 2), 1), ((2, 2), 0), ((2, 3), 1), ((3, 3), 1)):
+        text, ctx, _ = md(data, pages=pages)
+        assert text.count("Attached file: ") == want, (pages, text)
+        assert ("data.csv" in text) is (pages is None or pages[0] == 1), (pages, text)
+        assert ctx.skipped["attachment"] == (1 if want else 0), (pages, ctx.skipped)
+
+
 def test_encrypted_payload_is_drm():
     """A Microsoft IRM wrapper (an unencrypted PDF whose real document is an encrypted payload) is `drm`."""
     wrapped = embedded_file(500, "Protected.pdf", AFRelationship=Name("EncryptedPayload"),
