@@ -13,9 +13,11 @@ it, or last. The work (boxes sorted, summed over every split of every call) stop
 document; the sets left then read by (top, left).
 
 `Repeated` gathers what each slide shows from its master, layout and footer, keyed by what it shows (text, pictures by
-their bytes); the key of one list of blocks is worked out once, however many slides show it. `place` puts an item one slide shows on that slide, after its own blocks, and writes the items several
-slides show once, before the slides, under one `Section("repeated")` per set of slides: "every slide" when it is all
-of them, else the slide numbers ("slides 2-4, 7"). A set whose slides are all hidden is hidden.
+their bytes); the key of one list of blocks is worked out once, however many slides show it. `place` puts an item one
+slide shows on that slide, after its own blocks, and writes the items several slides show once, before the slides,
+under one `Section("repeated")` per set of slides: "every slide" when it is all of them, else the slide numbers
+("slides 2-4, 7"); a drawing's `Repeated("page")` says "every page", "pages 2-4". A set whose slides are all hidden is
+hidden.
 """
 import dataclasses
 import hashlib
@@ -153,7 +155,7 @@ def _key(v):
     return v
 
 
-def _span(numbers) -> str:
+def _span(numbers, unit) -> str:
     out, k = [], 0
     while k < len(numbers):
         j = k
@@ -161,13 +163,14 @@ def _span(numbers) -> str:
             j += 1
         out.append(str(numbers[k]) if j == k else f"{numbers[k]}-{numbers[j]}")
         k = j + 1
-    return "slides " + ", ".join(out)
+    return f"{unit}s " + ", ".join(out)
 
 
 class Repeated:
-    def __init__(self):
+    def __init__(self, unit="slide"):
         self.items = {}
         self.keys = {}
+        self.unit = unit
 
     def add(self, number, blocks):
         """One item `number`'s slide shows from its master, layout or footer."""
@@ -189,7 +192,7 @@ class Repeated:
                 groups.setdefault(tuple(numbers), []).extend(blocks)
         out = []
         for numbers, blocks in sorted(groups.items(), key=lambda g: (len(g[0]) != len(slides), g[0])):
-            title = "every slide" if len(numbers) == len(slides) else _span(list(numbers))
+            title = f"every {self.unit}" if len(numbers) == len(slides) else _span(list(numbers), self.unit)
             hidden = "hidden" if all(by_number[n].hidden for n in numbers) else ""
             out.append(Section("repeated", title, blocks=blocks, hidden=hidden))
         return out

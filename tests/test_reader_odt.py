@@ -247,6 +247,20 @@ def test_chart_object():
     assert "Chart: column — 매출" in out and "\n연도|값\n" in out and "\n2025|3\n" in out
 
 
+def test_chart_cells_that_hold_only_a_value_show_it():
+    cells = ('<table:table-cell office:value-type="float" office:value="2016"><text:p>2016년</text:p></table:table-cell>'
+             '<table:table-cell office:value-type="float" office:value="27.0"/>'
+             '<table:table-cell office:value-type="percentage" office:value="0.25"/>'
+             '<table:table-cell office:value-type="string" office:string-value="note"/><table:table-cell/>')
+    xml = (f'<office:document-content {NS}><office:body><office:chart><chart:chart chart:class="chart:bar">'
+           f'<table:table><table:table-row>{cells}</table:table-row></table:table></chart:chart></office:chart>'
+           '</office:body></office:document-content>')
+    out = md(odt_doc(P(frame('<draw:object xlink:href="./Object 1"/>')), extra={"Object 1/content.xml": xml}))
+    assert "\n2016년|27|25%|note\n" in out, out
+    table = table_xml([cell("a") + '<table:table-cell office:value-type="float" office:value="3"/>'])
+    assert md(odt_doc(table)) == "a|3\n-|-\n", md(odt_doc(table))
+
+
 def test_formula_object():
     math = (f'<math:math {NS}><math:semantics><math:mfrac><math:mi>a</math:mi><math:mi>b</math:mi></math:mfrac>'
             '<math:annotation math:encoding="StarMath 5.0">a over b</math:annotation></math:semantics></math:math>')
@@ -319,12 +333,8 @@ def test_odt_not_a_package():
 
 def test_dispatch_by_mimetype_and_body():
     for mime in ("application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.presentation"):
-        try:
-            parse(odt_doc(P("x"), mime=mime))
-            raise AssertionError("expected ReadError")
-        except ReadError as e:
-            assert e.kind == "damaged"
-    assert md(odt_doc(P("본"), mime=None)) == "본\n"  # no mimetype: root body child decides
+        assert md(odt_doc(P("x"), mime=mime)) == "x\n", mime  # the body it holds decides over the mimetype
+    assert md(odt_doc(P("본"), mime=None)) == "본\n"
     assert md(odt_doc(P("본"), mime=MIME + "-template")) == "본\n"
     ods = odt_doc(P("x"), mime=None, extra={
         "content.xml": f'<office:document-content {NS}><office:body><office:spreadsheet/></office:body></office:document-content>'})

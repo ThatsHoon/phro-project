@@ -1,11 +1,19 @@
 """OpenDocument entry point: package checks, kind dispatch and the odt path. Shared walking lives in odf_base.
 
+A text (odt, its template ott, a master document odm, a web template oth), a spreadsheet (ods, ots), a presentation
+(odp, otp) and a drawing (odg, otg) read by their body; a chart (odc, otc) and a formula (.odf, its content root a
+math:math) read as the object they are (`Body.object_blocks`). A file that is no zip is a flat one (fodt, fods, fodp,
+fodg): its office:document is the package (`odf_base.Flat`), its Basic libraries in office:scripts (`_held_basic`).
+A package with styles.xml and no content.xml (a template of styles alone, as LibreOffice ships them) is a text,
+spreadsheet, presentation or drawing of its mimetype with nothing in its body: its title and page styles are read.
+
 An odt body that holds a connector is read as one diagram scope (`Body.scope`, `Body.place`); one without reads as
 before. An odt's meta.xml gives its title (Doc.title) and its properties line (`_meta`). Every kind's macros, its
 Basic libraries, scripts and Basic dialogs, go to the document's scripts (`macros`)."""
 import json
 import posixpath
 import re
+import xml.etree.ElementTree as ET
 
 from .. import diagram, limits
 from ..containers.zipx import Package, attr, first, kids, local, parse_xml, walk
@@ -13,11 +21,14 @@ from ..limits import ReadError
 from ..model import Doc, Para
 from ..text import source
 from . import odf_sheets, odf_slides, odf_strings
-from .odf_base import Body, Styles
+from .odf_base import Body, Flat, Styles
 from .word_fields import properties, when
 
 _MIME = "application/vnd.oasis.opendocument."
-_BODY_KINDS = {"text": "text", "spreadsheet": "spreadsheet", "presentation": "presentation"}
+_BODY_KINDS = {"text": "text", "spreadsheet": "spreadsheet", "presentation": "presentation", "graphics": "drawing",
+               "drawing": "drawing", "chart": "chart", "formula": "formula"}
+_ZIP = b"PK"
+_STYLES_ONLY = {"text": "text", "spreadsheet": "spreadsheet", "presentation": "presentation", "drawing": "drawing"}
 _META = {"subject": "subject", "initial-creator": "author", "creator": "last author", "creation-date": "created",
          "date": "modified"}
 MAX_TITLE = 200
@@ -65,15 +76,18 @@ def locked(pkg, ctx) -> frozenset:
 
 
 def _open(pkg, ctx):
-    """(kind, content root, styles root) after the encryption and package checks."""
-    if not pkg.has("content.xml"):
+    """(kind, content root, styles root) after the encryption and package checks. The kind is the office body the
+    content holds (a math:math root a formula); the mimetype only when the body names none."""
+    content = None
+    if pkg.has("content.xml"):
+        try:
+            content = pkg.xml("content.xml")
+        except ReadError as e:
+            if e.kind != "damaged":
+                raise
+            raise ReadError("damaged", "no readable content.xml")
+    elif not pkg.has("styles.xml"):
         raise ReadError("damaged", "not an OpenDocument package")
-    try:
-        content = pkg.xml("content.xml")
-    except ReadError as e:
-        if e.kind != "damaged":
-            raise
-        raise ReadError("damaged", "no readable content.xml")
     styles = None
     if pkg.has("styles.xml"):
         try:
@@ -90,9 +104,14 @@ def _open(pkg, ctx):
             if e.kind != "damaged":
                 raise
     kind = _BODY_KINDS.get(mime[len(_MIME):].split("-")[0]) if mime.startswith(_MIME) else None
-    if kind is None:
-        kind = next((_BODY_KINDS[local(c.tag)] for b in kids(content, "body") for c in b
-                     if local(c.tag) in _BODY_KINDS), None)
+    if content is None:
+        if kind not in _STYLES_ONLY:
+            raise ReadError("damaged", "not an OpenDocument package")
+        content = ET.Element("document-content")
+        ET.SubElement(ET.SubElement(content, "body"), _STYLES_ONLY[kind])
+    held = next((_BODY_KINDS[local(c.tag)] for b in kids(content, "body") for c in b if local(c.tag) in _BODY_KINDS),
+                None)
+    kind = "formula" if local(content.tag) == "math" else held or kind
     if kind is None:
         raise ReadError("damaged", "not an OpenDocument package")
     return kind, content, styles
@@ -120,6 +139,18 @@ def _text(pkg, ctx, content, styles_root) -> Doc:
             body.master(styles_root)
     with ctx.guard("properties"):
         _meta(pkg, ctx, body.doc)
+    return body.doc
+
+
+def _object(pkg, ctx, content, styles_root, kind) -> Doc:
+    """A chart or formula document as the object it is: its content root, or the math:math a formula's body holds."""
+    body = Body(pkg, ctx, Styles(content, styles_root))
+    root = content
+    if kind == "formula" and local(content.tag) != "math":
+        root = first(content, "math")
+        if root is None:
+            raise ReadError("damaged", "no readable formula")
+    body.doc.blocks.extend(body.object_blocks(root, 0))
     return body.doc
 
 
@@ -387,11 +418,45 @@ def _dialogs(pkg, ctx):
             ctx.skipped["dialog"] += 1
 
 
+def _held_basic(root, ctx):
+    """The Basic libraries a flat file holds in office:scripts, as LibreOffice's XMLBasicExporter writes them
+    (ooo:libraries): each ooo:library-embedded's ooo:module in order, its ooo:source-code the module; a module past
+    the room for scripts counted under script, a password-protected library's named under script_locked, a library
+    linked from another file under linked_basic."""
+    for sc in (sc for scs in kids(root, "scripts") for sc in kids(scs, "script")):
+        if (attr(sc, "language") or "").rpartition(":")[2] != "Basic":
+            continue
+        for libs in kids(sc, "libraries"):
+            for lib in libs:
+                if ctx.late():
+                    return
+                if local(lib.tag) == "library-linked":
+                    ctx.skipped["linked_basic"] = 1
+                elif local(lib.tag) != "library-embedded":
+                    continue
+                elif attr(lib, "passwordprotected") == "true":
+                    ctx.skipped["script_locked"] = 1
+                else:
+                    for m in kids(lib, "module"):
+                        text = source("".join(t for c in kids(m, "source-code") for t in c.itertext()))
+                        if not text or " ".join(text.split()) == _BASIC_NEW:
+                            continue
+                        if not ctx.script_room(len(text.encode("utf-8"))):
+                            ctx.skipped["script"] += 1
+                            continue
+                        ctx.scripts.append((attr(m, "name") or "", f"Basic module, library {attr(lib, 'name') or ''}",
+                                            text, "bas"))
+
+
 def macros(pkg, ctx, closed):
     """The package's macros into ctx.scripts (LibreOffice's XML Basic and script provider layouts): each library
     Basic/script-lc.xml lists, its modules as Basic/<library>/script-lb.xml lists them (`_library`), then each source
     under Scripts/ (`_script`), then the Basic dialogs (`_dialogs`). A library linked from another file is named under
-    linked_basic, and Basic files without a readable index under script. `closed` is what `locked` gave."""
+    linked_basic, and Basic files without a readable index under script. `closed` is what `locked` gave. A flat file's
+    macros are its office:scripts (`_held_basic`)."""
+    if isinstance(pkg, Flat):
+        _held_basic(pkg.root, ctx)
+        return
     try:
         index = _xml(pkg, "Basic/script-lc.xml")
     except KeyError:
@@ -418,20 +483,28 @@ def macros(pkg, ctx, closed):
 
 
 def read_package(pkg, ctx) -> Doc:
-    """The Doc of the open package `pkg`: its text, spreadsheet or presentation, and its macros."""
+    """The Doc of the open package `pkg`: its text, spreadsheet, presentation, drawing, chart or formula, and its
+    macros."""
     closed = locked(pkg, ctx)
     kind, content, styles_root = _open(pkg, ctx)
     if kind == "text":
         doc = _text(pkg, ctx, content, styles_root)
     elif kind == "spreadsheet":
         doc = odf_sheets.sheets(pkg, ctx, content, styles_root)
+    elif kind in ("presentation", "drawing"):
+        doc = odf_slides.slides(pkg, ctx, content, styles_root, kind == "drawing")
     else:
-        doc = odf_slides.slides(pkg, ctx, content, styles_root)
+        doc = _object(pkg, ctx, content, styles_root, kind)
     with ctx.guard("script"):
         macros(pkg, ctx, closed)
     return doc
 
 
 def parse(path, ctx) -> Doc:
+    with open(path, "rb") as f:
+        zipped = f.read(len(_ZIP)) == _ZIP
+    if not zipped:
+        with open(path, "rb") as f:
+            return read_package(Flat(parse_xml(f.read())), ctx)
     with Package(path) as pkg:
         return read_package(pkg, ctx)

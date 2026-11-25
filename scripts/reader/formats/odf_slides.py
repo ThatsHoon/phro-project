@@ -1,4 +1,5 @@
-"""OpenDocument presentations (.odp): one slide section per draw:page, shapes in reading order.
+"""OpenDocument presentations (.odp): one slide section per draw:page, shapes in reading order. A drawing (.odg, its
+office:drawing body) reads the same way, its draw:pages as page sections ("Page 2" for a jump to one).
 
 The shapes read in `deck.Order` over their svg boxes (x, y, width, height; a line's or connector's two ends); a group
 or a draw:a is one unit, at the union of its members' boxes, its members ordered inside it. Each slide is one diagram
@@ -54,8 +55,8 @@ def _union(boxes):
 
 
 class _Slides:
-    def __init__(self, body):
-        self.body = body
+    def __init__(self, body, unit):
+        self.body, self.unit = body, unit
         self.budget = diagram.ConnectionBudget(body.ctx)  # the deck's edges, shared by every slide's diagram
         self.order = deck.Order()
         self.numbers = {}
@@ -120,7 +121,7 @@ class _Slides:
         h = (h or "").strip()
         if h.startswith("#"):
             number = self.numbers.get(h[1:])
-            return "", f"Slide {number}" if number else ""
+            return "", f"{self.unit} {number}" if number else ""
         return h[:MAX_URL], ""
 
     def click(self, el, link):
@@ -166,7 +167,7 @@ class _Slides:
             name = (attr(page, "name") or "").strip()
             if name and not _DEFAULT_NAME.match(name):
                 title.append(name)
-        sec = Section("slide", _squash(" ".join(title), 200), number, blocks, notes)
+        sec = Section(self.unit.lower(), _squash(" ".join(title), 200), number, blocks, notes)
         style = attr(page, "style-name")
         if style and self.body.styles.prop(style, "drawing-page", "visibility") == "hidden":
             sec.blocks, sec.hidden = self.body.hide(blocks), "hidden"
@@ -205,32 +206,34 @@ class _Slides:
             repeated.add(number, [Para([Text(text)])])
 
 
-def slides(pkg, ctx, content, styles_root) -> Doc:
+def slides(pkg, ctx, content, styles_root, drawing=False) -> Doc:
+    """The slides of a presentation, or with `drawing` the pages of a drawing."""
     body = Body(pkg, ctx, Styles(content, styles_root))
-    office = next((c for b in kids(content, "body") for c in b if local(c.tag) == "presentation"), None)
+    tag, unit = ("drawing", "Page") if drawing else ("presentation", "Slide")
+    office = next((c for b in kids(content, "body") for c in b if local(c.tag) == tag), None)
     if office is None:
         raise ReadError("damaged", "no readable body")
-    sl, pages, made = _Slides(body), kids(office, "page"), []
+    sl, pages, made = _Slides(body, unit), kids(office, "page"), []
     for number, page in enumerate(pages, 1):
         sl.numbers.setdefault((attr(page, "name") or "").strip(), number)
     masters = {} if styles_root is None else {
         attr(e, "name"): e for e in styles_root.iter() if local(e.tag) == "master-page"}
     decls = {attr(e, "name"): _squash("".join(e.itertext()), MAX_NAME) for e in kids(office, "footer-decl")}
-    repeated = deck.Repeated()
+    repeated = deck.Repeated(unit.lower())
     for number, page in enumerate(pages, 1):  # numbering counts hidden and unreadable slides
         if ctx.late():
             break
         try:
-            with ctx.guard("slide"):
+            with ctx.guard(unit.lower()):
                 sec = sl.slide(page, number)
                 made.append(sec)
                 sl.furniture(page, masters, decls, repeated, number)
         except ReadError as e:
             if e.kind != "damaged":
                 raise
-            ctx.skipped["slide"] += 1
+            ctx.skipped[unit.lower()] += 1
     if pages and not made:
-        raise ReadError("damaged", "no readable slides")
+        raise ReadError("damaged", f"no readable {unit.lower()}s")
     body.doc.blocks.extend(repeated.place(made))
     body.doc.blocks.extend(made)
     return body.doc

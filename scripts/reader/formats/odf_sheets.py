@@ -13,7 +13,6 @@ A sheet's `table:shapes` that holds a connector is one diagram scope: every shap
 into, goes to `diagram.Diagram` through `odf_base.register`; each with text, and each top-level frame, has a slot after
 the table, so the text of a shape or connector that joins nothing stays in the flow. A `table:shapes` with no connector
 reads as before: only its top-level frames."""
-import math
 import re
 
 from .. import diagram, embedded, limits
@@ -22,7 +21,8 @@ from ..limits import ReadError
 from ..markdown import blocks_len
 from ..model import Doc, Para, Section, Text
 from . import sheet_grid
-from .odf_base import GROUPS, SHAPES, Body, Styles, _SPAN, _empty, _int, _squash, edge_like, register, shape_key
+from .odf_base import (GROUPS, SHAPES, Body, Styles, _SPAN, _empty, _int, _squash, _value, edge_like, register,
+                       shape_key)
 
 _WS = re.compile(r"[ \t\r\n]+")
 _COVERED = "covered-table-cell"
@@ -39,10 +39,6 @@ def _ln(tag):
     if n is None:
         n = _NAMES[tag] = local(tag)
     return n
-
-
-def _plain(v):
-    return re.sub(r"\.0+$", "", v.strip())[:64]
 
 
 def _of(form) -> str:
@@ -64,30 +60,6 @@ def _of_token(m) -> str:
         ends.append((p[:i].lstrip("$"), p[i + 1:]) if i >= 0 else ("", p))
     sheet = ends[0][0]
     return (sheet + "!" if sheet else "") + ":".join(cell if sh in ("", sheet) else f"{sh}!{cell}" for sh, cell in ends)
-
-
-def _value(c) -> str:
-    """The cell's value as text when it has no display text."""
-    t = attr(c, "value-type")
-    if t in ("float", "currency"):
-        return _plain(attr(c, "value") or "")
-    if t == "percentage":
-        v = attr(c, "value") or ""
-        try:
-            x = float(v) * 100
-        except ValueError:
-            return _plain(v)
-        return f"{x:.10g}%" if math.isfinite(x) else _plain(v)
-    if t == "date":
-        return (attr(c, "date-value") or "").strip()[:64]
-    if t == "time":
-        return (attr(c, "time-value") or "").strip()[:64]
-    if t == "boolean":
-        v = attr(c, "boolean-value")
-        return "" if v is None else "TRUE" if v.strip().lower() == "true" else "FALSE"
-    if t == "string":
-        return _squash(attr(c, "string-value"), 1000)
-    return ""
 
 
 class _Sheet:

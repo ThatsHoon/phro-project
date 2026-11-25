@@ -2,7 +2,9 @@
 document from anything else before it imports the reader."""
 FORMATS = {
     "hwpx": "hwpx", "hwp": "hwp",
-    "odt": "odf", "ods": "odf", "odp": "odf",
+    "odt": "odf", "ods": "odf", "odp": "odf", "odg": "odf", "odc": "odf", "odf": "odf", "odm": "odf",
+    "ott": "odf", "ots": "odf", "otp": "odf", "otg": "odf", "otc": "odf", "oth": "odf",
+    "fodt": "odf", "fods": "odf", "fodp": "odf", "fodg": "odf",
     "docm": "ooxml", "pptm": "ooxml", "ppsx": "ooxml",
     "docx": "ooxml", "dotx": "ooxml", "dotm": "ooxml",
     "pptx": "ooxml", "potx": "ooxml", "potm": "ooxml", "ppsm": "ooxml",
