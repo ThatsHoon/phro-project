@@ -282,6 +282,19 @@ def _heading(text):
     return " ".join(str(text).translate(_CLEAN).split())
 
 
+def _cut(title):
+    """title, or its first INDEX_TITLE - 1 characters, "…" and the closers of the brackets they leave open."""
+    if len(title) <= INDEX_TITLE:
+        return title
+    cut, open_ = title[:INDEX_TITLE - 1].rstrip() + "…", []
+    for ch in cut:
+        if ch in "([":
+            open_.append(")]"["([".index(ch)])
+        elif ch in open_:
+            del open_[len(open_) - 1 - open_[::-1].index(ch):]
+    return cut + "".join(reversed(open_))
+
+
 def _clause(prefix, entries, end, used):
     """prefix, the leading entries that fit beside `used` characters (", …" when some are cut), then end;
     empty when not one entry fits."""
@@ -364,7 +377,7 @@ def _index(meta, out_md, pdf, beside_assets=False):
     else:
         name, sep, head = " Sections at lines", "; ", "Sections of out.md, as line and title"
         heads = [(line, t) for line, text in meta.get("headings") or [] if (t := _heading(text))]
-        entries = [f"{line} {t[:INDEX_TITLE].strip().replace(';', ',')}" for line, t in heads]
+        entries = [f"{line} {_cut(t).replace(';', ',')}" for line, t in heads]
         full = [f"{line} {t}" for line, t in heads]
     if not entries:
         return None, 0

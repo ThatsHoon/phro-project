@@ -455,7 +455,7 @@ def test_heading_index_long_titles_sample_and_index_md():
     heads = [(80 * i + 1, f"Chapter {i}; the long and winding title of it") for i in range(64)]
     c = gate._context("a.epub", {"lines": 5104, "headings": heads}, md)
     full = md.parent / "index.md"
-    assert f" Sections at lines (all in {full}): 1 Chapter 0, the long and windin; " in c, c
+    assert f" Sections at lines (all in {full}): 1 Chapter 0, the long and windi…; " in c, c
     assert len(c) < 600 and c.endswith("; …"), c
     shown = c.split("): ", 1)[1].split("; ")[:-1]
     step = (int(shown[1].split()[0]) - 1) // 80
@@ -482,7 +482,18 @@ def test_heading_index_text_is_clean():
     md.write_text("x\n", encoding="utf-8")
     meta = {"lines": 3000, "headings": [(5, 'say "hi"\nnow\x1b[2J\x85 \u202eend “q” '), (9, '""'), (12, "z" * 80)]}
     c = gate._context("a.docx", meta, md)
-    assert c.endswith(f" Sections at lines: 5 say hi now [2J end q; 12 {'z' * 30}"), c
+    assert c.endswith(f" Sections at lines: 5 say hi now [2J end q; 12 {'z' * 29}…"), c
+
+
+def test_heading_index_closes_what_its_cut_leaves_open():
+    """A title cut to INDEX_TITLE ends with "…" and closes the brackets the cut left open, so a hidden sheet's
+    mark does not run into the next entry."""
+    md = tmp() / "out.md"
+    md.write_text("x\n", encoding="utf-8")
+    heads = [(35, "Sheet: 숨김_원가 (hidden, left out)"), (37, "Sheet: Data10k"), (40, "[a (b] c " + "d" * 30)]
+    c = gate._context("a.xlsx", {"lines": 3000, "headings": heads}, md)
+    assert c.endswith(" Sections at lines: 35 Sheet: 숨김_원가 (hidden, left ou…); 37 Sheet: Data10k; "
+                      "40 [a (b] c dddddddddddddddddddd…"), c
 
 
 def test_heading_index_drops_invisible_marks():
