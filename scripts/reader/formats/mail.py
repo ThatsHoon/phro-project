@@ -1,13 +1,19 @@
-"""Mail: an Internet message (.eml; RFC 5322 headers over MIME parts) through the standard library's email parser.
+"""Mail: an Internet message (.eml; RFC 5322 headers over MIME parts) through the standard library's email parser,
+and a saved web page (.mht, .mhtml; MHTML, RFC 2557), which is one.
 
-The Subject is the title and From, To, Cc, Bcc, Reply-To and Date the properties line, each decoded (RFC 2047) and
-on one line. The body is read part by part (`Mail.part`): of a multipart/alternative the last part that can be
-shown (the HTML one, as senders order them), of a multipart/related its root with the parts it names by Content-ID
-(`cid:`) as its pictures and the parts it does not name after it, of any other multipart (mixed, signed) each part in
-order; a signature part is no content. Plain text is paragraphs that keep their lines, `>` lines a Quote (`> >` a
-Quote in it); HTML goes through the shared walker (`html.blocks`) with its <style> sheets. A text part is decoded by
-its charset: none, ascii or utf-8 as UTF-8 when it is valid, else as windows-1252; a legacy one as the superset
-browsers read it (euc-kr as cp949).
+The Subject is the title (else the first HTML part's <title>) and From, To, Cc, Bcc, Reply-To, Date and a saved
+page's Snapshot-Content-Location the properties line, each decoded (RFC 2047) and on one line. The body is read part
+by part (`Mail.part`): of a multipart/alternative the last part that can be shown (the HTML one, as senders order
+them), of a multipart/related its root, then the parts it does not name, text and multiparts before the rest; of
+any other multipart (mixed, signed) each part in order; a signature part is no content. A part of a
+multipart/related is named by its Content-ID (`cid:`) or by its Content-Location, which is resolved against the
+multipart's (RFC 3986) and matched percent-decoded, as resolved or as written. Plain text is paragraphs that keep
+their lines, `>` lines a Quote (`> >` a Quote in it); HTML goes through the shared walker (`html.blocks`), resolving
+against its part's Content-Location, with its <style> sheets and the parts its <link rel=stylesheet> elements name.
+The parts an HTML part names as pictures are its pictures; the parts its <link>, <script src> and the url() of its
+sheets name are its own, no content; the parts its frames name are among those it does not name. A text part is
+decoded by its charset: none, ascii or utf-8 as UTF-8 when it is valid, else as windows-1252; a legacy one as the
+superset browsers read it (euc-kr as cp949).
 
 An attachment, and an inline part that is no text or picture, is read when the reader takes its extension (its file
 name's, else its media type's): written to a temporary file and read by reader.parse in an embedded read
@@ -23,7 +29,7 @@ import mimetypes
 import re
 import tempfile
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urljoin
 
 from .. import embedded, limits
 from .. import html as xhtml
@@ -32,6 +38,7 @@ from ..limits import ReadError
 from ..model import Doc, Image, Para, Quote, Text
 
 HEADERS = (("from", "from"), ("to", "to"), ("cc", "cc"), ("bcc", "bcc"), ("reply-to", "reply to"), ("date", "date"))
+SAVED = (("snapshot-content-location", "page"),)
 PICTURES = frozenset({"image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"})
 SIGNATURES = frozenset({"application/pkcs7-signature", "application/x-pkcs7-signature", "application/pgp-signature"})
 SHOWN = frozenset({"text/plain", "text/html"})
@@ -40,6 +47,7 @@ LEGACY = {"euc-kr": "cp949", "ks_c_5601-1987": "cp949", "gb2312": "gb18030", "gb
 UTF8 = frozenset({"", "utf-8", "utf8", "us-ascii", "ascii"})
 SKIP = ("damaged", "too_large", "unsupported", "encrypted", "drm")
 FIELD = re.compile(rb"From |[!-9;-~]+:")
+URL = re.compile(r"""url\(\s*(["']?)([^"')]*)\1\s*\)""", re.I)
 MAX_TITLE = 300
 MAX_PARTS = 32    # multiparts nested in one message that are opened
 MAX_QUOTE = 32    # `>` levels of plain text read as nested quotes
@@ -61,6 +69,23 @@ def header(msg, name) -> str:
 
 def cid(value) -> str:
     return one(value).strip("<>").strip()
+
+
+def join(base, ref) -> str:
+    """`ref` resolved against `base`; `ref` as it is when either is no URL urljoin takes."""
+    try:
+        return urljoin(base, ref)
+    except ValueError:
+        return ref
+
+
+def _nodes(root):
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, xhtml.Node):
+            yield n
+            stack.extend(n.children)
 
 
 def _decoded(part) -> bytes:
@@ -116,13 +141,15 @@ def attached_line(name, size, kind) -> Para:
 class Mail:
     def __init__(self, ctx):
         self.ctx, self.notes, self.cids, self.used, self.image_bytes = ctx, {}, {}, set(), 0
+        self.located, self.base, self.title, self.sheets = {}, "", "", {}
 
     def doc(self, msg) -> Doc:
         doc = Doc(title=header(msg, "subject")[:MAX_TITLE])
-        props = [(label, v) for name, label in HEADERS if (v := header(msg, name))]
+        props = [(label, v) for name, label in HEADERS + SAVED if (v := header(msg, name))]
         if props:
             doc.meta["properties"] = props
         self.part(msg, doc.blocks, 0)
+        doc.title = doc.title or self.title[:MAX_TITLE]
         doc.notes.update(self.notes)
         return doc
 
@@ -146,7 +173,8 @@ class Mail:
         elif kind in SIGNATURES:
             return
         elif p.get_content_disposition() != "attachment" and kind in SHOWN:
-            out.extend(self.html(_text(p)) if kind == "text/html" else plain(_text(p)))
+            out.extend(self.html(_text(p), join(self.base, header(p, "content-location"))) if kind == "text/html"
+                       else plain(_text(p)))
         elif p.get_content_disposition() != "attachment" and kind in PICTURES:
             self.picture(_decoded(p), p.get_filename() or "", out)
         else:
@@ -155,32 +183,84 @@ class Mail:
     def related(self, p, kids, out, depth):
         start = cid(p.get_param("start") or "")
         root = next((k for k in kids if start and cid(header(k, "content-id")) == start), kids[0] if kids else None)
+        base = join(self.base, header(p, "content-location"))
         named = {cid(header(k, "content-id")): k for k in kids if k is not root and header(k, "content-id")}
-        saved, self.cids = self.cids, {**self.cids, **named}
+        located = {key: k for k in kids if k is not root and (at := header(k, "content-location"))
+                   for key in (unquote(join(base, at)), unquote(at))}
+        saved = self.cids, self.located, self.base
+        self.cids, self.located, self.base = {**self.cids, **named}, {**self.located, **located}, base
         try:
             if root is not None:
                 self.part(root, out, depth + 1)
+            rest = sorted((k for k in kids if k is not root),
+                          key=lambda k: not (k.is_multipart() or k.get_content_type() in SHOWN))
+            for k in rest:
+                if id(k) not in self.used:
+                    self.part(k, out, depth + 1)
         finally:
-            self.cids = saved
-        for k in kids:
-            if k is not root and id(k) not in self.used:
-                self.part(k, out, depth + 1)
+            self.cids, self.located, self.base = saved
 
-    def html(self, text) -> list:
+    def html(self, text, base="") -> list:
+        """The blocks of an HTML part whose references resolve against `base`."""
         node = xhtml.tree(b"\xef\xbb\xbf" + text.encode("utf-8"))
-        css = xhtml.Css(xhtml.sheets(node, lambda n: None, MAX_SHEETS))
+        if not self.title and (t := xhtml.find(node, "title")) is not None:
+            self.title = one(xhtml.text_of(t))
+        for n in _nodes(node):
+            if n.tag == "script":
+                self.take(n.attrs.get("src") or "", base)
+            elif n.tag == "style":
+                self.urls("".join(c for c in n.children if isinstance(c, str)), base)
+            if n.attrs.get("style"):
+                self.urls(n.attrs["style"], base)
+        css = xhtml.Css(xhtml.sheets(node, lambda n: self.sheet(n, base), MAX_SHEETS))
         if css.capped:
             self.ctx.skipped["css"] += 1
-        return xhtml.blocks(node, css=css, load=self.load, notes=self.notes, ctx=self.ctx)
+        return xhtml.blocks(node, css=css, load=lambda src: self.load(src, base), notes=self.notes, ctx=self.ctx)
 
-    def load(self, src):
-        """The bytes of the part a `cid:` source names, None for any other source or past IMAGE_BYTES."""
-        if src[:4].lower() != "cid:":
+    def sheet(self, link, base):
+        """The text of the stylesheet a <link> element names, decoded once; None for any other link. The part a link
+        names, whatever it is, is the page's own."""
+        k = self.take(link.attrs.get("href") or "", base)
+        if k is None or "stylesheet" not in (link.attrs.get("rel") or "").lower().split():
             return None
-        k = self.cids.get(cid(unquote(src[4:])))
+        if id(k) not in self.sheets:
+            if isinstance(k, email.message.Message):
+                at = header(k, "content-location")
+                text, own = _text(k), join(self.base, at) if at else base
+            else:
+                text, own = decode(self.payload(k), ""), base
+            self.urls(text[:xhtml.MAX_SHEET], own, base)
+            self.sheets[id(k)] = text
+        return self.sheets[id(k)]
+
+    def at(self, ref, *bases):
+        """The part `ref` names: by Content-ID (`cid:`), else by Content-Location as `ref` resolves against each of
+        `bases` or as written, percent-decoded; None when it names none."""
+        ref = ref.strip()
+        if ref[:4].lower() == "cid:" and (k := self.cids.get(cid(unquote(ref[4:])))) is not None:
+            return k
+        for key in [unquote(join(b, ref)) for b in bases] + [unquote(ref)]:
+            if (k := self.located.get(key)) is not None:
+                return k
+        return None
+
+    def take(self, ref, *bases):
+        """The part `ref` names (`at`), marked as used."""
+        k = self.at(ref, *bases)
+        if k is not None:
+            self.used.add(id(k))
+        return k
+
+    def urls(self, sheet, *bases):
+        """Mark the parts the url() references of a style sheet name as used."""
+        for m in URL.finditer(sheet):
+            self.take(m.group(2), *bases)
+
+    def load(self, src, base=""):
+        """The bytes of the part a picture's source names (`at`), None when it names none or past IMAGE_BYTES."""
+        k = self.take(src, base)
         if k is None:
             return None
-        self.used.add(id(k))
         data = self.payload(k)
         self.image_bytes += len(data)
         return data if data and self.image_bytes <= limits.IMAGE_BYTES else None

@@ -15,10 +15,10 @@ STARTED = time.monotonic()
 BUILT = {"hwpx", "hwp", "hwt", "hwtx", "doc", "dot", "xls", "xlt", "xla", "odt", "ods", "odp", "odg", "odc", "odf",
          "odm", "ott", "ots", "otp", "otg", "otc", "oth", "fodt", "fods", "fodp", "fodg", "sxw", "stw", "sxg", "sxc",
          "stc", "sxi", "sti", "sxd", "std", "sxm", "docm", "pptm", "ppsx", "vsdx", "epub", "xps", "oxps", "xlsb",
-         "ppt", "pot", "pps", "eml", "msg", "oft", "rtf", "docx", "dotx", "dotm", "pptx", "potx", "potm", "ppsm",
-         "xlsx", "xlsm", "xltx", "xltm", "pdf", "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "mobi", "azw3", "pages",
-         "numbers", "key", "djvu", "djv", "mdb", "accdb", "mde", "accde", "accdr", "pub", "vsd", "vst", "vsdm", "vstx",
-         "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg"}
+         "ppt", "pot", "pps", "eml", "mht", "mhtml", "msg", "oft", "rtf", "docx", "dotx", "dotm", "pptx", "potx",
+         "potm", "ppsm", "xlsx", "xlsm", "xltx", "xltm", "pdf", "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "mobi",
+         "azw3", "pages", "numbers", "key", "djvu", "djv", "mdb", "accdb", "mde", "accde", "accdr", "pub", "vsd",
+         "vst", "vsdm", "vstx", "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg"}
 
 
 def ext_of(path) -> str:
