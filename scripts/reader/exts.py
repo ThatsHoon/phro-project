@@ -5,6 +5,8 @@ FORMATS = {
     "odt": "odf", "ods": "odf", "odp": "odf", "odg": "odf", "odc": "odf", "odf": "odf", "odm": "odf",
     "ott": "odf", "ots": "odf", "otp": "odf", "otg": "odf", "otc": "odf", "oth": "odf",
     "fodt": "odf", "fods": "odf", "fodp": "odf", "fodg": "odf",
+    "sxw": "odf", "stw": "odf", "sxg": "odf", "sxc": "odf", "stc": "odf", "sxi": "odf", "sti": "odf",
+    "sxd": "odf", "std": "odf", "sxm": "odf",
     "docm": "ooxml", "pptm": "ooxml", "ppsx": "ooxml",
     "docx": "ooxml", "dotx": "ooxml", "dotm": "ooxml",
     "pptx": "ooxml", "potx": "ooxml", "potm": "ooxml", "ppsm": "ooxml",

@@ -35,11 +35,11 @@ SKILL_OF = {**dict.fromkeys(("docx", "docm", "dotx", "dotm"), "docx"),
             "pdf": "pdf"}
 EDIT_HINT = " Read-only view (no XML); to edit the file, use the {skill} skill."
 SAVE_AS = {**dict.fromkeys(("doc", "dot", "docx", "docm", "dotx", "dotm", "rtf", "odt", "ott", "odm", "oth", "fodt",
-                            "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "pages"), "docx or pdf"),
+                            "sxw", "stw", "sxg", "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "pages"), "docx or pdf"),
            **dict.fromkeys(("xls", "xlt", "xla", "xlsx", "xlsm", "xltx", "xltm", "xlsb", "ods", "ots", "fods",
-                            "numbers"), "xlsx or pdf"),
+                            "sxc", "stc", "numbers"), "xlsx or pdf"),
            **dict.fromkeys(("ppt", "pot", "pps", "pptx", "pptm", "ppsx", "potx", "potm", "ppsm", "odp", "otp", "fodp",
-                            "key"), "pptx or pdf"),
+                            "sxi", "sti", "key"), "pptx or pdf"),
            **dict.fromkeys(("hwp", "hwpx", "hwt", "hwtx"), "hwpx or pdf"),
            **dict.fromkeys(("vsd", "vst"), "vsdx or pdf"), **dict.fromkeys(("mpp", "mpt"), "xlsx or pdf"),
            **dict.fromkeys(("msg", "oft"), "html or pdf")}

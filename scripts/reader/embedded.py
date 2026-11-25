@@ -422,9 +422,10 @@ def _macros(own, ctx, what):
 def _odf(pkg, ctx):
     from .formats import odf_sheets
     from .formats.odf_base import Body, Styles, kids, local
+    from .formats.odf_legacy import opendocument
     if not pkg.has("content.xml"):
         return None
-    root = pkg.xml("content.xml")
+    root = opendocument(pkg.xml("content.xml"))
     inner = [c for b in kids(root, "body") for c in b]
     for c in inner:
         if local(c.tag) in ("text", "presentation"):
