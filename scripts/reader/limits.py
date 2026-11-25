@@ -10,11 +10,14 @@ TEX_DEPTH = 32
 MAX_OUTPUT = 20 * 10**6
 CONVERT_SECONDS = 45
 HAND_SECONDS = 110    # the deadline of a convert run by hand, under the two minutes a shell call is given
+BACKGROUND_SECONDS = 900  # the deadline the gate offers a run in the background once a run by hand was cut
 # of a convert's CONVERT_SECONDS (reader.convert takes the same share of the time to its deadline, whatever that is):
 READ_SECONDS = 36.0   # past them a format reads no further part (Context.late)
 RENDER_SECONDS = 41.0  # past them the render writes no further block
 # the warning of a document whose later part the time left unread
 READ_LATE = "read not finished: time"
+# the unread item the render gives with it; the gate leaves it to its own time-cut sentence
+READ_REST = "the rest past the time limit"
 HOOK_SECONDS = 55     # the gate's whole budget, hashing included, under the 60-second hook timeout in hooks.json
 HOOK_CHILD_MIN = 5    # with less than this left the gate denies instead of starting a conversion
 SHEET_ROWS = 100_000

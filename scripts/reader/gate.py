@@ -467,9 +467,17 @@ def _reach(path, meta, out_md, short=False):
                 more = f", then pages {b + 1}-{pages[-1]}."
             return f' Read the pdf with pages="{_span(a, b)}"{rest}' + more
     late = {limits.READ_LATE, limits.OCR_LATE, limits.FIGURES_LATE} & set(meta.get("warnings") or [])
-    if late == {limits.READ_LATE} and _count(meta.get("read_budget")) > limits.CONVERT_SECONDS:
-        return " A run by hand was cut too." if short else " A run by hand stopped at the time limit too."
     run = _by_hand(path, "native" if reader.ext_of(path) == "pdf" and meta.get("engine") == "native" else "")
+    budget, n = _count(meta.get("read_budget")), limits.BACKGROUND_SECONDS // 60
+    if late == {limits.READ_LATE} and budget > limits.HAND_SECONDS:
+        return f" A {n}-minute run was cut too." if short else (f" A run of {n} minutes stopped at the time limit too; "
+                                                                 "tell the user the rest was not read.")
+    if late == {limits.READ_LATE} and budget > limits.CONVERT_SECONDS:
+        run += f" --seconds {limits.BACKGROUND_SECONDS}"
+        if short:
+            return f" A run by hand was cut too; run {run} in the background, then Read."
+        return (f" A run by hand stopped at the time limit too. To give it {n} minutes, run in the background: {run}, "
+                "then Read the file again.")
     if short:
         return f" For the rest, run {run} and Read again."
     return f" To read the rest, run: {run}, then Read the file again."
@@ -594,7 +602,8 @@ def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window="")
     else:
         take("offer", offer)
         order = ("offer", "unread")
-    unread = [" ".join(str(x).split()) for x in meta.get("unread") or []]
+    cut = meta.get("partial") is True and limits.READ_LATE in (meta.get("warnings") or [])
+    unread = [" ".join(str(x).split()) for x in meta.get("unread") or [] if not (cut and x == limits.READ_REST)]
     if unread:
         take("unread", _clause(" Some parts could not be read: ", unread, ".", used()))
     body = head + "".join(parts.get(key, "") for key in order)

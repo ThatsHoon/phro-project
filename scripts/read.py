@@ -116,6 +116,16 @@ def _pages(text):
     return first, last
 
 
+def _seconds(text):
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"expected a whole number of seconds over 0, got {text!r}")
+    return n
+
+
 def _engine_id(wanted) -> str:
     if wanted != "pdfium":
         return "native"
@@ -229,9 +239,9 @@ def _ocr_id() -> tuple[str, str]:
 
 def cmd_convert(a) -> int:
     from reader import cache
-    if not os.environ.get("PHRO_READER_DEADLINE"):
+    if a.seconds or not os.environ.get("PHRO_READER_DEADLINE"):
         import time
-        os.environ["PHRO_READER_DEADLINE"] = repr(time.time() + HAND_SECONDS)
+        os.environ["PHRO_READER_DEADLINE"] = repr(time.time() + (a.seconds or HAND_SECONDS))
     a.file = source(a.file)
     src = Path(a.file)
     code = _reexec(a)
@@ -327,6 +337,7 @@ def main(argv=None) -> int:
     c.add_argument("--key", help=argparse.SUPPRESS)
     c.add_argument("--engine", choices=("pdfium", "native"))
     c.add_argument("--pages", type=_pages, metavar="A-B")
+    c.add_argument("--seconds", type=_seconds, metavar="N")
     c.set_defaults(fn=cmd_convert)
     s = sub.add_parser("setup")
     s.add_argument("--for", dest="kind", choices=("pdf", "image"), default="pdf")

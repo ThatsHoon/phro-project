@@ -130,6 +130,34 @@ def test_a_late_convert_says_so_and_is_filed_partial():
     assert filed["partial"] is True, filed
     assert gate._time_cut(filed) == " Cut by the time limit: the rest of the document not read.", gate._time_cut(filed)
     assert gate._time_cut(filed, True) == " Cut by the time limit."
+    said = gate._context(src, filed, out / "out.md")
+    assert "the rest past" not in said and said.count("Cut by the time limit: the rest") == 1, said
+    said = gate._context(src, dict(filed, unread=filed["unread"] + ["XFA form"]), out / "out.md")
+    assert " Some parts could not be read: XFA form." in said and "the rest past" not in said, said
+
+
+def test_notes_the_time_left_unread_have_no_definition():
+    """A footnote the time cut before its text was read gives no empty definition; one read in full is kept, and an
+    empty note whose mark is shown keeps its definition."""
+    import re
+    from reader.model import Doc, NoteRef, Para, Text
+    fn = ('<w:footnotes {NS}><w:footnote w:id="1"><w:p><w:r><w:t>각주 하나</w:t></w:r></w:p></w:footnote>'
+          '<w:footnote w:id="2"><w:p><w:r><w:t>각주 둘</w:t></w:r></w:p></w:footnote></w:footnotes>')
+    body = "".join(f'<w:p><w:r><w:t>글{i}</w:t></w:r><w:r><w:footnoteReference w:id="{i}"/></w:r></w:p>'
+                   for i in (1, 2))
+    src = dm.docm(body, {"word/footnotes.xml": fn}, (("rF", "footnotes", "footnotes.xml", False),))
+    cut = 0
+    for n in range(1, 12):
+        ctx = stopping(n)
+        try:
+            out = shown(reader.parse(src, ctx), ctx)
+        except ReadError:
+            continue
+        cut += bool(ctx.skipped["time"])
+        assert not re.search(r"^\[\^\d+\]:$", out, re.M), (n, out)
+    assert cut and "각주 둘" in out, out
+    doc = Doc(blocks=[Para([Text("글"), NoteRef("1")])], notes={"1": [Para([])]})
+    assert shown(doc, Context()).split() == ["글[^1]", "[^1]:"], shown(doc, Context())
 
 
 def test_the_read_clock_follows_the_deadline_it_is_given():
@@ -151,8 +179,15 @@ def test_the_read_clock_follows_the_deadline_it_is_given():
     out_md = tmp() / "k" / "out.md"
     assert "To read the rest, run: " in gate._reach(src, meta, out_md), gate._reach(src, meta, out_md)
     meta["read_budget"] = limits.HAND_SECONDS * 4 // 5
-    assert gate._reach(src, meta, out_md) == " A run by hand stopped at the time limit too.", gate._reach(src, meta, out_md)
-    assert gate._reach(src, meta, out_md, True) == " A run by hand was cut too."
+    run, n = f"{gate._by_hand(src)} --seconds {limits.BACKGROUND_SECONDS}", limits.BACKGROUND_SECONDS // 60
+    assert gate._reach(src, meta, out_md) == (f" A run by hand stopped at the time limit too. To give it {n} minutes, "
+                                              f"run in the background: {run}, then Read the file again.")
+    short = f" A run by hand was cut too; run {run} in the background, then Read."
+    assert gate._reach(src, meta, out_md, True) == short, gate._reach(src, meta, out_md, True)
+    meta["read_budget"] = limits.BACKGROUND_SECONDS * 4 // 5
+    assert gate._reach(src, meta, out_md) == (f" A run of {n} minutes stopped at the time limit too; tell the user the "
+                                              "rest was not read."), gate._reach(src, meta, out_md)
+    assert gate._reach(src, meta, out_md, True) == f" A {n}-minute run was cut too."
     both = dict(meta, warnings=[limits.READ_LATE, limits.OCR_LATE])
     assert "To read the rest, run: " in gate._reach(src, both, out_md), gate._reach(src, both, out_md)
 

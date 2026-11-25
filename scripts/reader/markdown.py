@@ -104,13 +104,10 @@ NAMED = (("vba", "VBA macros"), ("script", "document scripts"),
          ("kf8_fallback", "KF8 layout (the MOBI 6 copy was read)"), ("plain_text", "book markup (read as plain text)"),
          ("page_images", "page images (text layer only)"), ("linked_data", "linked tables' data (in other files)"),
          ("toc", "table of contents (its headings, or the rest of them, are not marked)"),
-         ("time", "the rest past the time limit"))
+         ("time", limits.READ_REST))
 # counted too, but they only change formatting or reading order, so they are not reported
 INTERNAL = frozenset({"styles", "numbering", "rels", "manifest", "css", "encryption", "transform", "story",
                       "char_positions", "attribute", "merge", "duplicate", "jet_page8"})  # char_positions: pdf glyph positions dropped, the text kept
-
-
-_REST = dict(NAMED)["time"]
 
 
 def lost(skipped) -> list:
@@ -1183,8 +1180,8 @@ class _Render:
             status.append(f"({self.hidden_count} hidden places left out)")
         if self.too_deep:
             status.append(f"({self.too_deep} places nested too deeply left out)")
-        if self.late and _REST not in self.unread:
-            self.unread.append(_REST)
+        if self.late and limits.READ_REST not in self.unread:
+            self.unread.append(limits.READ_REST)
         if self.unread:
             status.append("(could not read: " + ", ".join(self.unread) + ")")
         if "ocr" in self.doc.meta or self.pictures is not None or self.counted:
@@ -1257,6 +1254,8 @@ class _Render:
                             self.dangling.add(nid)
                         if nid in self.hidden_marks:
                             self.hidden_count = left_out
+                        continue
+                    if not s and nid not in self.marked:
                         continue
                     lines.append(_esc_lines(f"[^{self.note_no[nid]}]: {s}".rstrip(), True))
             if referenced_done:

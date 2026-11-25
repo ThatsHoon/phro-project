@@ -49,7 +49,7 @@ def test_internal_error_keeps_document_text_out():
 
     saved = read._reexec, read.reader.precheck
     read._reexec, read.reader.precheck = (lambda a: None), boom
-    args = SimpleNamespace(file="x.docx", engine=None, pages=None, out=None, key=None, hidden=False)
+    args = SimpleNamespace(file="x.docx", engine=None, pages=None, out=None, key=None, hidden=False, seconds=None)
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
@@ -67,6 +67,34 @@ NS = (f'xmlns:w="{W}" xmlns:r="{REL}" '
       'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
       'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
+
+
+def test_convert_by_hand_takes_its_seconds():
+    """A run by hand ends HAND_SECONDS from its start, or --seconds from it; a deadline the gate set holds unless
+    --seconds is given."""
+    left = []
+
+    def look(src):
+        left.append(round(float(os.environ["PHRO_READER_DEADLINE"]) - time.time()))
+        raise RuntimeError("stop")
+
+    saved = read._reexec, read.reader.precheck
+    read._reexec, read.reader.precheck = (lambda a: None), look
+    try:
+        for argv, wall in (([], None), (["--seconds", "900"], None), ([], 5), (["--seconds", "900"], 5)):
+            with env(PHRO_READER_DEADLINE=None if wall is None else repr(time.time() + wall)), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                read.main(["convert", "x.docx"] + argv)
+        for bad in ("0", "-5", "x"):
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    read.main(["convert", "x.docx", "--seconds", bad])
+                raise AssertionError(bad)
+            except SystemExit as e:
+                assert e.code == 2, bad
+    finally:
+        read._reexec, read.reader.precheck = saved
+    assert left == [limits.HAND_SECONDS, 900, 5, 900], left
 
 
 def png(w, h, value=255):

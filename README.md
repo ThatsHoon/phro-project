@@ -488,6 +488,8 @@ Hidden content (hidden sheets, slides, rows and text) is left out and marked. To
 python -I -X utf8 scripts/read.py convert <file> [--out DIR] --hidden
 ```
 
+A conversion the time limit cut holds what was read, says so, and its Read gives the command that reads the rest. A run by hand has 110 seconds and `--seconds N` gives it N; when a run by hand is cut too, the Read offers a 15-minute run in the background.
+
 Result against the routing pick on the bench corpus, one line per extension. The `mdb`, `accdb`, `pub`, `vsd`, `vsdx`, `djvu` and `mpp` lines come from phase 4's run, whose bars leave out the documents both engines fail; the other lines keep the figures of the run they were written from, and none of their verdicts changes under that rule:
 
 - `docm`: PASS.
