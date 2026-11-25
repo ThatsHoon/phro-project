@@ -8,8 +8,13 @@ holds a connector is one scope: the shapes connectors glue and the connectors le
 
 An object a frame names (`Object N/content.xml`) is read once, through the document's embedded.Objects: past
 MAX_OBJECTS, or once the objects have taken EMBED_SECONDS, it is not read; its tree is charged to EMBED_NODES. One
-not read, or that does not parse, is counted under object.
+not read, or that does not parse, is counted under object. An object the frame holds itself (an office:document or a
+math:math, as a flat file keeps them) is read the same way, and a text, presentation or drawing object, in a folder or
+held, is read whole as a document; one inside embedded.DEPTH others is counted under object. A picture the file holds
+as office:binary-data is read from its base64; one that does not decode is counted under image.
 """
+import base64
+import binascii
 import collections
 import copy
 import math
@@ -44,6 +49,7 @@ _LEN = re.compile(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(cm|mm|in|
 SHAPES = frozenset({"frame", "custom-shape", "rect", "ellipse", "circle", "polygon", "polyline", "path",
                     "caption", "line", "connector", "measure", "regular-polygon"})
 GROUPS = frozenset({"g", "a"})
+_WHOLE = {"text": "OpenDocument text", "presentation": "OpenDocument presentation", "drawing": "OpenDocument drawing"}
 _KINDS = {"flowchart-decision": "decision", "diamond": "decision", "flowchart-terminator": "terminator",
           "ellipse": "circle", "circle": "circle", "flowchart-connector": "circle", "can": "store",
           "flowchart-magnetic-disk": "store"}
@@ -238,13 +244,12 @@ def _fmt(n, kind):
 
 
 class Styles:
-    """Named styles from content.xml and styles.xml, with parent chains and family defaults."""
+    """Named styles from content.xml and styles.xml, with parent chains and family defaults; content.xml's first, so
+    its automatic styles win. A flat file's one root, both of them, is walked once."""
 
     def __init__(self, content_root, styles_root):
         self.styles, self.defaults, self.lists = {}, {}, {}
-        for root in (content_root, styles_root):  # content first: its automatic styles win
-            if root is None:
-                continue
+        for root in dict.fromkeys(r for r in (content_root, styles_root) if r is not None):
             for el in root.iter():
                 n = local(el.tag)
                 if n == "style":
@@ -313,6 +318,72 @@ class _Folder:
 
     def xml(self, name):
         return self.pkg.xml(self.prefix + name)
+
+
+def _plain(v):
+    return re.sub(r"\.0+$", "", v.strip())[:64]
+
+
+def _value(c) -> str:
+    """A table cell's value as text, for one with no display text: a chart's local table keeps its numbers
+    so, and a sheet may."""
+    t = attr(c, "value-type")
+    if t in ("float", "currency"):
+        return _plain(attr(c, "value") or "")
+    if t == "percentage":
+        v = attr(c, "value") or ""
+        try:
+            x = float(v) * 100
+        except ValueError:
+            return _plain(v)
+        return f"{x:.10g}%" if math.isfinite(x) else _plain(v)
+    if t == "date":
+        return (attr(c, "date-value") or "").strip()[:64]
+    if t == "time":
+        return (attr(c, "time-value") or "").strip()[:64]
+    if t == "boolean":
+        v = attr(c, "boolean-value")
+        return "" if v is None else "TRUE" if v.strip().lower() == "true" else "FALSE"
+    if t == "string":
+        return _squash(attr(c, "string-value"), 1000)
+    return ""
+
+
+class Flat:
+    """A flat OpenDocument file (fodt, fods, fodp, fodg), or an office:document a frame holds, as the package its
+    office:document root `root` stands for: content.xml, styles.xml and meta.xml are that root and mimetype its
+    office:mimetype; it has no other member."""
+
+    names = ()
+    _PARTS = frozenset({"content.xml", "styles.xml", "meta.xml"})
+
+    def __init__(self, root):
+        self.root = root
+
+    def has(self, name) -> bool:
+        return name in self._PARTS or name == "mimetype" and attr(self.root, "mimetype") is not None
+
+    def size(self, name) -> int:
+        raise KeyError(name)
+
+    def read(self, name) -> bytes:
+        if name == "mimetype" and self.has(name):
+            return attr(self.root, "mimetype").encode("utf-8")
+        raise KeyError(name)
+
+    def xml(self, name):
+        return self.root if name in self._PARTS else None
+
+
+def _inline(el):
+    """The bytes of the office:binary-data `el` (a draw:image) holds, None when it holds none or they do not decode."""
+    bd = next(iter(kids(el, "binary-data")), None)
+    if bd is None:
+        return None
+    try:
+        return base64.b64decode(re.sub(r"\s+", "", "".join(bd.itertext())), validate=True) or None
+    except (binascii.Error, ValueError):
+        return None
 
 
 class Body:
@@ -535,7 +606,13 @@ class Body:
             return
         for k in fr:
             n = local(k.tag)
-            if n == "image":
+            if n == "image" and attr(k, "href") is None:
+                data = _inline(k)
+                if data:
+                    self.extras.append(Image(data, alt))
+                else:
+                    self.ctx.skipped["image"] += 1
+            elif n == "image":
                 name = self.safe(attr(k, "href"))
                 if name is None or not self.pkg.has(name):
                     self.ctx.skipped["image"] += 1
@@ -560,10 +637,16 @@ class Body:
         else under object, and the frame then shows its replacement picture."""
         href = attr(el, "href")
         if not href:
-            for c in el:
-                if local(c.tag) in ("document", "math"):
-                    return self.object_blocks(c, d)
-            return []
+            held = next((c for c in el if local(c.tag) in ("document", "math")), None)
+            if held is None:
+                return []
+            objs = embedded.of(self.ctx)
+            if objs.count >= embedded.MAX_OBJECTS or objs.late():
+                self.ctx.skipped["object"] += 1
+                return []
+            objs.count += 1
+            with objs.timed():
+                return self.object_blocks(held, d)
         base = self.safe(href)
         name = base + "/content.xml" if base else None
         if name is None or not (self.pkg.has(name) or self.pkg.has(base)):
@@ -610,8 +693,9 @@ class Body:
         return []
 
     def object_blocks(self, root, d, folder=None):
-        """The blocks of an OpenDocument object whose content root is `root`: a formula, a chart, or (with the
-        package `folder` that holds it) a text or presentation read whole."""
+        """The blocks of an OpenDocument object whose content root is `root`: a formula, a chart, or a text,
+        presentation or drawing read whole, from the package `folder` that holds it or from `root` itself when it is
+        an office:document a frame holds."""
         if local(root.tag) == "math":
             tex = ""
             for a in root.iter():
@@ -624,11 +708,17 @@ class Body:
             for c in body:
                 if local(c.tag) == "chart":
                     return self.chart(c, d, root)
-                if local(c.tag) in ("text", "presentation") and folder is not None:
+                if local(c.tag) in _WHOLE:
+                    objs = embedded.of(self.ctx)
+                    if objs.depth >= embedded.DEPTH:
+                        break
                     from . import odf
-                    what = "OpenDocument text" if local(c.tag) == "text" else "OpenDocument presentation"
-                    view = _Folder(self.pkg, folder + "/")
-                    got = embedded.document(lambda own: odf.read_package(view, own), self.ctx, what)
+                    view = _Folder(self.pkg, folder + "/") if folder is not None else Flat(root)
+                    objs.depth += 1
+                    try:
+                        got = embedded.document(lambda own: odf.read_package(view, own), self.ctx, _WHOLE[local(c.tag)])
+                    finally:
+                        objs.depth -= 1
                     if got is not None:
                         return got[1]
                 break
@@ -951,6 +1041,8 @@ class Body:
             if local(c.tag) != "table-cell":
                 continue  # covered cells carry no content; the spans of their origin cover them
             blocks = self.blocks(c, d + 1)
+            if _empty(blocks) and (v := _value(c)):
+                blocks = [Para([Text(v)])]
             cs = min(max(_int(attr(c, "number-columns-spanned"), 1), 1), _SPAN)
             rs = min(max(_int(attr(c, "number-rows-spanned"), 1), 1), _SPAN)
             w, size = self.weight(blocks), blocks_len(blocks)
