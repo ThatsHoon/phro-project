@@ -75,6 +75,24 @@ def test_fast_cores_is_a_proper_subset_or_none():
     assert mask is None or 0 < bin(mask).count("1") < (run_tests.os.cpu_count() or 1), mask
 
 
+def test_venvs_found_through_the_users_cache_reach_each_file():
+    old = {k: run_tests.os.environ.pop(k, None) for k in ("PHRO_READER_CACHE", "PHRO_READER_PYENV",
+                                                          "PHRO_READER_IMAGEENV", "CLAUDE_PLUGIN_DATA")}
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            run_tests.os.environ["PHRO_READER_CACHE"] = d
+            (Path(d) / "pdf-venv.json").write_text('{"venv": "C:/somewhere/pdf-venv"}', encoding="utf-8")
+            env = run_tests.venv_env()
+            assert Path(env["PHRO_READER_PYENV"]) == Path("C:/somewhere/pdf-venv"), env
+            run_tests.os.environ["PHRO_READER_PYENV"] = "off"
+            assert "PHRO_READER_PYENV" not in run_tests.venv_env()
+    finally:
+        for k, v in old.items():
+            run_tests.os.environ.pop(k, None)
+            if v is not None:
+                run_tests.os.environ[k] = v
+
+
 def test_listing_counts_tests_without_running_them():
     import contextlib
     import io
@@ -82,7 +100,7 @@ def test_listing_counts_tests_without_running_them():
     with contextlib.redirect_stdout(buf):
         run_tests.listing([Path(__file__)])
     line = buf.getvalue().strip()
-    assert line.startswith("test_run_tests.py") and " 5  run_tests.py: each failing" in line, line
+    assert line.startswith("test_run_tests.py") and " 6  run_tests.py: each failing" in line, line
 
 
 def main():

@@ -8,9 +8,10 @@ the end of its output, and the run exits 1 when anything failed. A file whose mo
 nothing and prints as `SKIP tests/<file>: <reason>`. Timing tests compare CPU time with ceilings measured on a
 performance core, so on a CPU whose cores differ in speed each file pins the thread that runs its tests to the fastest
 class before it loads anything; the processes a test starts keep every core. Files run one at a time, each with its
-own reader cache: tests that wait on OCR workers against the clock assume an otherwise idle machine, so -j N runs N
-files at once only when speed matters more. -k keeps the files whose name holds any of the parts; --list prints each
-file's first docstring line and its number of tests ("main" for a script), without running them.
+own reader cache and the pdf and image venvs the user's cache names: tests that wait on OCR workers against the
+clock assume an otherwise idle machine, so -j N runs N files at once only when speed matters more. -k keeps the
+files whose name holds any of the parts; --list prints each file's first docstring line and its number of tests
+("main" for a script), without running them.
 """
 import argparse
 import ast
@@ -61,6 +62,14 @@ def pin(mask: int) -> bool:
     k32.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     k32.SetThreadAffinityMask.restype = ctypes.c_size_t
     return bool(k32.SetThreadAffinityMask(k32.GetCurrentThread(), mask))
+
+
+def venv_env() -> dict:
+    """The optional venvs as the user's own cache names them, as env vars for a test file whose reader cache is a
+    temp folder (the venv pointers live in the cache); a kind whose variable is already set keeps it."""
+    sys.path.insert(0, str(HERE.parent / "scripts"))
+    from reader import pyenv
+    return {pyenv._ENV[k]: str(pyenv.venv_dir(k)) for k in pyenv.KINDS if pyenv._ENV[k] not in os.environ}
 
 
 def run_file(path: Path, verbose: bool) -> int:
@@ -122,11 +131,12 @@ def main() -> int:
     if a.list:
         listing(files)
         return 0
+    venvs = venv_env()
     cache = tempfile.mkdtemp(prefix="reader-cache-")
 
     def one(f: Path):
         cmd = [sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "--file", str(f)]
-        env = dict(os.environ, PHRO_READER_CACHE=str(Path(cache) / f.stem))
+        env = dict(os.environ, **venvs, PHRO_READER_CACHE=str(Path(cache) / f.stem))
         out = subprocess.run(cmd + (["-v"] if a.v else []), cwd=HERE.parent, env=env, capture_output=True,
                              text=True, encoding="utf-8", errors="replace")
         return f, out
