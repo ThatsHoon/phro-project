@@ -45,9 +45,9 @@ def test_edit_loop():
     doc = bytearray(doc)
     at = info["user_edits"][0]
     struct.pack_into("<I", doc, at + 8 + 8, at)  # lastEdit points at the atom itself
-    t = time.perf_counter()
+    t = time.process_time()
     p = pr.Persist(bytes(doc), cu, Context())
-    assert time.perf_counter() - t < 0.1
+    assert time.process_time() - t < 0.1
     assert p.obj(p.doc_ref)[0] == pr.DOCUMENT_CONTAINER
 
 

@@ -232,9 +232,9 @@ def test_pict_tall_narrow_bitmap_is_bounded_by_its_width():
     data = (_pixmap(1, 32000, 16383, 8, table=[(0, 0, 0), (255, 0, 0)]) + rect(0, 0, 32000, 1) + rect(0, 0, 32000, 1)
             + struct.pack(">H", 0) + row * 32000)
     blob = pict([pict_op(0x98, data)])
-    t0 = time.time()
+    t0 = time.process_time()
     d = pictmod.parse(blob)
-    took = time.time() - t0
+    took = time.process_time() - t0
     assert len(bitmaps(d)) == 1 and not d.damaged and took < 1, took
     tracemalloc.start()                                 # the clock apart from tracemalloc's own slowing
     pictmod.parse(blob)
@@ -335,7 +335,7 @@ def test_pict_mutated_never_raises():
              pict([pict_longtext(30, 20, b"Old", v2=False), pict_op(0x30, rect(1, 2, 9, 8), v2=False),
                    pict_op(0x90, struct.pack(">H", 1) + rect(0, 0, 1, 8) * 3 + b"\0\0\x80", v2=False)], version=1)]
     rnd = random.Random(5)
-    t0 = time.time()
+    t0 = time.process_time()
     for n in range(1500):
         b = bytearray(seeds[n % len(seeds)])
         for _ in range(rnd.randint(1, 6)):
@@ -345,7 +345,7 @@ def test_pict_mutated_never_raises():
         except ReadError:
             continue
         _assert_finite(d)
-    assert time.time() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def main():

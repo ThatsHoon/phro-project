@@ -483,13 +483,13 @@ PHOTO = (400, 2140, 1200, 2320)
 def test_speed_a4_200dpi():
     """1654 is not a multiple of 4, so the photo's box runs `unread`'s padded grid."""
     g, words = a4_page()
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     thr = ocr_pixels.threshold(g)
-    t1 = time.perf_counter()
+    t1 = time.process_time()
     boxes = ocr_pixels.rules(g, 200, thr)
-    t2 = time.perf_counter()
+    t2 = time.process_time()
     u = ocr_pixels.unread(g, words, boxes, thr)
-    t3 = time.perf_counter()
+    t3 = time.process_time()
     secs = t3 - t1
     print(f"A4 200 dpi: threshold {t1 - t0:.3f}s, rules {t2 - t1:.3f}s ({len(boxes)} found), "
           f"unread {t3 - t2:.3f}s (share {u.share:.4f}); rules + unread {secs:.3f}s")

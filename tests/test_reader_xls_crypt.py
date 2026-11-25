@@ -130,9 +130,9 @@ def test_throughput():
                    struct.pack("<HHH", 0, xls_crypt.xor_key("VelvetSweatshop"),
                                xls_crypt.xor_verifier("VelvetSweatshop"))):
         data, fp = big_stream(header)
-        t = time.perf_counter()
+        t = time.process_time()
         out = xls_crypt.decrypt(data, fp)
-        took = time.perf_counter() - t
+        took = time.process_time() - t
         assert out is not None and len(out) == len(data)
         assert took < 3, (header[:2], took)
 

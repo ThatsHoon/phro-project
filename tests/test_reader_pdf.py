@@ -726,10 +726,10 @@ def test_page_chars_stop_the_interpreter():
     with patched(pdf, "PDF_PAGE_CHARS", 1_000):
         doc = dm.NativeDoc(data)
         tracemalloc.start()
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         try:
             pd = doc.page(0)
-            took, peak = time.perf_counter() - t0, tracemalloc.get_traced_memory()[1]
+            took, peak = time.process_time() - t0, tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
         assert len(pd.fragments) <= 2_001 and pd.cut["text"] == 1, (len(pd.fragments), pd.cut)
@@ -1487,9 +1487,9 @@ def test_overlapping_figures_are_merged_within_a_budget():
                                      text="Prose words of body %03d" % i))
     lines += [SimpleNamespace(box=(20.0 + 6 * (k // 300), 20.0 + 5 * (k % 300), 22.0 + 6 * (k // 300), 24.0 + 5 * (k % 300)),
                               size=4.0, text="a") for k in range(20000)]
-    t = time.perf_counter()
+    t = time.process_time()
     pdf._figure_boxes(marks, page, [], lines)
-    assert time.perf_counter() - t < 3.0, time.perf_counter() - t
+    assert time.process_time() - t < 3.0, time.process_time() - t
 
 
 def main():

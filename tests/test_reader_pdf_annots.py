@@ -220,14 +220,14 @@ def test_field_entry_pure():
 
 
 def test_field_tree_cycle():
-    start = time.time()
+    start = time.process_time()
     objects = {200: {"Fields": [Ref(201)]},
                201: {"T": "a", "Kids": [Ref(202), Ref(203)]},
                202: {"T": "b", "Parent": Ref(201), "Kids": [Ref(201)]},
                203: widget(RECT, PAGE, T="v", FT=Name("Tx"), V="one", Parent=Ref(201))}
     pf = PDFFile(simple_pdf([b""], catalog={"AcroForm": Ref(200)}, extra_objects=objects))
     got = an.fields(pf, Counter())
-    assert got == {0: [("v", "one", False, RECT)]} and time.time() - start < 1
+    assert got == {0: [("v", "one", False, RECT)]} and time.process_time() - start < 1
 
 
 def test_field_depth_cap():
@@ -508,9 +508,9 @@ def test_field_kids_shared_array():
         objects[1000 + i] = {"T": f"n{i}", "Kids": Ref(450)}
     pf = PDFFile(simple_pdf([b""], catalog={"AcroForm": Ref(200)}, extra_objects=objects))
     cut = Counter()
-    start = time.time()
+    start = time.process_time()
     assert an.fields(pf, cut) == {}
-    assert time.time() - start < 2 and cut["field"] >= 1
+    assert time.process_time() - start < 2 and cut["field"] >= 1
     # a field with more widgets than the cap reads the first ones and counts the rest
     objects = {200: {"Fields": [Ref(201)]}, 450: [Ref(202)] * 10_500,
                201: {"T": "r", "FT": Name("Btn"), "Ff": 1 << 15, "V": Name("A"), "Kids": Ref(450)},
@@ -527,8 +527,8 @@ def test_page_index_shared_kids():
         objects[2000 + i] = {"Type": Name("Pages"), "Kids": Ref(450)}
     pf = PDFFile(simple_pdf([b""], extra_objects=objects, catalog={"Pages": Ref(2000)}))
     pf._pages = [(pf.resolve(PDFRef(4, 0)), {})]  # skip the page walk: it is another module's work
-    start = time.time()
-    assert an.page_index(pf) == {PDFRef(4, 0): 0} and time.time() - start < 2
+    start = time.process_time()
+    assert an.page_index(pf) == {PDFRef(4, 0): 0} and time.process_time() - start < 2
 
 
 def main():

@@ -34,10 +34,10 @@ def test_budget_is_one_for_the_document():
 def test_many_crowded_slides_stay_bounded():
     order = deck.Order()
     stair = [(k, k, k + 0.5, k + 0.5) for k in range(2000)]
-    t = time.perf_counter()
+    t = time.process_time()
     for _ in range(8):
         assert order(stair) == list(range(2000))
-    assert time.perf_counter() - t < 6, time.perf_counter() - t
+    assert time.process_time() - t < 6, time.process_time() - t
 
 
 def test_overlapping_column_without_a_row_cut_reads_top_down():

@@ -184,9 +184,9 @@ def test_overlap_copies():
     # the copy is in bulk: 16 MiB of distance-1 references inflate about as fast as 16 MiB of plain ones
     def rate(back):
         coded = _repeat(back, 16 * MIB // 36_864)
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         out = vsd_stream.inflate(coded, 32 * MIB)
-        return time.perf_counter() - t0, out
+        return time.process_time() - t0, out
 
     plain, out = rate(18)
     overlap, out1 = rate(1)
@@ -2113,9 +2113,9 @@ def _walk_all(data):
 
 def _probe(name, data):
     """One walk timed, then one under tracemalloc for the peak (tracemalloc slows allocation-heavy loops)."""
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     n, ctx = _walk_all(data)
-    dt = time.perf_counter() - t0
+    dt = time.process_time() - t0
     tracemalloc.start()
     _walk_all(data)
     peak = tracemalloc.get_traced_memory()[1]
@@ -2143,9 +2143,9 @@ def _read_doc(data):
 
 def _probe_doc(name, data):
     """vsd's reader over one VisioDocument stream: timed, then once more under tracemalloc for the peak."""
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     what, ctx = _read_doc(data)
-    dt = time.perf_counter() - t0
+    dt = time.process_time() - t0
     tracemalloc.start()
     _read_doc(data)
     peak = tracemalloc.get_traced_memory()[1]

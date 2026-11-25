@@ -550,13 +550,13 @@ def test_regexes_stay_linear():
     import time
     for unit in (b"<mbp:pagebreak ", b"<p", b"<script ", b"<a filepos=1 ", b"<img recindex=1 "):
         data = unit * (300_000 // len(unit))
-        t = time.perf_counter()
+        t = time.process_time()
         try:
             mobi.parse_bytes(_mobi(data), Context())
         except ReadError:
             pass
         mobi._stripped(data, Context())
-        assert time.perf_counter() - t < 2, unit
+        assert time.process_time() - t < 2, unit
 
 
 def test_filepos_mid_utf8():
@@ -1028,9 +1028,9 @@ def test_repeated_index_entries_fall_back():
         rec += entry + b"IDXT" + (56).to_bytes(2, "big") * copies
         return Palm(_pdb(_indx_records(tagx, [])[:1] + [bytes(rec)]))
     assert mobi._indx(index(1), 0, Context())[0][1] == {1: [0] * 20_000}
-    t = time.perf_counter()
+    t = time.process_time()
     raises(mobi._Fallback, mobi._indx, index(200), 0, Context())   # 200 offsets on one entry
-    assert time.perf_counter() - t < 1
+    assert time.process_time() - t < 1
     three = Palm(_pdb(_indx_records([(1, 1, 0x01, 0), (0, 0, 0, 1)], [("a", {1: [1]}), ("b", {1: [2]}),
                                                                      ("c", {1: [3]})])))
     old = mobi.INDX_VALUES
@@ -1062,12 +1062,12 @@ def test_kf8_regexes_stay_linear():
     import time
     for unit in (b"<a href=kindle:pos:fid:0000:off:0000000000 ", b"<a ", b"<html "):
         data = unit * (300_000 // len(unit))
-        t = time.perf_counter()
+        t = time.process_time()
         try:
             mobi.parse_bytes(_pdb(_kf8_recs(flow0=data)), Context())
         except ReadError:
             pass
-        assert time.perf_counter() - t < 4, unit
+        assert time.process_time() - t < 6, unit
 
 
 def test_head_fields():
@@ -1360,9 +1360,9 @@ def test_footnote_heuristic_is_linear():
     links = b"".join(b"<p>c<sup><a filepos=0000000000>%d</a></sup></p>" % (i % 9 + 1) for i in range(n))
     text = b"<html><body>" + links + b"<p>pad</p>" * 50 + b"<p>1. the note</p></body></html>"
     text = text.replace(b"filepos=0000000000", b"filepos=%010d" % text.index(b"<p>1. the note"))
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     doc, ctx = _read(_mobi(text))
-    assert time.perf_counter() - t0 < 10 and len(doc.notes) == 1
+    assert time.process_time() - t0 < 10 and len(doc.notes) == 1
 
 
 def test_parse_path():

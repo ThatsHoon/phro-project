@@ -498,9 +498,9 @@ def test_special_handlers_exist():
 def test_large_text_is_linear():
     text = "".join(f"줄 {k} \x13 PAGE \x14{k}\x15 끝\r" for k in range(40_000))
     p = doc_file([(text, False)])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, _ = parse(p)
-    assert len(d.blocks) == 40_000 and time.monotonic() - t0 < 10
+    assert len(d.blocks) == 40_000 and time.process_time() - t0 < 10
 
 
 def test_convert_end_to_end():

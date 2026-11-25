@@ -143,9 +143,9 @@ def test_overprint_is_near_linear():
     old = limits.FIGURE_CHARS
     limits.FIGURE_CHARS = 10**9
     try:
-        t = time.time()
+        t = time.process_time()
         lines, _ = text_lines(draw(*runs))
-        assert time.time() - t < 5
+        assert time.process_time() - t < 5
     finally:
         limits.FIGURE_CHARS = old
     assert sum(l.split().count("w0") for l in lines) == sum(1 for i in range(20000) if i % 50 == 0)

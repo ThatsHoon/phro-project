@@ -132,9 +132,9 @@ def test_lexer_speed():
             rb"and more text \'c7\'d1\'b1\'db \u-10179? 12345? {\i italic}\par\line\tab }" + b"\r\n")
     data = unit * (2 * 2**20 // len(unit))
     assert len(data) >= 2 * 2**20 - len(unit)
-    start = time.perf_counter()
+    start = time.process_time()
     n = sum(1 for _ in tokens(data))
-    took = time.perf_counter() - start
+    took = time.process_time() - start
     print(f"lexer_speed: {len(data)} bytes, {n} tokens, {took:.2f}s")
     assert took < 3.0, took
 

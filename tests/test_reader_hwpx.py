@@ -402,10 +402,10 @@ def test_wide_chart_is_bounded():
     sec = '<hp:p><hp:run><hp:t>본문</hp:t><hp:chart chartIDRef="Chart/chart1.xml"/></hp:run></hp:p>'
     for labels, cut in ((0, 0), (10_000, 1)):
         path = hwpx_doc(sec, extra={"Chart/chart1.xml": _wide_chart(300, labels)})
-        t0 = time.monotonic()
+        t0 = time.process_time()
         doc, ctx = parse(path)
         tbl = doc.blocks[1]
-        assert time.monotonic() - t0 < 2, time.monotonic() - t0
+        assert time.process_time() - t0 < 2, time.process_time() - t0
         assert sum(len(r) for r in tbl.rows) <= limits.CHART_CELLS and len(tbl.rows[0]) == 301, len(tbl.rows)
         assert ctx.skipped["chart_cut"] == cut, ctx.skipped
     assert len(tbl.rows) == limits.CHART_CELLS // 301 and tbl.caption.endswith(f"(first {len(tbl.rows) - 1} points)")
@@ -419,10 +419,10 @@ def test_chart_placements_charged():
     n = 50
     sec = '<hp:p><hp:run><hp:chart chartIDRef="Chart/chart1.xml"/></hp:run></hp:p>' * n
     path = hwpx_doc(sec, extra={"Chart/chart1.xml": _wide_chart(300, 10_000)})
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(path)
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
-    assert time.monotonic() - t0 < 10, time.monotonic() - t0
+    assert time.process_time() - t0 < 10, time.process_time() - t0
     keep = limits.CHART_TOTAL // sum(len(r) for r in next(b for b in doc.blocks if hasattr(b, "rows")).rows)
     assert ctx.skipped["chart"] == n - keep and out.count("Chart: column") == keep, (ctx.skipped, out.count("Chart:"))
 
@@ -841,19 +841,19 @@ def test_picture_placements_charged():
     pic = '<hp:p><hp:run><hp:pic><hc:img binaryItemIDRef="image1"/></hp:pic></hp:run></hp:p>'
     p = hwpx_doc(pic * n, hpf_items='<opf:item id="image1" href="BinData/image1.png"/>',
                  extra={"BinData/image1.png": big})
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc, ctx = parse(p)
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
-    assert time.monotonic() - t0 < 10
+    assert time.process_time() - t0 < 10
     assert ctx.skipped["image"] == n - keep and out.count("![") == keep, (ctx.skipped, out.count("!["))
 
 
 def test_huge_and_negative_addresses():
     import time
-    t0 = time.monotonic()
+    t0 = time.process_time()
     sec = _tbl(_tc("가", 0, 0) + _tc("나", 1, 0), _tc("먼", 0, 2000000000) + _tc("다", 1, 2000000000, rs=99999))
     out = md(hwpx_doc(sec))
-    assert time.monotonic() - t0 < 5 and "먼" in out and "다" in out
+    assert time.process_time() - t0 < 5 and "먼" in out and "다" in out
     sec = _tbl(_tc("음", 0, -3) + _tc("옆", 1, -3), _tc("양", 0, 0) + _tc("끝", 1, 0))
     out = md(hwpx_doc(sec))
     assert "음" in out and "양" in out

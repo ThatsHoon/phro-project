@@ -261,9 +261,9 @@ def test_stsh_bounded():
     assert doc_fib.Styles(good[:4]).bad == 1 and doc_fib.Styles(b"").bad == 0
     huge = bytearray(good)
     struct.pack_into("<H", huge, 2, 0xFFFF)  # cstd 65535 in a short STSH: the walk ends at its lcb
-    t0 = time.monotonic()
+    t0 = time.process_time()
     s = doc_fib.Styles(bytes(huge))
-    assert s.heading(1) == 2 and time.monotonic() - t0 < 1
+    assert s.heading(1) == 2 and time.process_time() - t0 < 1
     long_name = bytearray(good)
     at = 2 + 20 + 2 + 18  # the first STD's name count
     struct.pack_into("<H", long_name, at, 0xFFFF)
@@ -393,9 +393,9 @@ def test_runs_and_pieces_linear():
     pcds = [(DOC_EXTRA + 2 * (n - 1 - k), 0) for k in range(n)] + [(DOC_EXTRA + 2 * n, 0)]
     spans = [(k, k + 1, sp(BOLD, k % 2)) for k in range(n)]
     p = doc_file([], fc={33: clx(cps, pcds)}, word_extra=word_extra, ccp={"text": n + 1}, chpx=spans)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = md(p)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert out == "a**b**" * (n // 2) + "\n" and took < 10, took
 
 
@@ -404,9 +404,9 @@ def test_cp_runs_linear():
     n = 200_000
     pcs = [doc_fib.Piece(k, k + 1, 2 * (n - 1 - k), False, 0) for k in range(n)]
     runs = [(2 * j, 2 * j + 2, b"x" if j % 2 else b"") for j in range(n)]
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = doc_fib.cp_runs(runs, pcs)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert len(out) == n and out[0] == (0, 1, b"x" if (n - 1) % 2 else b"", 0) and took < 5, took
     # one run over every piece, and a run that covers half of a UTF-16 unit: a character goes with its first byte
     assert doc_fib.cp_runs([(0, 10**9, b"a")], pcs[:3]) == [(0, 1, b"a", 0), (1, 2, b"a", 0), (2, 3, b"a", 0)]
@@ -423,9 +423,9 @@ def test_big_prc_on_many_runs_linear():
     table = clx([0, n + 1], [(DOC_EXTRA, 0 << 1 | 1)], prcs=(sp(BOLD, 0) * 10_922,))
     spans = [(k, k + 1, sp(0x6A03, k)) for k in range(n)]
     p = doc_file([], fc={33: table}, word_extra=("a" * n + "\r").encode("utf-16-le"), ccp={"text": n + 1}, chpx=spans)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = md(p)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert out == "a" * n + "\n" and took < 10, took
 
 
@@ -436,9 +436,9 @@ def test_huge_papx_reads_bounded():
     data = u16(w) * (n + w // 2 + 1)  # every even offset holds cb w, then w bytes of sprm 0x7FFE
     text = "p\r" * n
     marks = [(2 * k, 2 * k + 2, u16(0) + sp(HUGE, 2 * k)) for k in range(n)]
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, ctx = parse(doc_file([(text, False)], papx=marks, streams={"Data": data}))
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     assert len(d.blocks) == n and ctx.skipped["styles"] == n - 1 and took < 10, (took, ctx.skipped)
     same = [(2 * k, 2 * k + 2, u16(k % 7) + sp(HUGE, 0)) for k in range(n)]
     d, ctx = parse(doc_file([(text, False)], papx=same, streams={"Data": data}))
@@ -454,9 +454,9 @@ def test_many_paragraphs_with_props_linear():
         at += len(f"p{k}\r")
         marks.append((at - 1, at, u16(0) + sp(OUTLINE, k % 3)))
     p = doc_file([(text, False)], papx=marks, chpx=[(0, len(text), sp(BOLD, 1))])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     d, _ = parse(p)
-    assert len(d.blocks) == n and time.monotonic() - t0 < 10
+    assert len(d.blocks) == n and time.process_time() - t0 < 10
 
 
 def main():

@@ -96,9 +96,9 @@ def test_row_cap_is_fast():
     big = ('<c:numCache><c:ptCount val="999999999"/>'
            '<c:pt idx="999999999"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numCache>')
     plot = "<c:barChart>" + ser("A", big) + "</c:barChart>"
-    t0 = time.time()
+    t0 = time.process_time()
     t = chart_table(space(plot))
-    assert time.time() - t0 < 1
+    assert time.process_time() - t0 < 1
     assert len(t.rows) <= 10_001
     assert t.caption.endswith("(first 10000 points)")
 

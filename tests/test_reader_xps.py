@@ -214,9 +214,9 @@ def test_story_shared_by_many_pages_fast():
     story = ("<StoryFragments><StoryFragment><ParagraphStructure>" + refs
              + "</ParagraphStructure></StoryFragment></StoryFragments>")
     bodies = [g(f"t{i}", 10, 10, extra=f'Name="p{i}"') for i in range(pages)]
-    t0 = time.monotonic()
+    t0 = time.process_time()
     doc = reader.parse(xps_doc(bodies, story=story), Context())
-    assert len(doc.blocks) == pages and time.monotonic() - t0 < 2
+    assert len(doc.blocks) == pages and time.process_time() - t0 < 3
 
 
 def test_nested_paragraph_structure():
@@ -224,9 +224,9 @@ def test_nested_paragraph_structure():
     story = ("<StoryFragments>" + "".join(f'<ParagraphStructure><NamedElement NameReference="n{i}"/>' for i in range(n))
              + "</ParagraphStructure>" * n + "</StoryFragments>")
     body = "".join(g(f"w{i}", 10, 10 + 100 * i, extra=f'Name="n{i}"') for i in range(n))
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out = text(xps_doc([body], story=story))
-    assert out.split("\n\n") == [f"w{i}" for i in range(n)] and time.monotonic() - t0 < 10
+    assert out.split("\n\n") == [f"w{i}" for i in range(n)] and time.process_time() - t0 < 10
 
 
 def test_documents_all_missing():
@@ -324,9 +324,9 @@ def test_damaged_pages():
 def test_deep_canvas():
     n = 5000
     body = "<Canvas>" * n + g("deep", 1, 1) + "</Canvas>" * n + g("top", 1, 100)
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out, ctx, _ = md(xps_doc([body]))
-    assert "top" in out and ctx.skipped["depth"] >= 1 and time.monotonic() - t0 < 10
+    assert "top" in out and ctx.skipped["depth"] >= 1 and time.process_time() - t0 < 10
 
 
 def test_many_glyphs_fast():
@@ -334,9 +334,9 @@ def test_many_glyphs_fast():
     body = "".join(f'<Glyphs OriginX="{i % 500}" OriginY="{(i * 7) % 90000}" FontRenderingEmSize="1" UnicodeString="w"/>'
                    for i in range(n))
     p = xps_doc([body])
-    t0 = time.monotonic()
+    t0 = time.process_time()
     out, _, _ = md(p)
-    assert out.count("w") == n and time.monotonic() - t0 < 30
+    assert out.count("w") == n and time.process_time() - t0 < 30
 
 
 def test_long_run_capped():

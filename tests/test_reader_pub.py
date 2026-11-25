@@ -190,9 +190,9 @@ def test_directory_long_chain():
     chunks = [(k, pub_contents.SHAPE, k + 1 if k + 1 < n else 0, b"") for k in range(n)]
     data = contents_fix(chunks)
     with patched(limits, BIN_RECORDS=10**7):
-        t = time.perf_counter()
+        t = time.process_time()
         refs = pub_contents.directory(data, Context())
-        t = time.perf_counter() - t
+        t = time.process_time() - t
     assert len(refs) == n
     assert t < 5, t  # walked once: well under a second; each walk from its start would be n * n / 2 steps
     assert [r.parent for r in refs].count(None) == 1 and refs[-1].parent is None, refs[-1]
@@ -1199,9 +1199,9 @@ def test_aliased_offsets():
     # timing-bounded: 20,000 aliases of a 256 KiB string block, well under a second where each alias walked would copy
     # 5 GiB
     contents = _shape_aliases(20_000, 256 * 1024)
-    t = time.perf_counter()
+    t = time.process_time()
     got, skipped, walked, _ = _counting_chunks(contents, quill)
-    assert got == [("Page 1", ["hello"])] and len(walked) == 3 and time.perf_counter() - t < 2.0
+    assert got == [("Page 1", ["hello"])] and len(walked) == 3 and time.process_time() - t < 2.0
 
 
 def test_chunk_span():
@@ -2505,9 +2505,9 @@ def test_convert_garbled_once():
 
 def _probe(name, fn, size):
     """`fn` timed, then run once more under tracemalloc for its peak (the input itself not counted)."""
-    t = time.perf_counter()
+    t = time.process_time()
     result = fn()
-    took = time.perf_counter() - t
+    took = time.process_time() - t
     tracemalloc.start()
     fn()
     peak = tracemalloc.get_traced_memory()[1]

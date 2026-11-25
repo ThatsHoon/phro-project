@@ -1407,9 +1407,9 @@ def test_gray_source_caps():
     raster._draw_gray = spy
     try:
         for data in (big_tiff, big_png):
-            t0 = time.monotonic()
+            t0 = time.process_time()
             assert raster.gray(data) is None
-            assert time.monotonic() - t0 < 1.0
+            assert time.process_time() - t0 < 1.0
         assert seen == [], seen  # refused before any drawing
     finally:
         raster._draw_gray = real
