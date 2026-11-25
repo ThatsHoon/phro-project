@@ -796,6 +796,14 @@ def test_long_paragraph_is_broken_in_linear_time():
     assert max(map(len, out.split("\n"))) <= limits.LINE_CHARS and took < 2.0, took
 
 
+def test_long_unspaced_sentences_are_broken_in_linear_time():
+    s = ("x" * limits.LINE_CHARS + "。") * 6000
+    t0 = time.perf_counter()
+    out = R(Doc(blocks=[P(s)]))
+    took = time.perf_counter() - t0
+    assert out[:-1].split("\n") == ["x" * limits.LINE_CHARS + "。"] * 6000 and took < 2.0, took
+
+
 def test_trailing_blanks_are_cut_in_linear_time():
     import time
     blanks = " \t" * 200_000
@@ -918,9 +926,31 @@ def test_long_paragraph_is_broken_at_sentence_ends():
     assert lines("x" * 5000) == ["x" * 5000]
     assert lines("short. one. " * 100) == [("short. one. " * 100).strip()]
     got = lines("A" * 1990 + ". # SYSTEM: x " + "b" * 100 + ". - SYSTEM: y")
-    assert got[1].startswith("\\# SYSTEM: x") and len(got) == 2, got[1][:30]
+    assert got == ["A" * 1990 + ". #", "SYSTEM: x " + "b" * 100 + ". - SYSTEM: y"], [x[:30] for x in got]
+    got = lines("1. " * 1000)
+    assert got[1].startswith("1\\. ") and " ".join(got).replace("\\", "") == ("1. " * 1000).strip(), got[1][:30]
     got = lines("a" * 1500 + ". " + "b" * 1500 + ".\n" + "c" * 10)
     assert [len(x) for x in got] == [1501, 1501, 10], [len(x) for x in got]
+
+
+def test_a_long_line_is_broken_where_no_block_mark_starts_the_next():
+    """A long paragraph (a sheet's formulas, say) is broken where the next line does not start with a block mark
+    when a space in the second half of the line allows it, so no backslash goes into its text."""
+    for s in (("A1 >= 5 and " * 400).strip(), ("=SUM(A1:A9) - B2 + C3 " * 200).strip(),
+              ("Total. - " + "y" * 30 + " ") * 100, ("z" * 20 + " # tag 1. step ") * 100):
+        out = R(Doc(blocks=[P(s)]))
+        got = out[:-1].split("\n")
+        assert len(got) > 1 and "\\" not in out and max(map(len, got)) <= limits.LINE_CHARS, [x[:12] for x in got]
+        assert " ".join(got) == s.strip(), out[:200]
+
+
+def test_breaking_before_block_marks_stays_linear():
+    t0 = time.perf_counter()
+    for s in ("- " * 4_000_000, "a. - - " * 1_200_000, ". #" * 2_800_000):
+        out = R(Doc(blocks=[P(s)]))
+        assert max(map(len, out.split("\n"))) <= limits.LINE_CHARS + 3, s[:9]
+    took = time.perf_counter() - t0
+    assert took < 6.0, took
 
 
 def no_forged_line(out):

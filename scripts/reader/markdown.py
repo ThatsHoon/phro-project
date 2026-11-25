@@ -19,6 +19,7 @@ from .model import (
 
 _PAGE_ONLY = re.compile(r"^[\s\-–—]*(page\s*)?\d+(\s*(of|/)\s*\d+)?\s*(쪽)?[\s\-–—]*$", re.I)
 _LINE_START = re.compile(r"^( {0,3})(#|>|[-*+] |\d+\. )")  # up to three spaces may come before a block's mark
+_MARK = re.compile(r" {0,3}(?:#|>|[-*+] |\d+\. )")  # _LINE_START where a broken line would start
 _NEWLINE = re.compile(r"\r\n?|\n")  # what ends a markdown line (_normalize turns a CR into LF)
 _TITLE_BREAK = re.compile(r"[\r\n\t]")  # a heading title's line breaks (and tabs) become spaces...
 _TITLE_DROP = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")  # ...and its other controls go
@@ -405,26 +406,47 @@ def _esc_start(mo):
 
 
 _SENTENCE_END = re.compile(r"[.!?…][\"')\]”’]*(\s)|[。！？][」』”’)]*")
+_FORWARD = re.compile(r"( )|" + _SENTENCE_END.pattern)  # a space or a sentence end, whichever comes first
 
 
 def _broken(line: str) -> str:
     """A paragraph's line over LINE_CHARS broken into lines within it (a line break inside a paragraph is read as
     a space): at the last sentence end that fits, the space after it becoming the break; with none, at the last
-    space; with neither, at the first sentence end or space after, that one line staying long."""
+    space; with neither, at the first sentence end or space after, that one line staying long. A break the next line
+    would start with a block mark at (_MARK, which _esc_lines escapes) moves back to the last sentence end, else the
+    last space, in the line's second half that it does not start; with none, it stays."""
     out, start, n = [], 0, len(line)
     while n - start > limits.LINE_CHARS:
-        stop = start + limits.LINE_CHARS
-        end = None
+        stop, half = start + limits.LINE_CHARS, start + limits.LINE_CHARS // 2
+        end = clear = None
         for m in _SENTENCE_END.finditer(line, start, stop + 1):
             if m.group(1) is not None or m.end() <= stop:
                 end = m
+                if m.start() >= half and not _MARK.match(line, m.end()):
+                    clear = m
+        if end is not None and _MARK.match(line, end.end()):
+            if clear is None:
+                a = line.rfind(" ", half, stop + 1)
+                while a >= 0 and _MARK.match(line, a + 1):
+                    a = line.rfind(" ", half, a)
+                if a >= 0:
+                    out.append(line[start:a])
+                    start = a + 1
+                    continue
+            else:
+                end = clear
         if end is None:
             a = line.rfind(" ", start + 1, stop + 1)
+            if a >= 0 and _MARK.match(line, a + 1):
+                b = a
+                while b >= 0 and _MARK.match(line, b + 1):
+                    b = line.rfind(" ", half, b)
+                if b >= 0:
+                    a = b
             if a < 0:
-                a = line.find(" ", stop)
-                end = _SENTENCE_END.search(line, stop, n if a < 0 else a + 1)
-                if end is not None and 0 <= a <= end.start():
-                    end = None
+                m = _FORWARD.search(line, stop)
+                a = m.start() if m is not None and m.group(1) else -1
+                end = _SENTENCE_END.match(line, m.start()) if m is not None and not m.group(1) else None
         if end is not None and end.group(1) is not None:
             a, b = end.span(1)
         elif end is not None:
