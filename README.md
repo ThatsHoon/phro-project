@@ -67,7 +67,7 @@ phro-project/
     make_midwork.py            regenerates it
   tests/
     run_tests.py               every test of every tests/test_*.py, a process a file; --list indexes them
-    test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pin taken
+    test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pins
     test_project.py            seeded-defect test of project.py
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py

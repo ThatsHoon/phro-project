@@ -1,5 +1,5 @@
 """run_tests.py: each failing test named on its own line, a file that does not load reported, a skip shown,
-the pin taken.
+the test thread pinned and the processes it starts left free.
 
 Run: python -I -X utf8 tests/test_run_tests.py
 """
@@ -32,11 +32,15 @@ def test_pinned():
     mask = run_tests.fast_cores()
     if mask:
         k32 = ctypes.WinDLL("kernel32")
-        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.GetCurrentProcess.restype = k32.GetCurrentThread.restype = ctypes.c_void_p
         k32.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        k32.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        k32.SetThreadAffinityMask.restype = ctypes.c_size_t
         mine, system = ctypes.c_size_t(), ctypes.c_size_t()
         assert k32.GetProcessAffinityMask(k32.GetCurrentProcess(), ctypes.byref(mine), ctypes.byref(system))
-        assert mine.value == mask, (mine.value, mask)
+        assert mine.value == system.value, (mine.value, system.value)
+        thread = k32.SetThreadAffinityMask(k32.GetCurrentThread(), mask)
+        assert thread == mask, (thread, mask)
 '''
 
 
