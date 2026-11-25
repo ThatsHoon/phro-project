@@ -545,12 +545,13 @@ class _Reader:
                 self.ctx.skipped[kind] += value
         if native.xfa:
             self.ctx.skipped["xfa"] = 1
-        if native.attachments:
+        start = pages is None or int(pages[0]) <= 1
+        files = [a for a in native.attachments if a[3] is None] if start else []
+        if files or any(a[3] in indices for a in native.attachments):
             self.ctx.skipped["attachment"] = 1
         if not kept and not stopped:
             raise ReadError("damaged", "no readable pages")
         if kept:
-            files = [a for a in native.attachments if a[3] is None]
             kept[0].items.extend((math.inf, -math.inf, -3 - k, _attachment(name, size, kind))
                                  for k, (name, size, kind, _page, _box) in enumerate(files))
         doc.headers, doc.footers, kept = self._after(kept)
