@@ -5,10 +5,12 @@ Run: python -I -X utf8 tests/run_tests.py [-k part ...] [-j jobs] [-v] [--list]
 Each test file runs in its own process: each `test_` function, or the file as a script when it has none. A failing
 test prints as `FAIL tests/<file>::<test>` with its error, a file that does not load prints as `FAIL tests/<file>` with
 the end of its output, and the run exits 1 when anything failed. A file whose module sets `SKIP` to a reason runs
-nothing and prints as `SKIP tests/<file>: <reason>`. Timing tests compare CPU time with ceilings measured
-on a performance core, so on a CPU whose cores differ in speed each file's process pins itself to the fastest class
-before it loads anything. -k keeps the files whose name holds any of the parts; --list prints each file's first
-docstring line and its number of tests ("main" for a script), without running them.
+nothing and prints as `SKIP tests/<file>: <reason>`. Timing tests compare CPU time with ceilings measured on a
+performance core, so on a CPU whose cores differ in speed each file pins the thread that runs its tests to the fastest
+class before it loads anything; the processes a test starts keep every core. Files run one at a time, each with its
+own reader cache: tests that wait on OCR workers against the clock assume an otherwise idle machine, so -j N runs N
+files at once only when speed matters more. -k keeps the files whose name holds any of the parts; --list prints each
+file's first docstring line and its number of tests ("main" for a script), without running them.
 """
 import argparse
 import ast
@@ -51,12 +53,14 @@ def fast_cores() -> int | None:
 
 
 def pin(mask: int) -> bool:
-    """Keep this process, and the processes it starts, on the logical processors of `mask`."""
+    """Keep the calling thread, which runs the tests, on the logical processors of `mask`. The processes a test starts
+    inherit the process's mask, not the thread's, so a worker a test waits on keeps the whole machine."""
     import ctypes
     k32 = ctypes.WinDLL("kernel32")
-    k32.GetCurrentProcess.restype = ctypes.c_void_p
-    k32.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
-    return bool(k32.SetProcessAffinityMask(k32.GetCurrentProcess(), mask))
+    k32.GetCurrentThread.restype = ctypes.c_void_p
+    k32.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    k32.SetThreadAffinityMask.restype = ctypes.c_size_t
+    return bool(k32.SetThreadAffinityMask(k32.GetCurrentThread(), mask))
 
 
 def run_file(path: Path, verbose: bool) -> int:
@@ -104,7 +108,7 @@ def listing(files: list[Path]) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("-k", nargs="*", default=[])
-    ap.add_argument("-j", type=int)
+    ap.add_argument("-j", type=int, default=1)
     ap.add_argument("-v", action="store_true")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--file")
@@ -118,19 +122,18 @@ def main() -> int:
     if a.list:
         listing(files)
         return 0
-    jobs = a.j or (bin(mask).count("1") if mask else max(1, (os.cpu_count() or 2) // 2))
     cache = tempfile.mkdtemp(prefix="reader-cache-")
-    env = dict(os.environ, PHRO_READER_CACHE=cache)
 
     def one(f: Path):
         cmd = [sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "--file", str(f)]
+        env = dict(os.environ, PHRO_READER_CACHE=str(Path(cache) / f.stem))
         out = subprocess.run(cmd + (["-v"] if a.v else []), cwd=HERE.parent, env=env, capture_output=True,
                              text=True, encoding="utf-8", errors="replace")
         return f, out
 
     ran = failed = broken = skipped = 0
     try:
-        with ThreadPoolExecutor(jobs) as pool:
+        with ThreadPoolExecutor(a.j) as pool:
             for fut in as_completed([pool.submit(one, f) for f in files]):
                 f, out = fut.result()
                 lines = out.stdout.splitlines()
