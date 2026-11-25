@@ -131,7 +131,6 @@ class _Reader:
         self.pkg, self.part, self.ctx = pkg, part, ctx
         self.scope = None
         self.image_bytes = 0
-        self.chart_cells = 0
         self.objects = embedded.Parts(pkg, ctx)
         self.smartart_nodes = 0
         self.authors = {}  # comment author id -> name, legacy and modern merged
@@ -540,9 +539,7 @@ class _Reader:
                 return self.table(e)
             if n == "chart":
                 tbl = ooxml_base.chart(self.pkg, self.scope.part, attr(e, "id"), self.ctx)
-                if tbl is not None:
-                    self.chart_cells += sum(len(r) for r in tbl.rows)
-                if tbl is None or self.chart_cells > limits.CHART_TOTAL:
+                if tbl is None or not embedded.of(self.ctx).charge(sum(len(r) for r in tbl.rows)):
                     self.ctx.skipped["chart"] += 1
                     return []
                 return [tbl]

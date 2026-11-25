@@ -44,7 +44,6 @@ class Objects:
         self._objects = {}   # id -> an object read
         self._viewable = {}  # Data offset -> whether its preview shows as an image
         self.sheets = embedded.of(reader.ctx).budget()
-        self.chart_cells = 0  # table cells placed from embedded workbooks, copies counted (CHART_TOTAL)
         self.whole = 0
 
     def pool(self) -> dict:
@@ -148,9 +147,7 @@ class Objects:
         CHART_TOTAL; past it none of the placement's tables is placed (False) and the caller shows the preview and
         counts the chart, as for a workbook that gave no table. `hidden` marks the tables placed in vanished or
         deleted text."""
-        cells = sum(len(row) for t in tables for row in t.rows)
-        self.chart_cells += cells
-        if self.chart_cells > limits.CHART_TOTAL:
+        if not embedded.of(self.r.ctx).charge(sum(len(row) for t in tables for row in t.rows)):
             return False
         st.extras.extend(dataclasses.replace(t, hidden=hidden) if hidden else t for t in tables)
         return True

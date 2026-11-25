@@ -18,7 +18,7 @@ never read.
 """
 import re
 
-from .. import diagram, limits
+from .. import diagram, embedded, limits
 from ..containers.zipx import attr, kids, local, first
 from ..limits import ReadError
 from ..model import Para, Text
@@ -61,7 +61,6 @@ class Drawings:
         self.pkg, self.ctx = pkg, ctx
         self.seen: set[str] = set()  # drawing parts read
         self.image_bytes = 0         # image bytes placed (IMAGE_BYTES)
-        self.chart_cells = 0         # chart table cells placed (CHART_TOTAL)
         self.smartart_nodes = 0      # SmartArt items placed (SMARTART_NODES)
         self.shape_chars = 0         # shape text characters placed (SHAPE_CHARS)
         self.shape_cut = False       # shape text was dropped past SHAPE_CHARS (counted once)
@@ -229,8 +228,7 @@ class Drawings:
         if tbl is None:  # kept: a chart part with no series is "could not read" too, as in the slide and Word readers
             self.ctx.skipped["chart"] += 1
             return
-        self.chart_cells += sum(len(r) for r in tbl.rows)
-        if self.chart_cells > limits.CHART_TOTAL:
+        if not embedded.of(self.ctx).charge(sum(len(r) for r in tbl.rows)):
             self.ctx.skipped["chart"] += 1
         else:
             out.append(tbl)

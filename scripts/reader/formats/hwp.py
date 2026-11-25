@@ -22,7 +22,7 @@ from bisect import bisect_right
 from collections import deque
 from itertools import groupby
 
-from .. import diagram, limits
+from .. import diagram, embedded, limits
 from ..containers import flate
 from ..containers.cfb import Compound, is_cfb
 from ..images import sniff
@@ -251,7 +251,6 @@ class _Reader(Scopes):
         self.items = Items(ctx)  # the OLE items read so far
         self.opened = 0     # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
-        self.chart_cells = 0  # chart table cells placed so far, copies counted (CHART_TOTAL)
         self.margins = False  # walking a header or footer, whose pictures and objects are skipped
         # the current section came from ViewText, whose PARA_RANGE_TAG deletions are pending changes; BodyText already
         # holds the accepted text (dochan reader.py), so a range left in it hides nothing
@@ -945,8 +944,7 @@ class _Reader(Scopes):
         if item is not None:
             blocks, cells = self.items.show(item)
             if blocks:
-                self.chart_cells += cells
-                if self.chart_cells > limits.CHART_TOTAL:
+                if not embedded.of(self.ctx).charge(cells):
                     self.ctx.skipped["chart"] += 1
                 else:
                     st.extras.extend(blocks)

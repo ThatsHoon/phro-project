@@ -33,7 +33,7 @@ slide when only one shows them).
 import posixpath
 from collections.abc import Callable, Iterable
 
-from .. import limits
+from .. import embedded, limits
 from ..containers import flate, pbwire, snappy
 from ..limits import ReadError
 from ..model import Bold, Context, Doc, Hidden, Image, Link, NoteRef, Para, Section
@@ -101,7 +101,6 @@ class Store:
         self.budget = sheet_grid.Budget()
         self.scan = 0
         self.cache: dict = {}
-        self.chart_cells = 0              # chart table cells placed (limits.CHART_TOTAL)
         self.tables: dict | None = None   # Numbers with charts: table key -> (model id, name, sheet, written)
         self.cited: list = []             # Numbers charts that may name their cells (`iwork_tables.settle`)
         self.sheet = ""                   # the name of the sheet being read
@@ -699,6 +698,8 @@ def walk(store: Store, app: str, ctx) -> Doc | None:
     `ctx.guard`, adds one to `store.failed`, and the next app is tried. Each walk starts with an empty visited set,
     an empty `store.cache`, no chart cells spent against CHART_TOTAL, and a fresh table budget, cell scan and
     picture byte count, so a failed app's spend never reduces the next app's."""
+    objects = embedded.of(ctx)
+    spent = objects.cells
     for name in (app,) + tuple(a for a in APPS if a != app):
         fn = WALKS.get(name)
         if fn is None:
@@ -706,7 +707,7 @@ def walk(store: Store, app: str, ctx) -> Doc | None:
         store.visited.clear()
         store._path.clear()
         store.cache.clear()  # each app reads with its own caches and its own CHART_TOTAL
-        store.chart_cells = 0
+        objects.cells = spent
         store.tables, store.cited, store.sheet = None, [], ""
         store.budget = sheet_grid.Budget()
         store.scan = 0

@@ -29,7 +29,7 @@ _SKIP = frozenset({"pPr", "rPr", "sectPr", "tblPr", "trPr", "tcPr", "proofErr", 
 _PAGE_FIELD = re.compile(r"^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b", re.I)
 _CORE = {"title": "title", "subject": "subject", "creator": "author", "lastModifiedBy": "last author",
          "created": "created", "modified": "modified", "keywords": "keywords"}
-_SHARED = ("image_bytes", "chart_cells", "smartart_nodes", "opened", "budget", "chunk_parts", "chunk_bytes")
+_SHARED = ("image_bytes", "smartart_nodes", "opened", "budget", "chunk_parts", "chunk_bytes")
 _HTML_ROOT = re.compile(rb"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*(?:<!doctype\s+html\b|<(?:\w+:)?html[\s>])",
                         re.I | re.S)
 _PROPERTY_PARTS = ("/metadata/core-properties", "/extended-properties", "/custom-properties")
@@ -117,7 +117,6 @@ class _Reader:
         self.styles, self.numbering = Styles(), Numbering()
         self.scope = None
         self.image_bytes = 0
-        self.chart_cells = 0
         self.objects = embedded.Parts(pkg, ctx)
         self.smartart_nodes = 0
         self.opened = 0  # tables opened so far (TABLE_NODES)
@@ -776,9 +775,7 @@ class _Reader:
 
     def chart(self, st, rid):
         tbl = ooxml_base.chart(self.pkg, self.scope.part, rid, self.ctx)
-        if tbl is not None:
-            self.chart_cells += sum(len(r) for r in tbl.rows)
-        if tbl is None or self.chart_cells > limits.CHART_TOTAL:
+        if tbl is None or not embedded.of(self.ctx).charge(sum(len(r) for r in tbl.rows)):
             self.ctx.skipped["chart"] += 1
             return
         self.extra(st, [tbl])

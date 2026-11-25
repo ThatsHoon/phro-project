@@ -53,7 +53,7 @@ import struct
 from decimal import Decimal
 from functools import lru_cache
 
-from .. import charts, limits
+from .. import charts, embedded, limits
 from ..charts import caption, kind, series_table
 from ..containers import pbwire
 from ..model import Break, Cell, Hidden, Image, NoteRef, Table
@@ -878,8 +878,7 @@ def chart_block(store, chart_id: int, ctx) -> Table | None:
         table = _chart(store, chart_id, ctx, tally)
     if table is None:
         return None
-    store.chart_cells += sum(len(r) for r in table.rows)
-    if store.chart_cells > limits.CHART_TOTAL:
+    if not embedded.of(ctx).charge(sum(len(r) for r in table.rows)):
         ctx.skipped["chart"] += 1
         return None
     ctx.skipped.update(tally.skipped)

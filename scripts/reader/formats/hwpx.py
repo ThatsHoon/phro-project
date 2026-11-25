@@ -11,7 +11,7 @@ import re
 import struct
 from itertools import groupby
 
-from .. import diagram, limits
+from .. import diagram, embedded, limits
 from ..charts import chart_table
 from ..containers.cfb import is_cfb
 from ..containers.zipx import Package, attr, first, kids, local, parse_xml, resolve
@@ -185,7 +185,6 @@ class _Reader(Scopes):
         self.charts = {}  # a chart part's name -> (its table or None, the table's cells)
         self.opened = 0  # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
-        self.chart_cells = 0  # chart table cells placed so far, copies counted (CHART_TOTAL)
         self.items = Items(ctx)  # the OLE items read so far
         self.margins = False  # walking a header or footer, whose pictures and charts are skipped
         self.budget = diagram.ConnectionBudget(ctx)  # the document's edges, shared by every section's diagrams
@@ -553,8 +552,7 @@ class _Reader(Scopes):
         tbl, cells = self.charts[name]
         if tbl is None:
             return
-        self.chart_cells += cells
-        if self.chart_cells > limits.CHART_TOTAL:
+        if not embedded.of(self.ctx).charge(cells):
             self.ctx.skipped["chart"] += 1
             return
         st.extras.append(tbl)
@@ -572,8 +570,7 @@ class _Reader(Scopes):
             data = struct.pack("<I", len(data)) + data
         blocks, cells = self.items.show(data)
         if blocks:
-            self.chart_cells += cells
-            if self.chart_cells > limits.CHART_TOTAL:
+            if not embedded.of(self.ctx).charge(cells):
                 self.ctx.skipped["chart"] += 1
             else:
                 st.extras.extend(blocks)

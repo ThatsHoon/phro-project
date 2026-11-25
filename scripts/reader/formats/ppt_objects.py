@@ -44,7 +44,6 @@ class Objects:
         self._index = None   # exObjId -> persistIdRef
         self._read = {}      # exObjId -> an object read: (kind, blocks, lost) or None
         self.partial = set()  # exObjIds of equations converted in part
-        self.chart_cells = 0  # table cells placed from embedded workbooks, copies counted (CHART_TOTAL)
 
     def _ids(self) -> dict:
         """{exObjId: persistIdRef} of the DocumentContainer's ExObjList, the first of an id winning."""
@@ -160,9 +159,7 @@ class Objects:
             return list(blocks), False
         if kind == "document":
             return list(blocks), False
-        for t in blocks:
-            if isinstance(t, Table):
-                self.chart_cells += sum(len(row) for row in t.rows)
-        if self.chart_cells > limits.CHART_TOTAL and blocks:
+        fits = embedded.of(self.ctx).charge(sum(len(row) for t in blocks if isinstance(t, Table) for row in t.rows))
+        if not fits and blocks:
             return [], True  # the caller shows the preview and counts the chart, as for an unread workbook
         return list(blocks), False

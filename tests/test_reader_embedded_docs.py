@@ -271,6 +271,43 @@ def test_a_document_is_never_charged_as_a_chart():
         limits.CHART_TOTAL = saved
 
 
+def test_charts_and_objects_share_one_chart_total():
+    """A document's charts and its embedded workbooks' tables are charged against one CHART_TOTAL: once its objects
+    have placed that many cells, a chart is counted under chart, not shown, whichever reader reads it."""
+    import reader
+    import test_reader_biff_chart as bc
+    import test_reader_hwpx as hx
+    import test_reader_sheet_drawing as sd
+    from reader.formats import sheet_drawing
+    from reader.model import Doc
+    from reader_fix import make_xls
+    chart = ('<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><c:chart r:id="rC"/></a:graphicData>'
+             '</a:graphic></wp:inline></w:drawing></w:r></w:p>')
+    frame = ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="c"/><p:cNvGraphicFramePr/><p:nvPr/>'
+             '</p:nvGraphicFramePr><a:graphic><a:graphicData><c:chart r:id="rC"/></a:graphicData></a:graphic>'
+             '</p:graphicFrame>')
+    book = tmp() / "a.xls"
+    make_xls(book, [{"name": "S", "cells": {(0, 0): "cell"}, "records": [bc.biff_chart(bc.AB, title="One")]}])
+    paths = {
+        "docx": in_docm.docm(chart, {"word/charts/c1.xml": in_docm.chart_xml()},
+                             (("rC", "chart", "charts/c1.xml", False),)),
+        "pptx": in_slides.deck([frame], srels={1: [("rC", "chart", "../charts/chart1.xml")]},
+                               extra={"ppt/charts/chart1.xml": in_docm.chart_xml()}),
+        "hwpx": hx.hwpx_doc('<hp:p><hp:run><hp:chart chartIDRef="Chart/chart1.xml"/></hp:run></hp:p>',
+                            extra={"Chart/chart1.xml": hx.CHART}),
+        "xls": book,
+    }
+    reads = {name: (lambda ctx, p=p: reader.parse(p, ctx)) for name, p in paths.items()}
+    reads["xlsx"] = lambda ctx: Doc(blocks=sheet_drawing.Drawings(sd.package(), ctx).blocks(sd.SHEET))
+    for name, read in reads.items():
+        for spent in (0, limits.CHART_TOTAL):
+            ctx = Context()
+            embedded.of(ctx).cells = spent
+            out = lost(read(ctx), ctx)
+            shown = "Chart: " in out
+            assert shown == (not spent) and ctx.skipped["chart"] == bool(spent), (name, spent, out, ctx.skipped)
+
+
 def test_an_embedded_document_read_past_the_hosts_stop_says_time_once():
     ctx = Context()
     ctx.stop = ctx.clock() - 1
