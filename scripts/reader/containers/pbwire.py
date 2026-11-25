@@ -35,14 +35,26 @@ def fields(buf) -> dict[int, list]:
     pos = 0
     end = len(view)
     while pos < end:
-        key, pos = varint(view, pos)
+        key = view[pos]
+        if key < 0x80:
+            pos += 1
+        else:
+            key, pos = varint(view, pos)
         field, wire = key >> 3, key & 7
         if field == 0:
             raise ValueError("protobuf field 0")
         if wire == 0:
-            value, pos = varint(view, pos)
+            if pos < end and view[pos] < 0x80:
+                value = view[pos]
+                pos += 1
+            else:
+                value, pos = varint(view, pos)
         elif wire == 2:
-            n, pos = varint(view, pos)
+            if pos < end and view[pos] < 0x80:
+                n = view[pos]
+                pos += 1
+            else:
+                n, pos = varint(view, pos)
             if n > end - pos:
                 raise ValueError("protobuf length past the buffer")
             value = view[pos:pos + n]
@@ -84,6 +96,10 @@ def f64(b) -> float:
 
 def ref(b) -> int | None:
     """The target id of a TSP.Reference (its field 1, the last value as for any singular field), or None."""
+    if len(b) > 1 and b[0] == 0x08:
+        value, pos = varint(b, 1)
+        if pos == len(b):
+            return value
     v = fields(b).get(1)
     return v[-1] if v and isinstance(v[-1], int) else None
 
