@@ -1,5 +1,6 @@
 """The small CSS cascade the document reader needs: visibility (display:none, visibility hidden, collapse or
 visible) and bold, nothing else."""
+import functools
 import re
 
 MAX_SHEET = 2**20     # characters of one stylesheet that are read
@@ -74,34 +75,47 @@ def _decls(body: str) -> dict:
     return out
 
 
+@functools.lru_cache(maxsize=16)
+def _parsed(sheet: str) -> tuple:
+    """(selectors, rules, capped) of one stylesheet: each simple selector of a rule with declarations (`_decls`) as
+    ((tag, class), the rule's number, its declarations), at most MAX_SELECTORS + 1 of them; how many such rules it has;
+    whether a size or count limit dropped part of it. Kept for the last sheets parsed, so a sheet many pages link is
+    parsed once."""
+    stats, sels, rules = {}, [], 0
+    for prelude, body in _rules(_strip_comments(sheet[:MAX_SHEET]), stats):
+        props = _decls(body)
+        if not props:
+            continue
+        rules += 1
+        for sel in prelude.split(","):
+            m = _SEL.match(sel.strip())
+            if m and (m.group(1) or m.group(2)):
+                sels.append((((m.group(1) or "").lower(), m.group(2) or ""), rules, props))
+                if len(sels) > MAX_SELECTORS:
+                    return tuple(sels), rules, True
+    return tuple(sels), rules, len(sheet) > MAX_SHEET or bool(stats)
+
+
 class Css:
     """Selectors tag, .class, tag.class and comma lists for display, visibility and font-weight; the rest is ignored."""
 
     def __init__(self, sheets: list[str]):
         self._idx: dict = {}  # (tag, class) -> {prop: (important, order, value)}
         self.capped = False   # a size or count limit dropped part of the sheets
-        stats = {}
-        n = order = 0
+        n = before = 0
         for sheet in sheets:
-            self.capped |= len(sheet) > MAX_SHEET
-            for prelude, body in _rules(_strip_comments(sheet[:MAX_SHEET]), stats):
-                props = _decls(body)
-                if not props:
-                    continue
-                order += 1
-                for sel in prelude.split(","):
-                    m = _SEL.match(sel.strip())
-                    if not m or not (m.group(1) or m.group(2)):
-                        continue
-                    n += 1
-                    if n > MAX_SELECTORS:
-                        self.capped = True
-                        return
-                    slot = self._idx.setdefault(((m.group(1) or "").lower(), m.group(2) or ""), {})
-                    for name, (val, imp) in props.items():
-                        if name not in slot or (imp, order) >= slot[name][:2]:
-                            slot[name] = (imp, order, val)
-            self.capped |= bool(stats)
+            sels, rules, capped = _parsed(sheet)
+            self.capped |= capped
+            for key, rule, props in sels:
+                n += 1
+                if n > MAX_SELECTORS:
+                    self.capped = True
+                    return
+                slot, order = self._idx.setdefault(key, {}), before + rule
+                for name, (val, imp) in props.items():
+                    if name not in slot or (imp, order) >= slot[name][:2]:
+                        slot[name] = (imp, order, val)
+            before += rules
 
     def _props(self, node) -> dict:
         best = {}  # prop -> (rank, value)
