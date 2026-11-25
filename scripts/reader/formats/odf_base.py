@@ -29,6 +29,7 @@ from ..model import (
     Bold, Break, Cell, Doc, Equation, Heading, Hidden, Image, Inserted, Link, ListItem,
     NoteRef, Para, Section, Table, Text,
 )
+from .odf_legacy import opendocument
 
 _DROP = frozenset({"page-number", "page-count", "annotation-end", "soft-page-break", "number", "bookmark",
                    "bookmark-start", "bookmark-end", "hidden-paragraph", "tracked-changes"})
@@ -668,7 +669,7 @@ class Body:
         if data:
             try:
                 with objs.timed(), charged(objs):
-                    self.objects[base] = self.object_blocks(parse_xml(data), d, base)
+                    self.objects[base] = self.object_blocks(opendocument(parse_xml(data)), d, base)
             except ReadError as e:
                 if e.kind not in ("damaged", "too_large"):
                     raise

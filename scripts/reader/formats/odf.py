@@ -6,6 +6,8 @@ math:math) read as the object they are (`Body.object_blocks`). A file that is no
 fodg): its office:document is the package (`odf_base.Flat`), its Basic libraries in office:scripts (`_held_basic`).
 A package with styles.xml and no content.xml (a template of styles alone, as LibreOffice ships them) is a text,
 spreadsheet, presentation or drawing of its mimetype with nothing in its body: its title and page styles are read.
+An OpenOffice.org 1.x file (sxw, sxc, sxi, sxd, sxm and their kin) reads the same once `odf_legacy` has rewritten
+its content, styles, meta and object parts into OpenDocument's vocabulary.
 
 An odt body that holds a connector is read as one diagram scope (`Body.scope`, `Body.place`); one without reads as
 before. An odt's meta.xml gives its title (Doc.title) and its properties line (`_meta`). Every kind's macros, its
@@ -22,6 +24,7 @@ from ..model import Doc, Para
 from ..text import source
 from . import odf_sheets, odf_slides, odf_strings
 from .odf_base import Body, Flat, Styles
+from .odf_legacy import opendocument
 from .word_fields import properties, when
 
 _MIME = "application/vnd.oasis.opendocument."
@@ -81,7 +84,7 @@ def _open(pkg, ctx):
     content = None
     if pkg.has("content.xml"):
         try:
-            content = pkg.xml("content.xml")
+            content = opendocument(pkg.xml("content.xml"))
         except ReadError as e:
             if e.kind != "damaged":
                 raise
@@ -91,7 +94,7 @@ def _open(pkg, ctx):
     styles = None
     if pkg.has("styles.xml"):
         try:
-            styles = pkg.xml("styles.xml")
+            styles = opendocument(pkg.xml("styles.xml"))
         except ReadError as e:
             if e.kind != "damaged":
                 raise
@@ -159,7 +162,7 @@ def _meta(pkg, ctx, doc):
     creation and save dates, keywords and user-defined fields as Doc.meta["properties"]. The generator, statistics and
     editing figures are left out. A meta.xml that cannot be read is counted under properties."""
     try:
-        root = pkg.xml("meta.xml")
+        root = opendocument(pkg.xml("meta.xml"))
     except ReadError as e:
         if e.kind == "timeout":
             raise
