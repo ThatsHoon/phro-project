@@ -63,9 +63,16 @@ def test_fields_wire_types():
     assert bytes(f[4][0]) == b"hi"
     assert f[5] == [b"\x00\x00\x80\x3f"]
     assert pbwire.fields(b"") == {}
+    f = pbwire.fields(pb((300, 2**40), (300, 127), (16, 128), (17, b"x" * 200)))
+    assert f[300] == [2**40, 127] and f[16] == [128] and bytes(f[17][0]) == b"x" * 200
 
 
 def test_fields_rejects():
+    _raises(ValueError, pbwire.fields, bytes([1 << 3]))
+    _raises(ValueError, pbwire.fields, bytes([1 << 3 | 2]))
+    _raises(ValueError, pbwire.fields, bytes([1 << 3, 0x80]))
+    _raises(ValueError, pbwire.fields, bytes([0x88]))
+    _raises(ValueError, pbwire.fields, bytes([1 << 3]) + b"\x80" * 10 + b"\x01")
     _raises(ValueError, pbwire.fields, bytes([1 << 3 | 3]))
     _raises(ValueError, pbwire.fields, bytes([1 << 3 | 4]))
     _raises(ValueError, pbwire.fields, bytes([0, 1]))
