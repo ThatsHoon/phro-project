@@ -578,9 +578,10 @@ def _runs(spans, name) -> str:
     return ", ".join(shown) + (f" and {more:,} more" if more > 0 else "")
 
 
-def _hidden_note(hr, hc) -> str:
-    """`(hidden rows 2-3; hidden columns B)` for the hidden runs inside a table, or ""."""
-    notes = ([f"hidden rows {_runs(hr, _row_name)}"] if hr else []) + \
+def _hidden_note(hr, hc, rows=("rows", None)) -> str:
+    """`(hidden rows 2-3; hidden columns B)` for the hidden runs inside a table, or "". `rows` is the word for the rows
+    and how a row is named (`Grid.rows`)."""
+    notes = ([f"hidden {rows[0]} {_runs(hr, rows[1] or _row_name)}"] if hr else []) + \
             ([f"hidden columns {_runs(hc, letters)}"] if hc else [])
     return f"({'; '.join(notes)})" if notes else ""
 
@@ -673,6 +674,7 @@ class Grid:
         self.formulas = {}
         self._patterns = {}
         self.facts = []
+        self.rows = ("rows", None)  # the hidden-row note's word and row namer; None names a row by its sheet number
 
     # ---- input
     def stop(self, what, n, at=None):
@@ -969,7 +971,7 @@ class Grid:
                 return self._blocks(text)
         out = self._layout(items, new.__getitem__, pos + 1, c0, c1 - c0 + 1, [0, 0])
         note = _hidden_note(self.rows_h.within(rows[0], rows[-1]) if self.rows_h else [],
-                            self.cols_h.within(c0, c1) if self.cols_h else [])
+                            self.cols_h.within(c0, c1) if self.cols_h else [], self.rows)
         return [Table(out, caption=note, hidden_rows=hidden_rows, hidden_cols=hidden_cols)]
 
     def sheet_blocks(self) -> list:
@@ -1021,7 +1023,7 @@ class Grid:
         if len(items) == 1 and not hr and not hc:
             return self._addressed(rng, items[0][4])
         out = self._layout(items, lambda r: r - r0, r1 - r0 + 1, c0, c1 - c0 + 1, slots)
-        note = _hidden_note(hr, hc)
+        note = _hidden_note(hr, hc, self.rows)
         return [Table(out, caption=rng + (" " + note if note else ""),
                       hidden_rows=frozenset(x - r0 for a, b in hr for x in range(a, b + 1)),
                       hidden_cols=frozenset(x - c0 for a, b in hc for x in range(a, b + 1)),

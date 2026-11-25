@@ -564,6 +564,15 @@ def test_build_output():
     assert tables[0].rows[4][2].blocks[0].inlines[-1] == Text(" (milestone)")
 
 
+def test_hidden_tasks_and_resources_are_named_by_id():
+    """The note over a table names the tasks and resources it leaves out by their ID, the table's first column, not
+    by the table row they would take."""
+    ctx = Context()
+    md = render(mpp.build(sample_project(), ctx), ctx)
+    notes = [ln for ln in md.splitlines() if ln.startswith("(hidden")]
+    assert notes == ["(hidden tasks, ID 4)", "(hidden resources, ID 6)"], notes
+
+
 def test_baseline_columns_shown_when_a_task_has_a_baseline():
     md = render(mpp.build(sample_project(), Context()), Context())
     assert "Baseline" not in md, md
