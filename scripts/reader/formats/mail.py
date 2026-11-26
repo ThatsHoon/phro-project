@@ -17,7 +17,7 @@ superset browsers read it (euc-kr as cp949).
 
 An attachment, and an inline part that is no text or picture, is read when the reader takes its extension (its file
 name's, else its media type's): written to a temporary file and read by reader.parse in an embedded read
-(`embedded.document`, "Embedded attachment <name>") under the document's MAX_OBJECTS, DEPTH, EMBED_BYTES and
+(`embedded.document`, "Embedded attachment <name>") under the document's EMBED_OBJECTS, EMBED_DEPTH, EMBED_BYTES and
 EMBED_SECONDS; one that is not read is named ("Attached file: <name> (<size> bytes, <type>)") and counted under
 object. A text attachment is quoted under that line, a picture one is an Image. A forwarded message (message/rfc822)
 is read as an embedded message. A part of a type the reader does not take is named and counted under attachment.
@@ -322,7 +322,7 @@ class Mail:
         extension `ext`, None with no ext) gives; None when the document's objects budget leaves no room for it or
         it cannot be read."""
         objs = embedded.of(self.ctx)
-        if (objs.count >= embedded.MAX_OBJECTS or objs.depth >= embedded.DEPTH or objs.late()
+        if (objs.count >= limits.EMBED_OBJECTS or objs.depth >= limits.EMBED_DEPTH or objs.late()
                 or len(data) > limits.EMBED_BYTES):
             return None
         objs.count += 1

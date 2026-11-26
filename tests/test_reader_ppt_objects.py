@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import reader  # noqa: E402
-from reader import markdown  # noqa: E402
+from reader import limits, markdown  # noqa: E402
 from reader.formats import ppt_objects  # noqa: E402  (ModuleNotFoundError before ppt_objects.py exists)
 from reader.containers.officecrypt import PPT_DEFAULT  # noqa: E402
 from reader.model import Context  # noqa: E402
@@ -157,11 +157,11 @@ def test_object_read_once_placed_twice():
 
 def test_object_cap():
     stg = excel_object([GRID], b"Excel.Sheet.8")
-    n = ppt_objects.MAX_OBJECTS + 3
+    n = limits.EMBED_OBJECTS + 3
     slide = {"shapes": [obj(k + 1) for k in range(n)]}
     out, ctx, _ = build([slide], objects=[stg] * n)
     assert ctx.skipped["object"] == 3, dict(ctx.skipped)
-    assert out.count("\n1|2\n") == ppt_objects.MAX_OBJECTS, out.count("\n1|2\n")
+    assert out.count("\n1|2\n") == limits.EMBED_OBJECTS, out.count("\n1|2\n")
 
 
 def test_embed_bytes_cap():

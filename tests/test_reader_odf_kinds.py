@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import reader  # noqa: E402
-from reader import gate, markdown  # noqa: E402
+from reader import gate, limits, markdown  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
 from reader.model import Context, Image  # noqa: E402
 import test_reader_ods_odp as odp  # noqa: E402
@@ -313,30 +313,28 @@ def test_flat_inline_objects():
 
 
 def test_held_objects_past_the_object_cap_are_counted():
-    from reader import embedded
     math = ('<draw:object><math:math><math:semantics><math:mi>{0}</math:mi><math:annotation math:encoding="StarMath 5.0">'
             '{0}</math:annotation></math:semantics></math:math></draw:object>')
-    old = embedded.MAX_OBJECTS
-    embedded.MAX_OBJECTS = 1
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 1
     try:
         doc, ctx = read(flat("fodt", "text", "text", odt.frame(math.format("p")) + odt.frame(math.format("q"))))
     finally:
-        embedded.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     out = markdown.render(doc, tmp() / "assets", False)
     assert "$$p$$" in out and "$$q$$" not in out and ctx.skipped == {"object": 1}, (out, ctx.skipped)
 
 
 def test_documents_nested_past_the_depth_are_counted():
-    from reader import embedded
     inner = ""
-    for level in range(embedded.DEPTH + 1, 0, -1):
+    for level in range(limits.EMBED_DEPTH + 1, 0, -1):
         held = odt.frame(f"<draw:object>{inner}</draw:object>") if inner else ""
         inner = (f'<office:document office:mimetype="{MIME}text"><office:body><office:text>'
                  + odt.P(f"L{level}") + held + '</office:text></office:body></office:document>')
     doc, ctx = read(flat("fodt", "text", "text", odt.P("L0") + odt.frame(f"<draw:object>{inner}</draw:object>")))
     out = markdown.render(doc, tmp() / "assets", False)
-    assert all(f"L{n}" in out for n in range(embedded.DEPTH + 1)), out
-    assert f"L{embedded.DEPTH + 1}" not in out and ctx.skipped == {"object": 1}, (out, ctx.skipped)
+    assert all(f"L{n}" in out for n in range(limits.EMBED_DEPTH + 1)), out
+    assert f"L{limits.EMBED_DEPTH + 1}" not in out and ctx.skipped == {"object": 1}, (out, ctx.skipped)
 
 
 def test_broken_flat_files_are_damaged():

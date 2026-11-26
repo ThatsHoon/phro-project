@@ -352,7 +352,7 @@ def test_a_document_in_hidden_doc_text_is_hidden():
 
 def test_documents_inside_documents_stop_at_depth():
     blob = word()
-    for _ in range(embedded.DEPTH + 2):
+    for _ in range(limits.EMBED_DEPTH + 2):
         blob = word(emb.word_object("rO"), parts={"word/embeddings/w.docx": blob, "word/media/p.png": in_docm.PNG},
                     rels=[("rO", emb.PKG_REL, "embeddings/w.docx", False), ("rP", "image", "media/p.png", False)])
     got, ctx = emb.read(blob)
@@ -363,7 +363,7 @@ def test_documents_inside_documents_stop_at_depth():
             if isinstance(b, Quote):
                 flat.append(b)
                 stack.append(b.blocks)
-    assert len(flat) == embedded.DEPTH + 1, len(flat)
+    assert len(flat) == limits.EMBED_DEPTH + 1, len(flat)
     assert ctx.skipped == {"object": 1}, ctx.skipped
 
 

@@ -286,30 +286,28 @@ def test_doc_objects_share_one_sheet_budget():
 
 
 def test_doc_object_cap():
-    from reader.formats import doc_objects
-    old = doc_objects.MAX_OBJECTS
-    doc_objects.MAX_OBJECTS = 2
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 2
     try:
         d, ctx = dobj.parse(doc_with_sheets(3))
     finally:
-        doc_objects.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     out = markdown.render(d, tmp() / "assets", False, ctx.skipped)
     assert out.count("\n1|2\n") == 1 and out.count("\n5|6\n") == 1 and ctx.skipped == {"object": 1}, (out, ctx.skipped)
     assert "(could not read: 1 embedded object)" in out and out.count("![](") == 1, out
 
 
 def test_hwp_object_cap():
-    from reader.formats import hwp_chart
     items = [object_streams(excel_object([(G1, G2)[k % 2]], b"Excel.Sheet.8")) for k in range(3)]
     items[2] = object_streams(excel_object([{"name": "S", "cells": {(0, 0): 9, (0, 1): 9}}], b"Excel.Sheet.8"))
     shapes = [hchart.ole_shape(k) for k in (1, 2, 3)]
     streams = {f"BIN000{k + 1}.OLE": hchart.deflate(hchart.envelope(s)) for k, s in enumerate(items)}
-    old = hwp_chart.MAX_OBJECTS
-    hwp_chart.MAX_OBJECTS = 2
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 2
     try:
         out, ctx = hchart.read(hchart.doc(*shapes, streams=streams))
     finally:
-        hwp_chart.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     assert out.count("\n1|2\n") == 1 and out.count("\n5|6\n") == 1 and "\n9|9\n" not in out, out
     assert ctx.skipped == {"object": 1}, ctx.skipped
 

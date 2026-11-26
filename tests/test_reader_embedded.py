@@ -111,11 +111,11 @@ def test_what_is_not_read_gives_none():
 
 def test_nesting_and_size_are_bounded():
     blob = chart_package()
-    for _ in range(embedded.DEPTH + 1):
+    for _ in range(limits.EMBED_DEPTH + 1):
         blob, _ = cfb_bytes({"Package": blob})
     assert read(blob)[0] is None
     inner, _ = cfb_bytes({"Package": chart_package()})
-    assert read(inner, embedded.DEPTH - 1)[0] is not None and read(inner, embedded.DEPTH)[0] is None
+    assert read(inner, limits.EMBED_DEPTH - 1)[0] is not None and read(inner, limits.EMBED_DEPTH)[0] is None
     saved = limits.EMBED_BYTES
     limits.EMBED_BYTES = 64
     try:
@@ -160,9 +160,9 @@ def flat(doc):
 
 
 def test_workbooks_inside_workbooks_stop_at_depth():
-    doc, ctx = host(nest(embedded.DEPTH + 1))
+    doc, ctx = host(nest(limits.EMBED_DEPTH + 1))
     assert "A1: deep" in flat(doc) and not ctx.skipped, (flat(doc), ctx.skipped)
-    doc, ctx = host(nest(embedded.DEPTH + 2))
+    doc, ctx = host(nest(limits.EMBED_DEPTH + 2))
     got = flat(doc)
     assert "A1: deep" not in got and "A1: level0" in got and ctx.skipped == {"object": 1}, (got, ctx.skipped)
 
@@ -170,7 +170,7 @@ def test_workbooks_inside_workbooks_stop_at_depth():
 def test_workbooks_inside_workbooks_share_the_object_count():
     doc, ctx = host(nest(3, fan=8))
     objs = embedded.of(ctx)
-    assert objs.count == embedded.MAX_OBJECTS and objs.depth == 0, (objs.count, objs.depth)
+    assert objs.count == limits.EMBED_OBJECTS and objs.depth == 0, (objs.count, objs.depth)
     assert ctx.skipped["object"] > 0, ctx.skipped
 
 
@@ -600,14 +600,14 @@ def test_rtf_object_in_a_captured_destination_adds_nothing_to_it():
 
 
 def test_rtf_objects_past_the_count_are_counted():
-    old = embedded.MAX_OBJECTS
-    embedded.MAX_OBJECTS = 2
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 2
     try:
         blob, _ = cfb_bytes({"Equation Native": eq_native(in_ppt.X)})
         body = b"".join(rtf_object(ole1(blob)) for _ in range(5))
         d, ctx = in_rtf.parse(in_rtf.rtf_file(b"{\\rtf1 a " + body + b"\\par}"))
     finally:
-        embedded.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     assert ctx.skipped == {"object": 3}, ctx.skipped
 
 

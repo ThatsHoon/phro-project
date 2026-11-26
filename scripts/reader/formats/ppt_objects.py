@@ -12,7 +12,7 @@ The storage is read by embedded.read, once an exObjId:
     counted), and one past it shows the shape's preview and is counted under chart, as an unread workbook is;
   * anything else, and anything that cannot be read (a persist id with no ExOleObjStg, bad zlib, a body that is not a
     compound file, past EMBED_BYTES, an equation that does not convert), gives None: the caller shows the shape's
-    preview picture and counts it under object. At most MAX_OBJECTS objects are read; the rest give None too.
+    preview picture and counts it under object. At most EMBED_OBJECTS objects are read; the rest give None too.
 An equation converted in part (stopped early, symbols left out) keeps its TeX, is counted under object once, and
 `partial` says the caller may also show the preview; lists dropped past mtef.DEPTH are counted under depth at each
 placement. A workbook that fails inside xls_embedded (damaged, encrypted, a chart with no table) is read once and
@@ -30,7 +30,6 @@ from ..model import Equation, Table
 from . import sheet_grid
 from . import ppt_records as rec
 
-MAX_OBJECTS = 256     # objects one presentation reads (the rest are counted under object where they are placed)
 _SKIP = ("damaged", "too_large", "unsupported", "encrypted")  # a ReadError that leaves the one object unread
 
 
@@ -140,7 +139,7 @@ class Objects:
         if pid is None:
             return None, False
         if ex_obj_id not in self._read:
-            if len(self._read) >= MAX_OBJECTS:
+            if len(self._read) >= limits.EMBED_OBJECTS:
                 return None, False  # past the cap: not read, counted where it is placed, never remembered
             self._read[ex_obj_id] = None
             got = self._read[ex_obj_id] = self._load(pid)
