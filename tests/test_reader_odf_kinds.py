@@ -361,6 +361,20 @@ def test_flat_file_with_a_doctype_is_refused():
         raise AssertionError("doctype")
 
 
+def test_gate_converts_flat_files_and_passes_other_text():
+    import os
+    os.environ["PHRO_READER_CACHE"] = str(tmp())
+    for ext, kind, body in (("fodt", "text", odt.P("flat words")),
+                            ("fodg", "drawing", odp.page("p", odp.frame("flat words")))):
+        o = gate.decide({"tool_name": "Read", "tool_input": {"file_path": str(flat(ext, kind, None, body))}})
+        assert o is not None and "flat words" in Path(o["hookSpecificOutput"]["updatedInput"]["file_path"]).read_text(
+            encoding="utf-8"), (ext, o)
+    for ext in ("fodt", "fods", "fodp", "fodg"):
+        p = tmp() / f"notes.{ext}"
+        p.write_bytes(b"<document>plain notes</document>\n")
+        assert gate.decide({"tool_name": "Read", "tool_input": {"file_path": str(p)}}) is None, ext
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

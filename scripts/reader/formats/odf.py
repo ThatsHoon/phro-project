@@ -503,6 +503,16 @@ def read_package(pkg, ctx) -> Doc:
     return doc
 
 
+FLAT = re.compile(rb"<[\w.-]+:document[\s>]")
+OFFICE = b"urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+
+
+def starts(head: bytes) -> bool:
+    """Whether the first bytes of a file are a flat OpenDocument file's: a document root in the office
+    namespace."""
+    return OFFICE in head and bool(FLAT.search(head))
+
+
 def parse(path, ctx) -> Doc:
     with open(path, "rb") as f:
         zipped = f.read(len(_ZIP)) == _ZIP
