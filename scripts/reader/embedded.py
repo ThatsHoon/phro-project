@@ -380,7 +380,7 @@ def _package(data, ctx):
     return None
 
 
-def _rekey(out, notes, ctx):
+def rekey(out, notes, ctx):
     """The `notes` the blocks `out` mark go to the document (`ctx.notes`), each under a key of its own."""
     base, stack = f"embedded {len(ctx.notes)}: ", list(out)
     while stack:
@@ -398,12 +398,12 @@ def _rekey(out, notes, ctx):
 
 def _shown(out, own, ctx, notes=None):
     """The tables `out`, with what reading them counted in `own`; the `notes` they mark go to the document
-    (`_rekey`). With no table, a chart, or UNREAD when the read counted something it left out."""
+    (`rekey`). With no table, a chart, or UNREAD when the read counted something it left out."""
     if not out:
         return UNREAD if own.skipped else CHART
     ctx.skipped.update(own.skipped)
     if notes:
-        _rekey(out, notes, ctx)
+        rekey(out, notes, ctx)
     return "table", out, _NONE
 
 
@@ -411,7 +411,7 @@ def document(parse, ctx, what):
     """The "document" object `parse` reads in a `_Reading` of `ctx`: one Quote of a line naming it ("Embedded
     <what>", its title after a colon), its properties line, its header and footer lines (as markdown writes a
     document's own) and its blocks. What it counted and warned goes to `ctx`, its notes and those of its own objects
-    to the document (`_rekey`). None when `parse` gives no Doc."""
+    to the document (`rekey`). None when `parse` gives no Doc."""
     from .markdown import _PAGE_ONLY
     own = _Reading(ctx)
     doc = parse(own)
@@ -432,7 +432,7 @@ def document(parse, ctx, what):
         if kept:
             lines.append(f"{label}: " + " | ".join(kept))
     quote = Quote([Para([Text(s)]) for s in lines] + doc.blocks)
-    _rekey([quote], {**doc.notes, **own.notes}, ctx)
+    rekey([quote], {**doc.notes, **own.notes}, ctx)
     ctx.skipped.update(own.skipped)
     if own.skipped["time"]:
         ctx.skipped["time"] = 1
