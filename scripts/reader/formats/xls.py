@@ -21,9 +21,10 @@ A TXO after an OBJ whose FtCmo says comment (ot 0x19) is a note's text, not a te
 object id puts it on its cell with its author, as the xlsx notes are put (`Grid.place_notes`). Each HLINK
 ([MS-XLS] 2.4.140, the link object [MS-OSHARED] 2.3.7.1: a URL or file moniker, or one saved as a string, and a
 location) lands on its cells through `Grid.link`, charged to one SHEET_SCAN count a workbook. The workbook's names,
-its external SUPBOOK paths by number and its protection come before its sheets; a sheet's own names, its filter (an
-AUTOFILTERINFO: its `_FilterDatabase` range and the AUTOFILTER criteria), its validations (DV), its conditional rules
-(CONDFMT and CF, the formulas at the record's end) and its PROTECT follow its formulas (`Grid.fact`). A
+its external SUPBOOK paths by number and its protection come before its sheets; a sheet's own names, its tables
+(FEAT11, FEAT12), its filter (an AUTOFILTERINFO: its `_FilterDatabase` range and the AUTOFILTER criteria), its
+validations (DV), its conditional rules (CONDFMT and CF, the formulas at the record's end) and its PROTECT follow its
+formulas (`Grid.fact`). A
 `_VBA_PROJECT_CUR` storage is a VBA project: its modules are read by containers.vba.
 """
 import re
@@ -47,7 +48,7 @@ _TXO = 0x01B6        # a text box's text, in the CONTINUEs after it
 _OBJ, _NOTE, _HLINK, _DV, _CONDFMT, _CF = 0x005D, 0x001C, 0x01B8, 0x01BE, 0x01B0, 0x01B1
 _AUTOFILTERINFO, _AUTOFILTER = 0x009D, 0x009E
 _SXVIEW, _SXDI = 0x00B0, 0x00C5
-_UNREAD = frozenset({0x0872, 0x0878, 0x087A})
+_FEAT11, _FEAT12, _CF12 = 0x0872, 0x0878, 0x087A
 _COMMENT = 0x19
 _OBJ5 = {5: None, 8: "image"}
 _URL_MONIKER = bytes.fromhex("e0c9ea79f9bace118c8200aa004ba90b")   # {79EAC9E0-BAF9-11CE-8C82-00AA004BA90B}
@@ -233,8 +234,11 @@ class Workbook:
     def _facts(self, i, grid, sh):
         """The sheet's facts in their order: its names, its filter, its validations, its rules, its pivot tables
         (SXVIEW: the range, 16 fields, the lengths of its name and its data name, the name; an SXDI's name is a
-        value it shows), its protection. A table (FEAT11, FEAT12) and a CF12 rule are counted under fact."""
+        value it shows), its protection. Its tables (FEAT11, FEAT12) follow its names. A CF12 rule is counted
+        under fact."""
         grid.fact("Names", *ptg.names((n for n in self.g.names if n.itab == i + 1), sh.env, self.ctx))
+        for table in sh.tables.values():
+            grid.table(*table)
         rng = self._filter_range(i) if sh.filtered else None
         if rng is not None:
             crit = [(c, False) for c in (_criterion(b, rng[2]) for b in sh.crit) if c]
@@ -431,7 +435,9 @@ class Workbook:
 
     def _fact(self, rid, rec, sh, cond):
         """One NOTE, HLINK, DV, CONDFMT, CF, AUTOFILTERINFO, AUTOFILTER or PROTECT record into `sh`; the CONDFMT the
-        CFs after it belong to, ([ranges], first row, first col) or None, is returned."""
+        CFs after it belong to, ([ranges], first row, first col) or None, is returned. A FEAT11 or FEAT12 table
+        ([MS-XLS] 2.4.137, 2.5.250): cref2 u16 at 19, the range (Ref8U) at 27, then TableFeatureType: idList,
+        crwHeader and crwTotals u32 at 4, the name (XLUnicodeString) at 64; one idList is kept once."""
         body = _body(self.data, rec)
         if rid == _NOTE and self.g.ansi:
             r, c, n = struct.unpack_from("<3H", body)
@@ -474,7 +480,16 @@ class Workbook:
             n = struct.unpack_from("<H", body, 12)[0]
             if sh.pivots and n != 0xFFFF and len(sh.pivots[-1][2]) < limits.FACT_VALUES:
                 sh.pivots[-1][2].append(_hname(body, 14, n))
-        elif rid in _UNREAD:
+        elif rid in (_FEAT11, _FEAT12):
+            n = struct.unpack_from("<H", body, 19)[0]
+            r1, r2, c1, c2 = struct.unpack_from("<4H", body, 27)
+            at = 27 + 8 * n
+            tid, heads, totals = struct.unpack_from("<3I", body, at + 4)
+            if r1 > r2 or c1 > c2 or not n:
+                raise ValueError("table")
+            name = _hname(body, at + 66, struct.unpack_from("<H", body, at + 64)[0])
+            sh.tables.setdefault(tid, (name, r1, r2, c1, c2, bool(heads), bool(totals)))
+        elif rid == _CF12:
             self.ctx.skipped["fact"] += 1
         elif rid == _AUTOFILTER:
             sh.crit.append(body)
@@ -625,11 +640,12 @@ class _Sheet:
         self.notes: list = []
         self.links: list = []
         self.valid, self.rules, self.crit, self.pivots = [], [], [], []
+        self.tables: dict = {}
         self.protect = self.filtered = False
 
 
 _FACTS = frozenset({_NOTE, _HLINK, _DV, _CONDFMT, _CF, _AUTOFILTERINFO, _AUTOFILTER, biff.PROTECT, _SXVIEW, _SXDI,
-                    *_UNREAD})
+                    _FEAT11, _FEAT12, _CF12})
 
 
 def _hname(body: bytes, pos: int, n: int) -> str:
