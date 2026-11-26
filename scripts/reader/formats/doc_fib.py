@@ -2,11 +2,11 @@
 formatting (sprms, CHPX and PAPX FKPs, piece Prms and the style sheet), a table row's TDefTable, and the lists with
 their numbers.
 
-Word 6/95 (an nFib from 101 to below 0xC1, wIdent 0xA5EC or 0xA5DC) keeps every table in WordDocument, its text 8-bit in the code page
-of the document's language (one byte a CP, a double-byte character two CPs), its sprms one-byte codes that
-_OLD_SPRMS maps to the Word 97 sprms they match, its PlcBte PNs u16 and its PAPX BXs 7 bytes; its FIB is a fixed
-layout (FibRgFcLcb entries 0-37 from 0x58, 38 on from 0x192), its STD base 8 bytes with an 8-bit name. Written from
-the Word 6 binary file format (the FIB, the FKPs, the STSH and the sprm table), checked against a Word 6 file.
+Word 6/95 (an nFib from 101 to below 0xC1, wIdent 0xA5EC or 0xA5DC) keeps every table in WordDocument, its text 8-bit in
+the code page of the document's language (one byte a CP, a double-byte character two CPs), its sprms one-byte codes that
+_OLD_SPRMS maps to the Word 97 sprms they match, its PlcBte PNs u16 and its PAPX BXs 7 bytes; its FIB is a fixed layout
+(FibRgFcLcb entries 0-37 from 0x58, 38 on from 0x192), its STD base 8 bytes with an 8-bit name. Written from the Word 6
+binary file format (the FIB, the FKPs, the STSH and the sprm table), checked against a Word 6 file.
 
 Written from MS-DOC (2.5.1 Fib, 2.9.38 Clx, 2.9.177 PlcPcd, 2.9.73 FcCompressed, 2.4.1 retrieving text, 2.2.5 Sprm
 and Prm, 2.9.33/2.9.175 ChpxFkp/PapxFkp, 2.9.271 STSH, 2.4.6 applying properties, TDefTableOperand and TCGRF, PlfLst,

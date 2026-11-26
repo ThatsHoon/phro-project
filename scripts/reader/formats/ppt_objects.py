@@ -1,5 +1,6 @@
 """PowerPoint 97-2003 (.ppt) embedded OLE objects, for ppt.py (the ExOleObjStg handling after dochan
-`office_binary/ppt*.py` and `ole_objects.py`: an object's compound file, Equation Native first, then a Workbook or Book).
+`office_binary/ppt*.py` and `ole_objects.py`: an object's compound file, Equation Native first, then a Workbook or
+Book).
 
 The DocumentContainer's ExObjList (0x0409) holds one ExEmbed (0x0FCC) per object; its ExOleObjAtom (0x0FC3, five u32:
 drawAspect, type, exObjId, subType, persistIdRef) maps the exObjId an object shape's ExObjRefAtom names to the persist

@@ -1,16 +1,16 @@
 """ppt shapes: the OfficeArt shapes of a PPDrawing, their anchors and group transforms, native tables, reading order.
 
 The geometry follows dochan `office_binary/ppt_shapes.py` and `ppt_render.py`: a ClientAnchor holds top, left, right,
-bottom (i16, or i32 in 16 bytes) while a ChildAnchor and an FSPGR rectangle hold left, top, right, bottom (i32); a
-group maps the rectangle of its children's coordinates (FSPGR) onto its own anchor, flips included, and the maps of
-nested groups compose; a group whose FOPT property 0x039F has bit 0 set is a table whose grid is cut by the edges of
-its cells. [MS-ODRAW] and [MS-PPT] are knowledge only. The text atoms of a shape are those of `ppt_text`; this module
-also holds the record budget and lookups (`Walk`) and the text-atom walk the slide reader shares. For the slide's
-diagram a shape keeps its arrowheads, and a connector or line its two ends: its anchor's start corner (the far one on
-an axis its FSP flips) and the opposite corner, mapped like its box; the drawing's connector rules come with the shapes.
-A shape's mouse-click InteractiveInfoAtom (in its ClientData), with its MacroNameAtom's name, is its `click`; in a ClientTextbox one followed by a
-TextInteractiveInfoAtom clicks that range of the text before it; the character a slide number, date, header or
-footer MetaCharAtom marks is a field and is dropped. `Walk.link` turns a click into (URL, jump words) and
+bottom (i16, or i32 in 16 bytes) while a ChildAnchor and an FSPGR rectangle hold left, top, right, bottom (i32); a group
+maps the rectangle of its children's coordinates (FSPGR) onto its own anchor, flips included, and the maps of nested
+groups compose; a group whose FOPT property 0x039F has bit 0 set is a table whose grid is cut by the edges of its cells.
+[MS-ODRAW] and [MS-PPT] are knowledge only. The text atoms of a shape are those of `ppt_text`; this module also holds
+the record budget and lookups (`Walk`) and the text-atom walk the slide reader shares. For the slide's diagram a shape
+keeps its arrowheads, and a connector or line its two ends: its anchor's start corner (the far one on an axis its FSP
+flips) and the opposite corner, mapped like its box; the drawing's connector rules come with the shapes. A shape's
+mouse-click InteractiveInfoAtom (in its ClientData), with its MacroNameAtom's name, is its `click`; in a ClientTextbox
+one followed by a TextInteractiveInfoAtom clicks that range of the text before it; the character a slide number, date,
+header or footer MetaCharAtom marks is a field and is dropped. `Walk.link` turns a click into (URL, jump words) and
 `Walk.styles` holds the master's bullets by text type for the text being read. The shapes read in `deck.Order` over
 their anchors, a group's members inside the group.
 
@@ -419,8 +419,9 @@ def _lines(values) -> tuple[dict, list]:
 
 
 def _table(group: Shape, budget: Walk):
-    """Turn `group` into a table shape when its children are cells that share edges (within CLUSTER); otherwise it stays a
-    plain group and its children's text stays in reading order. A grid past TABLE_NODES or GRID_SLOTS counts `cells`."""
+    """Turn `group` into a table shape when its children are cells that share edges (within CLUSTER); otherwise it stays
+    a plain group and its children's text stays in reading order. A grid past TABLE_NODES or GRID_SLOTS counts
+    `cells`."""
     cells = []
     for child in group.children:
         if child.kind != "text" or child.text_ref is not None:
@@ -471,9 +472,9 @@ def _table(group: Shape, budget: Walk):
 
 
 def ordered(shapes: list, order) -> list:
-    """`shapes` in `order` (a `deck.Order`) over their anchors; a group sits where its anchored members are (their union; its own
-    anchor when none is anchored) and its members are ordered inside it. A shape with no anchor, and a group with no
-    anchor and no anchored member, keeps its record place; it does not pull a group's union to 0."""
+    """`shapes` in `order` (a `deck.Order`) over their anchors; a group sits where its anchored members are (their
+    union; its own anchor when none is anchored) and its members are ordered inside it. A shape with no anchor, and a
+    group with no anchor and no anchored member, keeps its record place; it does not pull a group's union to 0."""
     boxes = []
     for s in shapes:
         box = (s.left, s.top, s.right, s.bottom) if s.anchored else None

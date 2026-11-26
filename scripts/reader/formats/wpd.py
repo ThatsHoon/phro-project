@@ -2,22 +2,23 @@
 6+ (6 to X9) prefix index and body walk, WordPerfect 5.x, the headerless 4.2, and the opt-in LibreOffice switch for
 the files the native reader refuses (Mac WordPerfect).
 
-Format knowledge, not code: libwpd 0.10.3 (MPL-2.0 / LGPL-2.1+; never copied) gives the offsets and function codes:
-the head (`WPXHeader.cpp`, `WP6Header.cpp`), the prefix index and its 14-byte entries (`WP6PrefixIndice.cpp`), the
-summary packet 0x12 (`WP6ExtendedDocumentSummaryPacket.cpp`), the byte classes of the body (`WP6Parser.cpp`), the
-single-byte functions (`WP6FileStructure.h`), the group checks and their one-byte resync (`WP6Part.cpp`,
-`WP6VariableLengthGroup.cpp`, `WP6FixedLengthGroup.cpp`) and the undo, attribute and extended-character groups; for
-WP5 the parser, the group checks and sizes (`WP5Parser.cpp`, `WP5Part.cpp`, `WP5FileStructure.*`,
+Format knowledge, not code: libwpd 0.10.3 (MPL-2.0 / LGPL-2.1+; never copied) gives the offsets and function codes: the
+head (`WPXHeader.cpp`, `WP6Header.cpp`), the prefix index and its 14-byte entries (`WP6PrefixIndice.cpp`), the summary
+packet 0x12 (`WP6ExtendedDocumentSummaryPacket.cpp`), the byte classes of the body (`WP6Parser.cpp`), the single-byte
+functions (`WP6FileStructure.h`), the group checks and their one-byte resync (`WP6Part.cpp`,
+`WP6VariableLengthGroup.cpp`, `WP6FixedLengthGroup.cpp`) and the undo, attribute and extended-character groups; for WP5
+the parser, the group checks and sizes (`WP5Parser.cpp`, `WP5Part.cpp`, `WP5FileStructure.*`,
 `WP5VariableLengthGroup.cpp`, `WP5FixedLengthGroup.cpp`), the index blocks (`WP5PrefixData.cpp`,
 `WP5SpecialHeaderIndex.cpp`, `WP5GeneralPacketIndex.cpp`), the picture packet and its missing WPG head
 (`WP5GraphicsInformationPacket.cpp`) and the note, header, box and table groups; for 4.2 the size table and the check
 (`WP42FileStructure.cpp`, `WP42Heuristics.cpp`, `WP42Parser.cpp`); the compound wrapper (`WPDocument.cpp`). Corel's
-WordPerfect 4.2 format document (`wp42ff.txt`, read on the web) gives the 4.2 footnote layout. The Corel WordPerfect
-SDK sample was read to check offsets only, and the spec takes the WP5 comment from it. The WP6+ walk's outline (text
-bytes, the 0x01-0x20 extended international characters, single-byte functions, variable groups 0xD0-0xEF, fixed
-groups 0xF0-0xFE, the undo state between F1 type 0 and type 1) follows Apache Tika (Apache-2.0) `wordperfect/WP6DocumentAreaExtractor.java` at main
-commit a40d54f6; `_INTL` is Tika's `DEFAULT_EXTENDED_INTL_CHARS` (`WP6Charsets.java`, tag 4.2.0), which matches libwpd's
-table. The extended character sets are `wpd_charsets` (Tika's tables). Stdlib only.
+WordPerfect 4.2 format document (`wp42ff.txt`, read on the web) gives the 4.2 footnote layout. The Corel WordPerfect SDK
+sample was read to check offsets only, and the spec takes the WP5 comment from it. The WP6+ walk's outline (text bytes,
+the 0x01-0x20 extended international characters, single-byte functions, variable groups 0xD0-0xEF, fixed groups
+0xF0-0xFE, the undo state between F1 type 0 and type 1) follows Apache Tika (Apache-2.0)
+`wordperfect/WP6DocumentAreaExtractor.java` at main commit a40d54f6; `_INTL` is Tika's `DEFAULT_EXTENDED_INTL_CHARS`
+(`WP6Charsets.java`, tag 4.2.0), which matches libwpd's table. The extended character sets are `wpd_charsets` (Tika's
+tables). Stdlib only.
 
 Wrapper (`parse`). A compound file reads its `PerfectOffice_MAIN` stream as the file; one without it goes to
 `cfb_route.route(cf, "wpd", "no PerfectOffice_MAIN stream")`, which hands a Word, Excel, PowerPoint or hwp compound
@@ -150,24 +151,24 @@ the document pointer to the end of the file:
 * Tables: D2 sub 0x0B (table definition) opens one; DC sub 0 [flags][column][columns, 0x80 bound to the cell above]
   [rows] is a cell; DC sub 1 and DD sub 1 and 3 start a row; DC and DD sub 2 close the table.
 
-WordPerfect 4.2 (`is_wp42`, `_walk42`). No head. The check scans the first `WP42_PROBE` bytes: every byte 0xC0-0xFE
-is a group, closed by the byte its size (`_SIZE42`) puts at its end or, for a size of -1, by the next copy of itself;
-at least one fixed-size group (variable groups alone pair up in cp1252 text: two é), and no 0xFF outside one. The walk takes 0x20-0x7E as text, 0x09, 0x0B and 0x0D as a space, 0x0A
-and 0x0C as a paragraph end, 0x9D/0x9C as bold on and off; E1 [char] is a code page 437 character; E2 is a footnote
-or endnote: [def][a][b][c][d] and line and page counts up to 0xFF, the two margins, then the note's text up to the
-closing E2 (no 0xFF: counted `note`); D1 (a header or footer) is counted `header`; any other group is skipped by its
-size or closing byte, a variable group holding two words counted `record`. A fixed group with a wrong closing byte resyncs as for WP6+; a group cut by the end ends the
-walk, counted `record`.
+WordPerfect 4.2 (`is_wp42`, `_walk42`). No head. The check scans the first `WP42_PROBE` bytes: every byte 0xC0-0xFE is a
+group, closed by the byte its size (`_SIZE42`) puts at its end or, for a size of -1, by the next copy of itself; at
+least one fixed-size group (variable groups alone pair up in cp1252 text: two é), and no 0xFF outside one. The walk
+takes 0x20-0x7E as text, 0x09, 0x0B and 0x0D as a space, 0x0A and 0x0C as a paragraph end, 0x9D/0x9C as bold on and off;
+E1 [char] is a code page 437 character; E2 is a footnote or endnote: [def][a][b][c][d] and line and page counts up to
+0xFF, the two margins, then the note's text up to the closing E2 (no 0xFF: counted `note`); D1 (a header or footer) is
+counted `header`; any other group is skipped by its size or closing byte, a variable group holding two words counted
+`record`. A fixed group with a wrong closing byte resyncs as for WP6+; a group cut by the end ends the walk, counted
+`record`.
 
-LibreOffice switch (`_switch`). Mac WordPerfect and a headerless file the 4.2 check refuses are read through
-LibreOffice only when `PHRO_READER_SOFFICE` is set (`soffice`; "1" walks the absolute PATH entries, never the
-current folder, `_on_path`); else they are `unsupported`, the detail naming the switch. `_via_soffice` runs `soffice
---headless --norestore -env:UserInstallation=<tmp>/profile --convert-to docx --outdir <tmp> <absolute file>` in a
-process group of its own, with CONVERT_SECONDS - elapsed - 3 seconds from the reader's start and no later than 2
-seconds before the gate's `PHRO_READER_DEADLINE`; past them the tree is killed (`_kill_tree`) and the read is a
-`timeout` (taskkill by its absolute path under SystemRoot). The docx it writes is read by `ooxml.parse`; none is `damaged`. The temporary folder is removed whatever
-happens, a child still running killed first.
-"""
+LibreOffice switch (`_switch`). Mac WordPerfect and a headerless file the 4.2 check refuses are read through LibreOffice
+only when `PHRO_READER_SOFFICE` is set (`soffice`; "1" walks the absolute PATH entries, never the current folder,
+`_on_path`); else they are `unsupported`, the detail naming the switch. `_via_soffice` runs `soffice --headless
+--norestore -env:UserInstallation=<tmp>/profile --convert-to docx --outdir <tmp> <absolute file>` in a process group of
+its own, with CONVERT_SECONDS - elapsed - 3 seconds from the reader's start and no later than 2 seconds before the
+gate's `PHRO_READER_DEADLINE`; past them the tree is killed (`_kill_tree`) and the read is a `timeout` (taskkill by its
+absolute path under SystemRoot). The docx it writes is read by `ooxml.parse`; none is `damaged`. The temporary folder is
+removed whatever happens, a child still running killed first. """
 import math
 import os
 import re

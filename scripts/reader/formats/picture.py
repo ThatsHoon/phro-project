@@ -75,13 +75,14 @@ def parse(path, ctx) -> Doc:
 
 
 def _ocr(doc: Doc, s, data: bytes, ctx) -> None:
-    """A lone TIFF's pages read by OCR (decisions 1 and 6 of the OCR plan). Each page's pixels (raster.gray) go to
-    the session in turn; then each page read gives its text (`ocr_layout.blocks`, one table budget for the file): a
-    doubtful page adds its image after the text, a picture area a gray crop of the pixels OCR read (the whole page
-    past FIGURE_WHOLE). A page not queued by FIGURE_RESERVE before the session's stop goes late at once, and no
-    later page is sent. A page OCR could not read (failed, late, or not sent for the time) stays as today's image; one
-    whose pixels do not decode, too, counted as failed. A layout thrown away leaves no skip counts. doc.meta["ocr"]
-    holds the counts, and OCR_LATE joins the warnings when a page went late. Every page image is marked `ocr="page"`, so no picture pass reads it again."""
+    """A lone TIFF's pages read by OCR (decisions 1 and 6 of the OCR plan). Each page's pixels (raster.gray) go to the
+    session in turn; then each page read gives its text (`ocr_layout.blocks`, one table budget for the file): a doubtful
+    page adds its image after the text, a picture area a gray crop of the pixels OCR read (the whole page past
+    FIGURE_WHOLE). A page not queued by FIGURE_RESERVE before the session's stop goes late at once, and no later page is
+    sent. A page OCR could not read (failed, late, or not sent for the time) stays as today's image; one whose pixels do
+    not decode, too, counted as failed. A layout thrown away leaves no skip counts. doc.meta["ocr"] holds the counts,
+    and OCR_LATE joins the warnings when a page went late. Every page image is marked `ocr="page"`, so no picture pass
+    reads it again."""
     from .. import raster
     from . import pdf_tables
     stop = s.deadline - limits.FIGURE_RESERVE

@@ -1,16 +1,16 @@
 """What the slide readers (pptx, ppt, odp, Keynote) share: the reading order of a slide's shapes, and the content
 the masters, layouts and footers put on more than one slide.
 
-`Order` reads a document's slides: calling it is a recursive XY-cut over one set of shapes' boxes. A set of boxes is split in two at its widest gap, between rows
-(a cut across y) or between columns (a cut across x), rows on a tie, and each part is read the same way; a set with no
-gap reads by (top, left), and so does one
-whose only cut is between columns that overlap where a box of one column sits above or below a box of the other it
-overlaps and no two boxes across the cut sit side by side (boxes stacked). A box counts from a quarter of the smallest height (width) in the set in from each edge, so
-two rows (columns) that overlap by less than half the smallest box still part, a row whose boxes sit a fraction of a
-line off is one row, and a small box at the edge of a large one does not cut it.
-A shape with no box keeps its place in the source: it goes just before the first read of the boxed shapes that follow
-it, or last. The work (boxes sorted, summed over every split of every call) stops at XYCUT_WORK, one budget a
-document; the sets left then read by (top, left).
+`Order` reads a document's slides: calling it is a recursive XY-cut over one set of shapes' boxes. A set of boxes is
+split in two at its widest gap, between rows (a cut across y) or between columns (a cut across x), rows on a tie, and
+each part is read the same way; a set with no gap reads by (top, left), and so does one whose only cut is between
+columns that overlap where a box of one column sits above or below a box of the other it overlaps and no two boxes
+across the cut sit side by side (boxes stacked). A box counts from a quarter of the smallest height (width) in the set
+in from each edge, so two rows (columns) that overlap by less than half the smallest box still part, a row whose boxes
+sit a fraction of a line off is one row, and a small box at the edge of a large one does not cut it. A shape with no box
+keeps its place in the source: it goes just before the first read of the boxed shapes that follow it, or last. The work
+(boxes sorted, summed over every split of every call) stops at XYCUT_WORK, one budget a document; the sets left then
+read by (top, left).
 
 `Repeated` gathers what each slide shows from its master, layout and footer, keyed by what it shows (text, pictures by
 their bytes); the key of one list of blocks is worked out once, however many slides show it. `place` puts an item one

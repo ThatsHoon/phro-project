@@ -1,19 +1,18 @@
 """PresentationML (pptm, ppsx) to the document model. Elements match by local name.
 
 Run hyperlinks and legacy slide comments are ported from dochan (`ooxml/pptx.py`); a14 math goes through `omml`.
-Comments (legacy `p:cm`, modern `p188:cm` with replies) become the Section's `comments`, one note line each.
-A placeholder with no box of its own takes its layout's (by idx, then type), then its master's. A paragraph's bullet
-comes from the first of its own pPr, its shape's lstStyle, its layout's and master's placeholder lstStyle and the
-master's txStyles (title, body or other) that names one; `buNone` there makes it a paragraph.
-The shapes read in `deck.Order` over their boxes, a group's members inside the group. The notes are every shape of the
-notes page, its pictures too, but its slide image, number, date, header and footer placeholders. What is not a placeholder on the master
-and the layout (unless the slide or the layout sets showMasterSp="0"), and the slide's footer and header text, go to
-`deck.Repeated`. A shape's or picture's a:hlinkClick wraps its text in the link (an external URL) or follows it as
-`(→ Slide 2)` (a slide or show jump); a textless one is named (its action button, its alt text) on a line of its own.
-A picture that is a video or audio clip is named on a line before its poster.
-Each slide is one diagram scope: every shape (titles, left-out placeholders and textless ones too) and connector
-(`p:cxnSp`, or an `sp` whose preset is a line) goes to `diagram.Diagram` under its `cNvPr@id`, in slide EMU.
-"""
+Comments (legacy `p:cm`, modern `p188:cm` with replies) become the Section's `comments`, one note line each. A
+placeholder with no box of its own takes its layout's (by idx, then type), then its master's. A paragraph's bullet comes
+from the first of its own pPr, its shape's lstStyle, its layout's and master's placeholder lstStyle and the master's
+txStyles (title, body or other) that names one; `buNone` there makes it a paragraph. The shapes read in `deck.Order`
+over their boxes, a group's members inside the group. The notes are every shape of the notes page, its pictures too, but
+its slide image, number, date, header and footer placeholders. What is not a placeholder on the master and the layout
+(unless the slide or the layout sets showMasterSp="0"), and the slide's footer and header text, go to `deck.Repeated`. A
+shape's or picture's a:hlinkClick wraps its text in the link (an external URL) or follows it as `(→ Slide 2)` (a slide
+or show jump); a textless one is named (its action button, its alt text) on a line of its own. A picture that is a video
+or audio clip is named on a line before its poster. Each slide is one diagram scope: every shape (titles, left-out
+placeholders and textless ones too) and connector (`p:cxnSp`, or an `sp` whose preset is a line) goes to
+`diagram.Diagram` under its `cNvPr@id`, in slide EMU. """
 import posixpath
 import re
 
@@ -553,9 +552,9 @@ class _Reader:
         return []
 
     def ole(self, el, rid):
-        """An embedded object (p:oleObj) of frame `el`, by embedded.Parts: its equation, its tables or its document; one that is not
-        read shows the frame's preview picture and is counted under object, a chart left unread under chart. An
-        object the package does not hold (a link) is counted only when it has no preview either."""
+        """An embedded object (p:oleObj) of frame `el`, by embedded.Parts: its equation, its tables or its document; one
+        that is not read shows the frame's preview picture and is counted under object, a chart left unread under chart.
+        An object the package does not hold (a link) is counted only when it has no preview either."""
         got = self.objects.get(self.scope.part, rid)
         kind = got[0] if got else ""
         if kind == "equation":

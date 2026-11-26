@@ -1,10 +1,10 @@
 """ppt decryption: RC4 CryptoAPI persist objects and Pictures records, with the default password only.
 
-The CurrentUser stream, the UserEditAtom and the PersistDirectoryAtom are never encrypted, so `ppt_records.Persist` reads
-the persist chain first. The CryptSession10Container at `crypt_ref` holds the EncryptionVersionInfo, also clear. Every
-other persist object, header and body, is one RC4 stream keyed by block = its persist id. The Pictures stream is not
-laid out by persist ids: each BLIP's header, UIDs, tag or metafile header and image data are separate fields and each
-restarts the keystream at block 0. The object rules and the BLIP field table follow dochan `crypto/ppt.py`
+The CurrentUser stream, the UserEditAtom and the PersistDirectoryAtom are never encrypted, so `ppt_records.Persist`
+reads the persist chain first. The CryptSession10Container at `crypt_ref` holds the EncryptionVersionInfo, also clear.
+Every other persist object, header and body, is one RC4 stream keyed by block = its persist id. The Pictures stream is
+not laid out by persist ids: each BLIP's header, UIDs, tag or metafile header and image data are separate fields and
+each restarts the keystream at block 0. The object rules and the BLIP field table follow dochan `crypto/ppt.py`
 (`decrypt_presentation`, `_decrypt_pictures`); the check against overlapping objects and the byte budget are done here.
 """
 import bisect

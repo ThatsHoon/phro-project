@@ -894,13 +894,12 @@ class PdfiumDoc:
         collector.operate(op, [], m)
 
     def _images(self, drawn, crop, chars, render, renders, left, under, held):
-        """(PageImages of the drawn images, whether past pdf.PDF_PAGE_IMAGES). At most PDF_PAGE_IMAGES images (the rest count `image`
-        once). Bytes are not taken for images pdf.py leaves out anyway: under the size floor,
-        the page's scan, which pdf.py renders whole, or one the page's text lies under
-        (`under(place, box)`, PageImage.under), drawn there or anywhere else on the page. A JPEG's bytes are taken as they are; any other
-        image is decoded only when pdf.py calls its `load`, which takes its pixels from `left`
-        (a one-item list, the page's budget): an image that would take it below zero, or that
-        needs a render on a page with none (`renders` false), is not decoded."""
+        """(PageImages of the drawn images, whether past pdf.PDF_PAGE_IMAGES). At most PDF_PAGE_IMAGES images (the rest
+        count `image` once). Bytes are not taken for images pdf.py leaves out anyway: under the size floor, the page's
+        scan, which pdf.py renders whole, or one the page's text lies under (`under(place, box)`, PageImage.under),
+        drawn there or anywhere else on the page. A JPEG's bytes are taken as they are; any other image is decoded only
+        when pdf.py calls its `load`, which takes its pixels from `left` (a one-item list, the page's budget): an image
+        that would take it below zero, or that needs a render on a page with none (`renders` false), is not decoded."""
         placed = []
         capped = False
         for obj, m, px, at in drawn:

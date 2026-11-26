@@ -1,12 +1,11 @@
 """pdf image XObjects: a JPEG kept as it is, raw samples written as a stdlib PNG.
 
-Port of dochan 1.21.0 pdf/images.py (MIT). Differences from dochan: Pillow is gone, so
-`formats.pdf_layout.picture` writes the PNG (colour type 2, RGB rows, zlib level 1; none for a
-flat picture) when the reader calls the image's `load`, and the sample unpacking is done here; Gray and Indexed take 1, 2, 4 or 8 bits per component and RGB takes 8; an Indexed palette
-over Gray or RGB is applied; JPX, CCITT and JBIG2 give no bytes (`data` None, with their kind);
-CMYK, any other colour space and an image over `reader.images._MAX_PIXELS` give `data` None
-with kind "raw". The caller sets the box.
-"""
+Port of dochan 1.21.0 pdf/images.py (MIT). Differences from dochan: Pillow is gone, so `formats.pdf_layout.picture`
+writes the PNG (colour type 2, RGB rows, zlib level 1; none for a flat picture) when the reader calls the image's
+`load`, and the sample unpacking is done here; Gray and Indexed take 1, 2, 4 or 8 bits per component and RGB takes 8; an
+Indexed palette over Gray or RGB is applied; JPX, CCITT and JBIG2 give no bytes (`data` None, with their kind); CMYK,
+any other colour space and an image over `reader.images._MAX_PIXELS` give `data` None with kind "raw". The caller sets
+the box. """
 from typing import List
 
 from ..formats.pdf_layout import PageImage, picture

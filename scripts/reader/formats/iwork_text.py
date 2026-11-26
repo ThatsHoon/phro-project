@@ -5,14 +5,14 @@ Ported from docling (MIT) `docling/backend/iwork/content.py` (`split_paragraphs`
 `comments`, `_thread`, `_author`, `iwa_object_runs`, `iwa_depth_runs`, `iwa_style_name`, `iwa_list_style`,
 `iwa_formatting`, `iwa_link`), v2.150.0 (1ae470a1f4580881ed73853f64e0bf178f623c5e).
 
-The text is field 3's strings joined, split into paragraphs at `\\n`. Every run table has the shape
-`{1 entries {1 character_index, 2 TSP.Reference}}`; an entry without a reference ends the run before it. Read:
-5 paragraph styles (2022; headings by name, in Pages only), 6 paragraph data (list depth), 7 list styles (2023; `-` or `1.`),
-8 character styles (2021; bold, property 1), 9 attachments (2003 -> a drawable, placed after its paragraph by the
-caller's `attach`), 11 smart fields (2032 hyperlinks), 16 footnotes (2008 -> a storage), 22 deletions (2060 kind 2,
-left out as `Hidden(kind="deleted")`) and 23 highlights (2013 -> 3056 comments with their replies). Insertions
-(21) are plain text. Style names and properties are found through the style's super (1) and its parent (3), at
-most `STYLE_CHAIN` parents, with a visited set.
+The text is field 3's strings joined, split into paragraphs at `\\n`. Every run table has the shape `{1 entries {1
+character_index, 2 TSP.Reference}}`; an entry without a reference ends the run before it. Read: 5 paragraph styles
+(2022; headings by name, in Pages only), 6 paragraph data (list depth), 7 list styles (2023; `-` or `1.`), 8 character
+styles (2021; bold, property 1), 9 attachments (2003 -> a drawable, placed after its paragraph by the caller's
+`attach`), 11 smart fields (2032 hyperlinks), 16 footnotes (2008 -> a storage), 22 deletions (2060 kind 2, left out as
+`Hidden(kind="deleted")`) and 23 highlights (2013 -> 3056 comments with their replies). Insertions (21) are plain text.
+Style names and properties are found through the style's super (1) and its parent (3), at most `STYLE_CHAIN` parents,
+with a visited set.
 
 Changes from docling: character indexes are UTF-16 code units (Apple's NSString; python-pages converts them so),
 mapped here to code points, an offset inside a surrogate pair to its character and one past the end to the end, so

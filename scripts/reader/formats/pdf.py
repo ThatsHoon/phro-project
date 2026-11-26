@@ -276,11 +276,11 @@ def _figure_boxes(marks, page, tables, lines) -> list:
     """The boxes of the page's vector figures among its path `marks` (pdf_tables.PathCollector.marks, in the frame of
     `page`), largest first. The paths that gave no rule, but for one covering FIGURE_WHOLE of the page (a background)
     and one inside a ruled table (`tables`, boxes, grown by pdf_tables.TOLERANCE: the squares a table's joints are
-    filled with), are grouped where they lie within a FIGURE_CELL of one another or of one rule outside the ruled
-    tables (`_groups_of`: a chart's bars meet on its axis); a group, with the pieces of the rules inside its box that
-    lie in no ruled table, is a figure by `_is_figure`. Groups whose boxes overlap are one figure when their union is one too. When no group is a
-    figure, or more than FIGURES_PAGE are, the union of all the paths is tried as one (scattered marks that make a
-    drawing together)."""
+    filled with), are grouped where they lie within a FIGURE_CELL of one another or of one rule outside the ruled tables
+    (`_groups_of`: a chart's bars meet on its axis); a group, with the pieces of the rules inside its box that lie in no
+    ruled table, is a figure by `_is_figure`. Groups whose boxes overlap are one figure when their union is one too.
+    When no group is a figure, or more than FIGURES_PAGE are, the union of all the paths is tried as one (scattered
+    marks that make a drawing together)."""
     def within(a, b):
         return b[0] <= a[0] and b[1] <= a[1] and a[2] <= b[2] and a[3] <= b[3]
 
@@ -828,10 +828,10 @@ class _Reader:
                 break
 
     def _figure(self, pd, turn, keep, box) -> bool:
-        """One of the page's vector figures (`box` in viewer space): its render placed at its top, between the lines of its
-        column, and the lines whose centre lies in it moved out of the page's text into one `Figure text:` after it,
-        rendered or not. A figure over FIGURE_WHOLE of the page renders the page whole and keeps the page's text:
-        True then, the page's last figure."""
+        """One of the page's vector figures (`box` in viewer space): its render placed at its top, between the lines of
+        its column, and the lines whose centre lies in it moved out of the page's text into one `Figure text:` after it,
+        rendered or not. A figure over FIGURE_WHOLE of the page renders the page whole and keeps the page's text: True
+        then, the page's last figure."""
         crop, view = pd.box, keep.view
         grown = (max(view[0], box[0] - FIGURE_PAD), max(view[1], box[1] - FIGURE_PAD),
                  min(view[2], box[2] + FIGURE_PAD), min(view[3], box[3] + FIGURE_PAD))

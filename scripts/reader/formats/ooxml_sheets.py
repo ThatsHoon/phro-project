@@ -4,45 +4,41 @@ The shared strings and rich text without phonetics, the styles (`numFmts` and th
 types follow anydoc `sheet/xlsx.rs`; the streaming walk, which keeps one cell in memory, follows dochan
 `ooxml/xlsx.py`. Elements match by local name, so Transitional and Strict files take the same path.
 
-The workbook part gives the sheets in file order. A relationship of type worksheet or chartsheet is read; any other
-type (a macro or dialog sheet) and a missing relationship are counted under `sheet`. Styles and shared strings are
-streamed, the shared strings under their own cap (`SHEET_CHARS` characters, `SHEET_SCAN` entries), and each part
-under an opened-element cap (SST_ELEMENTS, STYLE_ELEMENTS); one that is named but missing, damaged or capped counts
-`document`. Text escapes (`_xHHHH_`) are undone in strings, str and error values, formulas and sheet names. Every
-sheet part is streamed, and every element it opens is charged to the document's scan count, capped at `SHEET_SCAN`.
-A sheet reached once the count is spent is cut without being opened, its comments unread (counted as `comments_cut`
-when it has some), so neither is charged to ZIP_TOTAL ahead of its drawings.
-A cell shows its cached value; a formula without one shows `=` and its text. Every formula, a shared one
-expanded to its master's pattern, goes to the sheet's formulas paragraph (`Grid.formula`). A sheet that cannot be read is counted
-under `sheet` and the others still come out; one whose XML breaks after its first row keeps the rows read.
-The workbook's own facts come before its sheets: its names, its external links by number (`[1]` as formulas write
-them) and its protection; a hidden built-in name (`_xlnm._FilterDatabase`, Excel's own record of a filter) is not
-content and is left out uncounted. A sheet's facts follow its formulas (`Grid.fact`), each a paragraph: its own
-names, its tables (table parts: name, range, header and totals rows), its filter, its validations, each conditional
-rule, each pivot table (from its cache definition: the source and the row, column, data and page fields) and its
-protection.
-Their elements are read as the part streams; a table or pivot part that cannot be read counts `table`.
-Charts and pictures come from `sheet_drawing`, one `Drawings` a workbook (one CHART_TOTAL and IMAGE_BYTES count),
-through the relationships the sheet read once: a worksheet's follow its grid in anchor order, and a chartsheet's are
-all it holds (one with nothing drawn has no section). A drawing ReadError other than a timeout costs only the drawings,
-counted under `object`.
-Hidden rows and columns and merged ranges go to the grid as they are read. Hyperlinks follow the cells, so they are
-collected (at most _LINKS a sheet) and applied after the stream: an external one wraps the cells in its range that
-hold a value in a link, at a cost of min(area, cells held) charged to the scan count; past SHEET_SCAN each link left
-is counted under `link`. One with a `location` names a place in the workbook: the valued cells of its range are
-followed by `→ place`, and an `r:id` beside it is not followed. An `r:id` without an external hyperlink relationship
-counts `link`.
-Cell comments become notes (legacy `comments` parts ported from dochan, threaded ones new). A thread is its root and
-then its replies, each a "Comment by <name>:" paragraph of one note, the names from the workbook's persons part; a
-legacy comment on a cell a thread covers is its placeholder and is dropped. The note's mark follows the cell's text
-(and its link); a commented cell with no value holds the mark alone. At most SHEET_COMMENTS comments are read a
-workbook (the rest counted once as `comments_cut`). The parts are streamed under _COMMENT_ELEMENTS opened elements each, empty
-and out-of-grid comments included. Notes are placed after the cells: first the cells that hold only a mark, then the
-marks appended to valued cells, each only if its put succeeds and its text fits the character budget that the cells
-share (else the note is dropped, counted once as `comments_cut`). A comment on a merged-away cell moves its mark to
-the merge's origin; one whose cell lies in a hidden row or column is hidden with it. A missing or damaged comments, threaded or persons part counts `comments`. A hidden sheet's notes are hidden
-with it.
-"""
+The workbook part gives the sheets in file order. A relationship of type worksheet or chartsheet is read; any other type
+(a macro or dialog sheet) and a missing relationship are counted under `sheet`. Styles and shared strings are streamed,
+the shared strings under their own cap (`SHEET_CHARS` characters, `SHEET_SCAN` entries), and each part under an
+opened-element cap (SST_ELEMENTS, STYLE_ELEMENTS); one that is named but missing, damaged or capped counts `document`.
+Text escapes (`_xHHHH_`) are undone in strings, str and error values, formulas and sheet names. Every sheet part is
+streamed, and every element it opens is charged to the document's scan count, capped at `SHEET_SCAN`. A sheet reached
+once the count is spent is cut without being opened, its comments unread (counted as `comments_cut` when it has some),
+so neither is charged to ZIP_TOTAL ahead of its drawings. A cell shows its cached value; a formula without one shows `=`
+and its text. Every formula, a shared one expanded to its master's pattern, goes to the sheet's formulas paragraph
+(`Grid.formula`). A sheet that cannot be read is counted under `sheet` and the others still come out; one whose XML
+breaks after its first row keeps the rows read. The workbook's own facts come before its sheets: its names, its external
+links by number (`[1]` as formulas write them) and its protection; a hidden built-in name (`_xlnm._FilterDatabase`,
+Excel's own record of a filter) is not content and is left out uncounted. A sheet's facts follow its formulas
+(`Grid.fact`), each a paragraph: its own names, its tables (table parts: name, range, header and totals rows), its
+filter, its validations, each conditional rule, each pivot table (from its cache definition: the source and the row,
+column, data and page fields) and its protection. Their elements are read as the part streams; a table or pivot part
+that cannot be read counts `table`. Charts and pictures come from `sheet_drawing`, one `Drawings` a workbook (one
+CHART_TOTAL and IMAGE_BYTES count), through the relationships the sheet read once: a worksheet's follow its grid in
+anchor order, and a chartsheet's are all it holds (one with nothing drawn has no section). A drawing ReadError other
+than a timeout costs only the drawings, counted under `object`. Hidden rows and columns and merged ranges go to the grid
+as they are read. Hyperlinks follow the cells, so they are collected (at most _LINKS a sheet) and applied after the
+stream: an external one wraps the cells in its range that hold a value in a link, at a cost of min(area, cells held)
+charged to the scan count; past SHEET_SCAN each link left is counted under `link`. One with a `location` names a place
+in the workbook: the valued cells of its range are followed by `→ place`, and an `r:id` beside it is not followed. An
+`r:id` without an external hyperlink relationship counts `link`. Cell comments become notes (legacy `comments` parts
+ported from dochan, threaded ones new). A thread is its root and then its replies, each a "Comment by <name>:" paragraph
+of one note, the names from the workbook's persons part; a legacy comment on a cell a thread covers is its placeholder
+and is dropped. The note's mark follows the cell's text (and its link); a commented cell with no value holds the mark
+alone. At most SHEET_COMMENTS comments are read a workbook (the rest counted once as `comments_cut`). The parts are
+streamed under _COMMENT_ELEMENTS opened elements each, empty and out-of-grid comments included. Notes are placed after
+the cells: first the cells that hold only a mark, then the marks appended to valued cells, each only if its put succeeds
+and its text fits the character budget that the cells share (else the note is dropped, counted once as `comments_cut`).
+A comment on a merged-away cell moves its mark to the merge's origin; one whose cell lies in a hidden row or column is
+hidden with it. A missing or damaged comments, threaded or persons part counts `comments`. A hidden sheet's notes are
+hidden with it. """
 import math
 import posixpath
 import re
@@ -138,8 +134,8 @@ def _sqref(text) -> str:
 
 
 def _date_group(el) -> str:
-    """A `dateGroupItem` as the date it picks, down to its grouping: 2024, 2024-03, 2024-03-09, then the time; "" for one
-    with no year."""
+    """A `dateGroupItem` as the date it picks, down to its grouping: 2024, 2024-03, 2024-03-09, then the time; "" for
+    one with no year."""
     parts = [_int(attr(el, k)) for k in ("year", "month", "day", "hour", "minute", "second")]
     if parts[0] is None:
         return ""
@@ -731,8 +727,8 @@ class _Sheets:
 
     def _embedded(self, rels) -> list:
         """The sheet's embedded objects (its oleObject and package relationships, in id order), by embedded.Parts: an
-        equation, tables or a document after the sheet's drawings. One that is not read is counted under object, a chart left
-        unread under chart; the sheet's legacy drawing holds its preview, which is not read."""
+        equation, tables or a document after the sheet's drawings. One that is not read is counted under object, a chart
+        left unread under chart; the sheet's legacy drawing holds its preview, which is not read."""
         out = []
         for rid in sorted(rels, key=lambda r: (len(r), r)):
             rel = rels[rid]

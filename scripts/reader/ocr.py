@@ -436,10 +436,10 @@ def judge(page: OcrPage, un: Unread) -> Verdict:
 
 
 def picture_kept(page: OcrPage) -> OcrPage | None:
-    """A picture's read without the words whose confidence is under OCR_LOW_WORD (a read with no confidence keeps
-    them all); None, the picture doubtful, when fewer than OCR_MIN_WORDS (of a read that had them) or under half of the words are left, or the
-    junk share of those left passes OCR_JUNK. The page signals (mean confidence, low share, slope) are not a
-    picture's: a few words on a drawing pass them by one bad word."""
+    """A picture's read without the words whose confidence is under OCR_LOW_WORD (a read with no confidence keeps them
+    all); None, the picture doubtful, when fewer than OCR_MIN_WORDS (of a read that had them) or under half of the words
+    are left, or the junk share of those left passes OCR_JUNK. The page signals (mean confidence, low share, slope) are
+    not a picture's: a few words on a drawing pass them by one bad word."""
     keep = [i for i, w in enumerate(page.words) if w.conf is None or w.conf >= limits.OCR_LOW_WORD]
     if len(keep) < min(limits.OCR_MIN_WORDS, len(page.words)) or 2 * len(keep) < len(page.words):
         return None

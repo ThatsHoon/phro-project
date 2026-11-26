@@ -1375,13 +1375,13 @@ def _cap(s: str) -> str:
 def render(doc: Doc, assets_dir: Path, hidden: bool = False, skipped=None, info=None, ocr=None, stop=None) -> str:
     """Render a Doc to Markdown. The Doc is not modified.
 
-    `skipped` is the parse context's skip counter; what it says was lost becomes a "(could not read: ...)" line.
-    A dict passed as `info` receives "unread" (that line's items), "lost" (the counted ones among them), "empty" (no content rendered at all),
-    "images" (how many viewable images the output links to), "figures" and "figures_left" (pictures converted to PNG,
-    and figure kinds kept as the original file), "warnings" (the figure warnings, sorted) and "pages" (the line numbers of the page heads it wrote, for stats; None
-    when it wrote none, or a head did not survive to the output), "ocr" (doc.meta["ocr"]'s counts with
-    "pictures_left", "pictures_doubtful" and "pictures_blank"; None with neither those counts nor an OCR session or `ocr`)
-    and "ocr_hint" (the Korean hint was written).
+    `skipped` is the parse context's skip counter; what it says was lost becomes a "(could not read: ...)" line. A dict
+    passed as `info` receives "unread" (that line's items), "lost" (the counted ones among them), "empty" (no content
+    rendered at all), "images" (how many viewable images the output links to), "figures" and "figures_left" (pictures
+    converted to PNG, and figure kinds kept as the original file), "warnings" (the figure warnings, sorted) and "pages"
+    (the line numbers of the page heads it wrote, for stats; None when it wrote none, or a head did not survive to the
+    output), "ocr" (doc.meta["ocr"]'s counts with "pictures_left", "pictures_doubtful" and "pictures_blank"; None with
+    neither those counts nor an OCR session or `ocr`) and "ocr_hint" (the Korean hint was written).
 
     With an OCR session (`ocr.session()`), the raster pictures are sent to it first (`_Pictures`), and each one's
     words follow its link as `Picture text:`, placed as `Figure text:` is. With none open, `ocr` is the caller's way
@@ -1418,8 +1418,8 @@ def render(doc: Doc, assets_dir: Path, hidden: bool = False, skipped=None, info=
 
 
 def stats(md: str, pages=None) -> dict:
-    """Line count, hidden count, the heading index and the page heads [[page, line]] of rendered markdown. `pages` is the
-    line numbers of the page heads render() wrote (its info["pages"]); without it every "## Page N" line counts."""
+    """Line count, hidden count, the heading index and the page heads [[page, line]] of rendered markdown. `pages` is
+    the line numbers of the page heads render() wrote (its info["pages"]); without it every "## Page N" line counts."""
     lines = md.splitlines()
     n_hidden = 0
     if lines and (mo := _HIDDEN_LINE.match(lines[0])):

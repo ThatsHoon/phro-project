@@ -121,10 +121,10 @@ def _name(path):
 
 
 def _quoted(path):
-    """`path` as one word of a command line that bash and PowerShell read alike: in single quotes, where neither
-    expands anything; a path with a single quote, which the two shells escape differently, as a percent-encoded
-    file: URI in single quotes, with no character either shell reads (read.py's `source` takes it back). A long-path prefix
-    (\\\\?\\) is left off."""
+    """`path` as one word of a command line that bash and PowerShell read alike: in single quotes, where neither expands
+    anything; a path with a single quote, which the two shells escape differently, as a percent-encoded file: URI in
+    single quotes, with no character either shell reads (read.py's `source` takes it back). A long-path prefix (\\\\?\\)
+    is left off."""
     s = str(path)
     if s.startswith("\\\\?\\UNC\\"):
         s = "\\\\" + s[8:]
