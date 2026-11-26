@@ -123,13 +123,14 @@ def test_tables_built_on_first_use():
 
 def test_cbc_key_schedule_once_a_call():
     from reader.containers import crypto
+    key, iv = bytes(range(32)), bytes(range(16))
+    data = bytes(range(64)) * 4
+    want = aes_cbc_encrypt(key, iv, data)
     calls, real = [], crypto._round_keys
     crypto._round_keys = lambda key: calls.append(key) or real(key)
     try:
-        key, iv = bytes(range(32)), bytes(range(16))
-        data = bytes(range(64)) * 4
         enc = crypto._aes_loop(key, iv, data, False)
-        assert len(calls) == 1 and enc == aes_cbc_encrypt(key, iv, data), len(calls)
+        assert len(calls) == 1 and enc == want, len(calls)
         assert crypto._aes_loop(key, iv, enc, True) == data and len(calls) == 2, len(calls)
     finally:
         crypto._round_keys = real
