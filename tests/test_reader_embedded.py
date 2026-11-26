@@ -474,6 +474,19 @@ def test_xlsx_inside_a_docx():
     assert in_docm.md(p) == "beforeafter\n" and in_docm.parse(p)[1].skipped == {"object": 1}, in_docm.md(p)
 
 
+def test_an_object_word_names_by_object_embed_is_read():
+    """Word's w:objectEmbed (ECMA-376 17.3.3.19), which stands for o:OLEObject in an object drawn by w:drawing,
+    names the part the object reads from."""
+    body = ('<w:p><w:r><w:t>before</w:t></w:r><w:r><w:object><w:objectEmbed r:id="rO" w:progId="Excel.Sheet.12" '
+            'w:shapeId="_1" w:drawAspect="content"/></w:object></w:r><w:r><w:t>after</w:t></w:r></w:p>')
+    p = in_docm.docm(body, parts={"word/embeddings/book.xlsx": workbook()},
+                     rels=[("rO", PKG_REL, "embeddings/book.xlsx", False)])
+    doc, ctx = in_docm.parse(p)
+    out = in_docm.md(p)
+    assert out == "beforeafter\n\nEmbedded sheet Data: A1:B2\nItem|Qty\n-|-\nPen|3\n", out
+    assert not ctx.skipped, ctx.skipped
+
+
 def ole_frame(rid, pic=None):
     inner = (f'<p:pic><p:nvPicPr><p:cNvPr id="9" name="preview"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
              f'<p:blipFill><a:blip r:embed="{pic}"/></p:blipFill><p:spPr/></p:pic>') if pic else ""
