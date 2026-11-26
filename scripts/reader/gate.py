@@ -164,13 +164,14 @@ def looks_like_text(path):
 
 
 TEXT_DOCUMENTS = {"eml": "mail", "mht": "mail", "mhtml": "mail", "msg": "mail", "mbox": "mail", "mbx": "mail",
-                  "fb2": "fb2", "vdx": "vdx", "vsx": "vdx", "vtx": "vdx"}
+                  "fb2": "fb2", "vdx": "vdx", "vsx": "vdx", "vtx": "vdx",
+                  "fodt": "odf", "fods": "odf", "fodp": "odf", "fodg": "odf"}
 
 
 def _text_document(path):
     """True for a text file that is a document of its extension, as the `starts` of the format module
     TEXT_DOCUMENTS names tells from its first 4 KiB: an Internet message or mailbox, a FictionBook, a Visio
-    XML drawing."""
+    XML drawing, a flat OpenDocument file."""
     name = TEXT_DOCUMENTS.get(reader.ext_of(path))
     if name is None:
         return False
