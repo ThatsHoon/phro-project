@@ -261,13 +261,20 @@ class _Book:
         for number, part in enumerate(parts, 1):
             if self.ctx.late():
                 break
-            try:
-                with self.ctx.guard("chapter"):
-                    doc.blocks.append(self.chapter(part, number))
-            except ReadError as e:
-                if e.kind != "damaged":
-                    raise
-                self.warn("chapter", "skipped damaged part")
+            self.add(doc, part, number)
+        return self.finish(doc)
+
+    def add(self, doc, part, number):
+        try:
+            with self.ctx.guard("chapter"):
+                doc.blocks.append(self.chapter(part, number))
+        except ReadError as e:
+            if e.kind != "damaged":
+                raise
+            self.warn("chapter", "skipped damaged part")
+
+    def finish(self, doc) -> Doc:
+        """The notes the chapters point to settled into `doc`, the rest counted as skipped."""
         if not doc.blocks:
             raise ReadError("damaged", "no readable chapter")
         keep = xhtml.referenced(doc.blocks, self.notes)
