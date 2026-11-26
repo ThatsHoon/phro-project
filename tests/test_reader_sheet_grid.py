@@ -288,9 +288,9 @@ def test_span_over_hidden_and_visible_counts_hidden_text():
     g.merge(0, 0, 0, 1)
     g.hide_cols(1, 1)
     out = markdown.render(Doc(blocks=g.blocks()), Path(tempfile.mkdtemp()))
-    assert "(1 hidden places left out)" in out, out
+    assert "(1 hidden place left out)" in out, out
     shown = markdown.render(Doc(blocks=g.blocks()), Path(tempfile.mkdtemp()), hidden=True)
-    assert "hidden places" not in shown, shown
+    assert "hidden place" not in shown, shown
 
 
 def test_merge_over_hidden_rows_or_cols_only():

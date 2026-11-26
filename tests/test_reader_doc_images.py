@@ -143,7 +143,7 @@ def test_metafile_bomb_counted():
 # ---- hidden and deleted pictures follow their text
 def test_picture_in_hidden_text():
     p = inline_doc(picf_inline(blip_png(PNG)), "a\x01\r", props=sp(VANISH))
-    assert md(p) == "(1 hidden places left out)\n\na\n", md(p)
+    assert md(p) == "(1 hidden place left out)\n\na\n", md(p)
     assert md(p, hidden=True) == "a\n\n(hidden) ![](assets/img-001.png)\n", md(p, hidden=True)
     d, ctx = parse(p)
     assert d.blocks == [Para([Text("a")]), Image(PNG, hidden="hidden", codepage="cp1252")] and not ctx.skipped, (d.blocks, ctx.skipped)

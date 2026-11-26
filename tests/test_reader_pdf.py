@@ -110,13 +110,13 @@ def test_hidden_rules():
     text, _, _ = md(_hidden_pdf(), hidden=True)
     for word in ("Offcrop", "Tiny", "Ghost", "Secret"):
         assert f"(hidden) {word}" in text, (word, text)
-    assert "hidden places" not in text
+    assert "hidden place" not in text
 
 
 def test_hidden_per_text_object():
     body = b"BT /F1 12 Tf 3 Tr 72 700 Td (one) Tj 0 -14 Td (two) Tj 0 -14 Td (three) Tj ET"
     text, _, _ = md(simple_pdf([text_ops("Seen", y=720) + b" " + body]))
-    assert text.splitlines()[0] == "(1 hidden places left out)", text
+    assert text.splitlines()[0] == "(1 hidden place left out)", text
     assert "two" not in text
 
 
@@ -349,7 +349,7 @@ def test_fields_every_kind_at_their_place():
 
 def test_hidden_comment():
     text, _, _ = md(_form_pdf(flags=2))
-    assert "note" not in text and text.splitlines()[0] == "(1 hidden places left out)", text
+    assert "note" not in text and text.splitlines()[0] == "(1 hidden place left out)", text
     assert "\nField Name: Kim\n" in text
 
 

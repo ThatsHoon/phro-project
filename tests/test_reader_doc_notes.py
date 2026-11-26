@@ -199,10 +199,10 @@ def test_hidden_reference_matches_docx():
         p = story_doc("본문\x02\r", footnotes=[(2, "\x02 주석\r")], chpx=[(2, 3, sp(op, 1))])
         x = docx(f'<w:p><w:r><w:t>본문</w:t></w:r>{wrap}</w:p>', {"word/footnotes.xml": fn},
                  [("rF", "footnotes", "footnotes.xml")])
-        assert md(p) == md(x) == "(1 hidden places left out)\n\n본문\n\n[^1]: 주석\n", (md(p), md(x))
+        assert md(p) == md(x) == "(1 hidden place left out)\n\n본문\n\n[^1]: 주석\n", (md(p), md(x))
         assert md(p, True) == md(x, True) == f"본문({why}: [^1])\n\n[^1]: 주석\n", (md(p, True), md(x, True))
     q = story_doc("a\x05\r", comments=[(1, 0, "\x05말\r")], authors=["Kim"], chpx=[(1, 2, sp(VANISH, 1))])
-    assert md(q) == "(1 hidden places left out)\n\na\n\n[^1]: Comment by Kim: 말\n", md(q)
+    assert md(q) == "(1 hidden place left out)\n\na\n\n[^1]: Comment by Kim: 말\n", md(q)
 
 
 def test_comment_matches_docx():
@@ -222,7 +222,7 @@ def test_comment_matches_docx():
 def test_stories_use_the_walk():
     # bold, hidden text, fields and tables work inside notes, headers and text boxes as in the main story
     p = story_doc("본문\x02\r", footnotes=[(2, "\x02 굵게 숨김\r")], chpx=[(6, 8, sp(BOLD, 1)), (9, 11, sp(VANISH, 1))])
-    assert md(p) == "(1 hidden places left out)\n\n본문[^1]\n\n[^1]: **굵게**\n", md(p)
+    assert md(p) == "(1 hidden place left out)\n\n본문[^1]\n\n[^1]: **굵게**\n", md(p)
     hdr = "\x13 HYPERLINK \"https://h.example\" \x14링크\x15\r"
     q = story_doc("본문\r", headers=SEP + ["", hdr, "", "", "", ""], textboxes=["a\x07b\x07\x07"],
                   papx=[(3 + len(hdr) + 1 + 0, 3 + len(hdr) + 1 + 4, u16(0) + sp(IN_TABLE, 1)),
@@ -312,7 +312,7 @@ def test_textbox_at_its_anchor():
                   chpx=[(2, 3, sp(SPEC) + sp(VANISH))], textboxes=["상자\r"])
     d, ctx = parse(q)
     assert d.blocks == [Para([Text("본문")]), Para([Text("상자")], hidden="hidden"), Para([Text("다음")])], d.blocks
-    assert md(q) == "(1 hidden places left out)\n\n본문\n\n다음\n", md(q)
+    assert md(q) == "(1 hidden place left out)\n\n본문\n\n다음\n", md(q)
 
 
 def test_unconnected_textbox_unchanged():

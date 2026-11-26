@@ -146,7 +146,7 @@ def test_run_count_past_text_clamped():
 def test_hidden_slide():
     slides = [{"title": "Intro", "body": ["shown text"]}, {"title": "Plan", "body": ["secret text"], "hidden": True}]
     out, _ = md(slides)
-    assert "(1 hidden places left out)" in out and "secret text" not in out and "Plan" not in out, out
+    assert "(1 hidden place left out)" in out and "secret text" not in out and "Plan" not in out, out
     out, _ = md(slides, hidden=True)
     assert "## Slide 2: Plan (hidden)" in out and "secret text" in out, out
 

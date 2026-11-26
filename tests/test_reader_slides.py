@@ -173,13 +173,13 @@ def test_title_paragraphs_joined_with_space():
 def test_hidden_slide_keeps_numbers():
     s = [sp("a", "title"), sld(sp("b", "title"), show="0"), sp("c", "title")]
     out = md(deck(s))
-    assert "## Slide 3: c" in out and "Slide 2" not in out and out.startswith("(1 hidden places left out)"), out
+    assert "## Slide 3: c" in out and "Slide 2" not in out and out.startswith("(1 hidden place left out)"), out
     assert "## Slide 2: b (hidden)" in md(deck(s), hidden=True)
 
 
 def test_hidden_shape():
     out = md(deck([sp("x", "title") + sp("secret", hidden=True)]))
-    assert "secret" not in out and "(1 hidden places left out)" in out, out
+    assert "secret" not in out and "(1 hidden place left out)" in out, out
 
 
 def test_skip_number_placeholders():
@@ -446,7 +446,7 @@ _PLAIN = [  # what the reader wrote for these decks before it read connectors
     '## Slide 1\n\nB\n\nA\n\nC\n\nD\n',
     '## Slide 1\n\nMid\n\nIn\n\nLow\n',
     '## Slide 1\n\nfirst\n\ntop\n\nlater\n\nlast\n',
-    '(1 hidden places left out)\n\n## Slide 1: x\n',
+    '(1 hidden place left out)\n\n## Slide 1: x\n',
     '## Slide 1: x\n\n(hidden) secret\n',
     '## Slide 1: t\n\nkeep\n\nf\n',
     '## Slide 1: T\n\nrule\n\n![d](assets/img-001.png)\n\nafter\n',
@@ -601,7 +601,7 @@ def test_comments_on_hidden_slide():
     d = _legacy_deck([(0, "c")], show="0")
     assert "Comment by" not in md(d)
     assert "Comment by Ann: c" in md(d, hidden=True)
-    assert "(1 hidden places left out)" in md(d), md(d)
+    assert "(1 hidden place left out)" in md(d), md(d)
 
 
 def test_comments_part_missing():
@@ -774,7 +774,7 @@ def test_master_layout_and_footer_content_is_written_once():
                    "![logo](assets/img-001.png)\n\n## Slide 1: Title 1\n\nbody 1\n\nLayout one note\n\n"
                    "## Slide 2: Title 2\n\nbody 2\n\n## Slide 3: Title 3\n\nbody 3\n\nLayout two note\n"), out
     hidden = md(styled_deck([sld(slides[0], show="0"), slides[1]], layouts, master, [1, 1]))
-    assert hidden.startswith("(1 hidden places left out)\n\n## On every slide\n\nACME Internal\n\n"
+    assert hidden.startswith("(1 hidden place left out)\n\n## On every slide\n\nACME Internal\n\n"
                              "![logo](assets/img-001.png)\n\nLayout one note\n\nBoard 2026\n\n## Slide 2"), hidden
 
 

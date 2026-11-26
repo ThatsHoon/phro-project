@@ -650,7 +650,7 @@ def test_hidden_rows_cols():
             + xlsx_row(2, xlsx_cell("A2", "hr", t="str"), attrs='hidden="1"'))
     sh = sheet(rows, before='<cols><col min="2" max="2" width="9" hidden="1"/></cols>')
     out, _ = md([sh])
-    assert "shown" in out and "hr" not in out and "hc" not in out and "hidden places left out" in out, out
+    assert "shown" in out and "hr" not in out and "hc" not in out and "hidden place" in out, out
     out, _ = md([sh], hidden=True)
     assert "hr" in out and "hc" in out, out
 
@@ -738,7 +738,7 @@ def test_value_hidden_by_format():
     doc, _, _ = parsed([sheet(rows)], numfmts={164: ";;;"}, xfs=[0, 164])
     assert doc.blocks[0].blocks[0].rows[0][0].blocks[0].inlines == [Hidden([Text("5")])], doc.blocks[0].blocks
     out, _ = md([sheet(rows)], numfmts={164: ";;;"}, xfs=[0, 164])
-    assert "5" not in out.replace("A1:B1", "") and "(1 hidden places left out)" in out, out
+    assert "5" not in out.replace("A1:B1", "") and "(1 hidden place left out)" in out, out
 
 
 def test_hyperlink_range():
@@ -981,7 +981,7 @@ def test_comment_on_hidden_sheet():
                      rels=[("rC", LEGACY, "../comments1.xml", False)])]
         return md(shs, extra_parts={LEG_PART: legacy_xml(("B2", 0, "hush"))}, **kw)
     out, _ = book()
-    assert "[^" not in out and "Comment by" not in out and "(1 hidden places left out)" in out, out
+    assert "[^" not in out and "Comment by" not in out and "(1 hidden place left out)" in out, out
     out, _ = book(hidden=True)
     assert "v[^1]" in out and "[^1]: (hidden) Comment by Ann: hush" in out, out
 
@@ -1007,7 +1007,7 @@ def test_comment_hidden_row():
     rows = xlsx_row(1, xlsx_cell("A1", "keep", t="str")) + xlsx_row(2, xlsx_cell("B2", "v", t="str"), attrs='hidden="1"')
     leg = legacy_xml(("B2", 0, "hush"))
     out, _ = commented(rows, leg=leg)
-    assert "hush" not in out and "[^" not in out and "(1 hidden places left out)" in out, out
+    assert "hush" not in out and "[^" not in out and "(1 hidden place left out)" in out, out
     out, _ = commented(rows, leg=leg, hidden=True)
     assert "[^1]: (hidden) Comment by Ann: hush" in out and "v[^1]" in out, out
     out, _ = commented(xlsx_row(1, xlsx_cell("A1", "keep", t="str")) + xlsx_row(2, "", attrs='hidden="1"'), leg=leg)
@@ -1019,7 +1019,7 @@ def test_comment_hidden_column():
     leg = legacy_xml(("B1", 0, "hush"))
     kw = {"before": '<cols><col min="2" max="2" width="9" hidden="1"/></cols>'}
     out, _ = commented(rows, leg=leg, sheet_kw=dict(kw))
-    assert "hush" not in out and "[^" not in out and "(1 hidden places left out)" in out, out
+    assert "hush" not in out and "[^" not in out and "(1 hidden place left out)" in out, out
     out, _ = commented(rows, leg=leg, hidden=True, sheet_kw=dict(kw))
     assert "[^1]: (hidden) Comment by Ann: hush" in out, out
 
@@ -1031,7 +1031,7 @@ def test_comment_on_merged_away_cell():
     assert "m[^1]" in out and "[^1]: Comment by Ann: kept" in out, out
     hid = xlsx_row(1, xlsx_cell("A1", "m", t="str"), attrs='hidden="1"') + xlsx_row(2, xlsx_cell("A2", "z", t="str"))
     out, _ = commented(hid, leg=legacy_xml(("B1", 0, "kept")), sheet_kw=dict(merge))
-    assert orphans(out) == [] and "kept" not in out and "hidden places left out" in out, out
+    assert orphans(out) == [] and "kept" not in out and "hidden place" in out, out
     out, _ = commented(hid, leg=legacy_xml(("B1", 0, "kept")), sheet_kw=dict(merge), hidden=True)
     assert "Comment by Ann: kept" in out and orphans(out) == [], out
 
@@ -1311,7 +1311,7 @@ def test_chart_keeps_its_table_when_the_sheet_shows_a_cell_of_its_range_as_somet
     assert len(t.rows) == 2 and "\nQ1|=A1+1\n" in out and "\nQ1|7\n" in out, (t.rows, out)
     t, out, _ = charted([sheet(xlsx_row(1, NAME) + xlsx_row(2, CAT, xlsx_cell("B2", "7", s=1)))],
                         numfmts={164: ";;;"}, xfs=[0, 164])
-    assert len(t.rows) == 2 and "hidden places left out" in out and "\nQ1|7\n" in out, (t.rows, out)
+    assert len(t.rows) == 2 and "hidden place" in out and "\nQ1|7\n" in out, (t.rows, out)
     t, out, _ = charted([sheet(xlsx_row(1, NAME) + xlsx_row(2, CAT, xlsx_cell("B2", "7", f="A1+1")))])
     assert t.rows == [] and out.count("Q1") == 1, (t.rows, out)
 

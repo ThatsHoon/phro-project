@@ -237,7 +237,7 @@ def test_tracked_deletion():
     view = deflate(hwp_para("남은지운", ranges=((2, 4, DELETE | 1),)))
     p = tracked_file(hwp_para("남은"), view)  # BodyText holds the final text, ViewText the marked one
     out = md(p)
-    assert out == "(1 hidden places left out)\n\n남은\n", out
+    assert out == "(1 hidden place left out)\n\n남은\n", out
     o = tmp() / "out"
     reader.convert(p, o, hidden=True)
     shown = (o / "out.md").read_text(encoding="utf-8")
@@ -256,7 +256,7 @@ def test_tracked_deletion_inside_runs_and_fields():
                              for b in (0, 2))
     p = make_hwp(tmp() / "t.hwp", [hwp_para("가나마")], doc_info=di, flags=1 | TRACK,
                  extra={"ViewText/Section0": view})
-    assert md(p) == "(1 hidden places left out)\n\n가**나**마\n", md(p)
+    assert md(p) == "(1 hidden place left out)\n\n가**나**마\n", md(p)
     assert md(p, hidden=True) == "가**나**(deleted: **다**라)마\n", md(p, hidden=True)
     # a hyperlink field that a deletion starts inside: the link keeps its visible part, the rest is hidden
     fffc = "￼"
@@ -264,7 +264,7 @@ def test_tracked_deletion_inside_runs_and_fields():
     units = "앞" + fffc + "링크" + fffc + "뒤"  # 앞 0, field begin 1-8, 링 9, 크 10, field end 11-18, 뒤 19
     view = deflate(hwp_para(units, controls=((3, hlk, b""), (4, b"%hlk", b"")), ranges=((10, 19, DELETE | 1),)))
     out = md(tracked_file(hwp_para("앞"), view))
-    assert out == "(1 hidden places left out)\n\n앞[링](https://e.com)뒤\n", out
+    assert out == "(1 hidden place left out)\n\n앞[링](https://e.com)뒤\n", out
 
 
 def test_body_text_ranges_ignored():
@@ -278,8 +278,8 @@ def test_body_text_ranges_ignored():
         out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
         assert out == "FINAL BODY\n" and not ctx.skipped, (out, ctx.skipped)
     # the same records read from ViewText do mark a deletion
-    assert md(tracked_file(hwp_para("x"), deflate(body))).startswith("(1 hidden places left out)\n")
-    assert md(dist_file(make_dist_section(body, KEY, 4))).startswith("(1 hidden places left out)\n")
+    assert md(tracked_file(hwp_para("x"), deflate(body))).startswith("(1 hidden place left out)\n")
+    assert md(dist_file(make_dist_section(body, KEY, 4))).startswith("(1 hidden place left out)\n")
 
 
 def test_deleted_equation_paragraph():
@@ -304,7 +304,7 @@ def test_tracked_hostile_ranges():
     tags = b"".join(struct.pack("<III", *r) for r in ranges) + b"\1\2"
     view = deflate(hwp_para("가나다라마") + hwp_record(hr.PARA_RANGE_TAG, 1, tags))  # a record of the paragraph
     doc, ctx = parse(tracked_file(hwp_para("가"), view))
-    assert markdown.render(doc, tmp() / "a", False, ctx.skipped) == "(1 hidden places left out)\n\n가\n"
+    assert markdown.render(doc, tmp() / "a", False, ctx.skipped) == "(1 hidden place left out)\n\n가\n"
 
 
 def test_many_ranges_are_linear():

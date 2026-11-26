@@ -667,7 +667,7 @@ def test_tracked_deletion_hidden():
     assert doc.blocks[0].inlines == [Text("Keep "), Hidden([Text("gone ")], "deleted"), Text("stay")], \
         doc.blocks[0].inlines
     out = _md(doc, ctx)
-    assert "gone" not in out and "Keep stay" in out and "(1 hidden places left out)" in out, out
+    assert "gone" not in out and "Keep stay" in out and "(1 hidden place left out)" in out, out
     shown = _md(doc, ctx, hidden=True)
     assert "(deleted: gone )" in shown, shown
     # a deletion table that cannot be read fails the storage rather than showing deleted text as body text
@@ -1279,8 +1279,8 @@ def test_cell_picture_fill_hidden():
                 styles=[(7, FILL_STYLE)]), cell_style(FILL_STYLE, FILL_DATA)]
     doc, ctx = _numbers(*t, datas=[(FILL_DATA, "fill.png")], files={"Data/fill.png": PNG})
     assert doc.blocks[0].blocks[1:] == [Image(PNG, hidden="hidden")], doc.blocks[0].blocks
-    assert "(1 hidden places left out)" in _md(doc, ctx), _md(doc, ctx)
-    assert "hidden places" not in _md(doc, ctx, hidden=True)
+    assert "(1 hidden place left out)" in _md(doc, ctx), _md(doc, ctx)
+    assert "hidden place" not in _md(doc, ctx, hidden=True)
     rows = [[None, cell_v5(0, style_id=7)], [cell_v5(3, string_id=1), None]]
     t = [*table("T", 2, 2, tiles={0: tile(dict(enumerate(rows)))}, strings=[(1, "a")], hidden_cols=[1],
                 styles=[(7, FILL_STYLE)]), cell_style(FILL_STYLE, FILL_DATA)]
@@ -1649,7 +1649,7 @@ def test_skipped_slide():
     assert [s.hidden for s in doc.blocks] == ["", "hidden", ""], doc.blocks
     md = _md(doc, ctx)
     assert "skipped body" not in md and "## Slide 2" not in md and "## Slide 3: C" in md, md
-    assert "(1 hidden places left out)" in md, md  # decision 6: left out and counted
+    assert "(1 hidden place left out)" in md, md  # decision 6: left out and counted
     md = _md(doc, ctx, hidden=True)
     assert "## Slide 2: S (hidden)" in md and "skipped body" in md, md
 
@@ -1738,7 +1738,7 @@ def test_slide_title_notes_and_hidden():
     doc, ctx = _keynote([{"title": title}], archive(970, 2060, pb((1, 2))))
     assert doc.blocks[0].title == "Kept", doc.blocks[0].title
     md = _md(doc, ctx)
-    assert "gone" not in md and "(1 hidden places left out)" in md, md
+    assert "gone" not in md and "(1 hidden place left out)" in md, md
     md = _md(doc, ctx, hidden=True)
     assert "(deleted: gone)" in md and "## Slide 1: Kept\n" in md, md
 

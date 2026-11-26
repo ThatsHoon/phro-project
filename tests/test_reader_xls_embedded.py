@@ -354,7 +354,7 @@ def test_doc_workbook_in_vanished_text_is_hidden():
         shown = dobj.md(p, hidden=True)
         assert "1|2\n-|-\n3|4" in shown, shown
         plain = dobj.md(p)
-        assert "\n1|2\n" not in plain and "hidden places left out" in plain, plain
+        assert "\n1|2\n" not in plain and "hidden place" in plain, plain
         d, ctx = dobj.parse(p)
         assert [b.hidden for b in d.blocks if isinstance(b, Table)] == [kind] and not ctx.skipped, (d.blocks, ctx.skipped)
 

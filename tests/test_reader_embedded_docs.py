@@ -346,7 +346,7 @@ def test_page_numbers_and_repeats_leave_the_header_lines():
 def test_a_document_in_hidden_doc_text_is_hidden():
     p = in_doc.embed_doc({1: streams(old_word())}, text="a" + in_doc.EMBED + "\r", preview=in_doc.PNG_PREVIEW,
                          props=in_doc.sp(in_doc.VANISH))
-    assert in_doc.md(p) == "(1 hidden places left out)\n\na\n", in_doc.md(p)
+    assert in_doc.md(p) == "(1 hidden place left out)\n\na\n", in_doc.md(p)
     assert "(hidden) > Embedded Word document" in in_doc.md(p, hidden=True), in_doc.md(p, hidden=True)
 
 
