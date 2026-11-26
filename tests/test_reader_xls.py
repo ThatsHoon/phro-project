@@ -284,7 +284,28 @@ def test_conditional_rules_one_line_each():
         doc.blocks[0].blocks
 
 
-def test_pivot_view_names_its_range_and_values_and_unread_facts_are_counted():
+def cf12(ct, cp=0, f1=b"", f2=b"", template=0, parm=0, tail=b""):
+    """A CF12 rule (FrtRefHeader, ct, cp, cce1, cce2, an empty DXFN12, the formulas, an empty fmlaActive, the flags,
+    ipriority, icfTemplate, 16 template bytes, then the type's own part)."""
+    head = struct.pack("<HH4H", 0x087A, 0, 0, 0, 0, 0) + struct.pack("<BBHHI", ct, cp, len(f1), len(f2), 0)
+    return rec(0x087A, head + bytes(2) + f1 + f2 + struct.pack("<HBHHB", 0, 0, 1, template, 16)
+               + struct.pack("<H", parm) + bytes(14) + tail)
+
+
+def test_excel_2007_conditional_rules_read_like_the_others():
+    bound = (4, 7, 5, 5)
+    condfmt = rec(0x0879, struct.pack("<HH4H", 0x0879, 0, 0, 0, 0, 0) + struct.pack("<HH4H", 5, 0, *bound)
+                  + refs(bound))
+    test = struct.pack("<BHH", 0x24, 4, 0xC005) + struct.pack("<BH", 0x1E, 100) + b"\x0d"
+    rules = [cf12(1, 5, struct.pack("<BH", 0x1E, 150)), cf12(3), cf12(5, tail=struct.pack("<HBBH", 4, 0, 2, 5)),
+             cf12(2, f1=test, template=0x1A), cf12(2, f1=test, template=8, parm=1)]
+    doc, ctx = book([{"name": "S", "cells": {(0, 0): "x"}, "records": [condfmt, *rules]}])
+    assert texts(doc.blocks[0].blocks)[1:] == ["Conditional: F5:F8 cell > 150; F5:F8 color scale; F5:F8 bottom 5%; "
+                                               "F5:F8 below average; F5:F8 formula =F5>100"], doc.blocks[0].blocks
+    assert not ctx.skipped, ctx.skipped
+
+
+def test_pivot_view_names_its_range_and_values_and_cut_records_are_counted():
     view = rec(0x00B0, struct.pack("<4H", 2, 6, 0, 1) + struct.pack("<16H", *[0] * 16)
                + struct.pack("<HH", 10, 4) + b"\0PivotSales" + b"\0Data")
     item = rec(0x00C5, struct.pack("<7H", 3, 0, 0, 0, 0, 0, 13) + b"\0Sum of Amount")
@@ -294,7 +315,7 @@ def test_pivot_view_names_its_range_and_values_and_unread_facts_are_counted():
     doc, ctx = book([{"name": "S", "cells": {(0, 0): "x"}, "records": [view, item, bare, *unread]}])
     assert texts(doc.blocks[0].blocks)[1:] == ["Pivot PivotSales A3:B7: values Sum of Amount", "Pivot: 피벗 D10:E13"], \
         doc.blocks[0].blocks
-    assert ctx.skipped == {"fact": 1, "record": 2}, ctx.skipped
+    assert ctx.skipped == {"record": 3}, ctx.skipped
 
 
 def feat(rt, r1, r2, c1, c2, name, heads=1, totals=0, tid=1):

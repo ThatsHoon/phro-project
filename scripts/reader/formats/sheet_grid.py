@@ -198,6 +198,12 @@ _RULES = {"colorScale": "color scale", "dataBar": "data bar", "iconSet": "icon s
           "notContainsBlanks": "not blank", "containsErrors": "error", "notContainsErrors": "not error"}
 _TEXT_RULES = {"containsText": "contains", "notContainsText": "does not contain", "beginsWith": "begins with",
                "endsWith": "ends with"}
+CF_TYPES = {3: "colorScale", 4: "dataBar", 6: "iconSet"}
+_TEXT_OPERS = ("containsText", "notContainsText", "beginsWith", "endsWith")
+_PERIODS = ("today", "tomorrow", "yesterday", "last7Days", "lastMonth", "nextMonth", "thisWeek", "nextWeek",
+            "lastWeek", "thisMonth")
+_TEMPLATES = {7: "uniqueValues", 9: "containsBlanks", 10: "notContainsBlanks", 11: "containsErrors",
+              12: "notContainsErrors", 0x1B: "duplicateValues"}
 
 
 def validation(where: str, kind: str, op, f1: str, f2: str, literal: bool) -> str:
@@ -235,6 +241,19 @@ def rule(kind: str, forms=("", ""), op=None, text: str = "", rank=10, bottom=Fal
     if kind == "timePeriod":
         return f"date {period}".strip()
     return _RULES.get(kind, kind)
+
+
+def templated(template: int, param: int, text: str | None = None) -> str | None:
+    """A conditional format rule by its template (CFTemp, one numbering in [MS-XLS] and [MS-XLSB]) and its parameter
+    (a text rule's operator, an average rule's standard deviations); None for a template its formula says, and for
+    a text rule with no `text`."""
+    if template == 8:
+        return None if text is None else rule(_TEXT_OPERS[param] if param < 4 else "containsText", text=text)
+    if 0x0F <= template <= 0x18:
+        return rule("timePeriod", period=_PERIODS[template - 0x0F])
+    if template in (0x19, 0x1A, 0x1D, 0x1E):
+        return rule("aboveAverage", below=template in (0x1A, 0x1E), dev=param or None)
+    return rule(_TEMPLATES[template]) if template in _TEMPLATES else None
 
 
 def ruled(rules) -> list:
