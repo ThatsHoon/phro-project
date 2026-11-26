@@ -110,7 +110,8 @@ class EncodingCMap:
             boxes = set(sorted(boxes)[:MAX_CODESPACE_RANGES])
             if not inherited:
                 self.cut_notes.append(("codespace_ranges",
-                                       "WARN: Encoding CMap passed the code space range cap (100); some ranges are dropped"))
+                                       "WARN: Encoding CMap passed the code space range cap (100); "
+                                       "some ranges are dropped"))
         self._boxes = frozenset(boxes)
         self._lengths = sorted({size for size, _lo, _hi in self._boxes})
         self._spaces = {length: {} for length in (1, 2, 3, 4)}

@@ -1,4 +1,5 @@
-"""Tesseract as an OCR engine: found by `ocr_probe.find`, fed a PNG the reader encoded on stdin, read back as inline TSV."""
+"""Tesseract as an OCR engine: found by `ocr_probe.find`, fed a PNG the reader encoded on stdin, read back as inline
+TSV."""
 import math
 import os
 import subprocess

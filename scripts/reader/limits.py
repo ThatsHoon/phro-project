@@ -36,10 +36,11 @@ FORMULA_COPY_CHARS = 4_000_000  # characters of formula text one document's shee
 #                                 (an ods cell or row written once and repeated); the copies past them are counted.
 #                                 A formula with no relative reference is read once, whatever its copies
 BLANK_FORMULAS = 100_000  # formula cells with no value one document's sheets keep; the rest are counted
-# XML elements the sheet parts of one document's xlsx workbooks may open, styled empty cells included, and the entries
-# a shared-string table may hold. ooxml_sheets caps the other streamed parts: the shared strings at SST_ELEMENTS (2)
-# times this many opened elements, the styles at STYLE_ELEMENTS (1,000,000). Measured: 2,000,000 cells stream in 1.4 s, the whole xlsx
-# reader takes 3.2 s over them, and 7.1 s over the worst case all three caps allow together (test_reader_xlsx measure)
+# XML elements the sheet parts of one document's xlsx workbooks may open, styled empty cells included, and the entries a
+# shared-string table may hold. ooxml_sheets caps the other streamed parts: the shared strings at SST_ELEMENTS (2) times
+# this many opened elements, the styles at STYLE_ELEMENTS (1,000,000). Measured: 2,000,000 cells stream in 1.4 s, the
+# whole xlsx reader takes 3.2 s over them, and 7.1 s over the worst case all three caps allow together (test_reader_xlsx
+# measure)
 SHEET_SCAN = 2_000_000
 RUNNING_PICTURE = 3       # sections a picture is placed in to be linked at the first one only
 GRID_COLS = 1_000        # columns a span may reach in a rendered table
@@ -71,16 +72,16 @@ EMBED_DECRYPT = EMBED_BYTES  # bytes one document's xls streams decrypt together
 JET_WORK_TOTAL = 32 * 2**20  # work one Access file may spend on its rows, in units of about 0.2 us (a text byte
 #                               decoded; jet.py prices rows and cells in them), at most 10 a byte of the file and 1 MiB
 JET_PAGE_CACHE = 8_192       # decoded pages one Access file with a Jet3/Jet4 db_key keeps (32 MiB at 4 KiB)
-# image bytes one docx, doc, pptx, hwp, hwpx, ppt, xls, xlsb, xlsx, rtf, mobi, azw3, wpd (wp, wp5, wp6, wp7, wpt), pages,
-# numbers, key, pub, vsd, vsdx, Access (attachment pictures) or pdf document may emit, copies counted (each placement
-# of a picture is charged; a pdf's renders are included); a djvu file renders none
+# image bytes one docx, doc, pptx, hwp, hwpx, ppt, xls, xlsb, xlsx, rtf, mobi, azw3, wpd (wp, wp5, wp6, wp7, wpt),
+# pages, numbers, key, pub, vsd, vsdx, Access (attachment pictures) or pdf document may emit, copies counted (each
+# placement of a picture is charged; a pdf's renders are included); a djvu file renders none
 IMAGE_BYTES = 256 * 2**20
 # (an xls also caps the picture placements it reads, all its sheets together: xls_drawing.MAX_PLACEMENTS)
-# tables one doc, docx, hwp, hwpx, rtf or pdf document may open, nested ones counted (an rtf or ppt table's cells are what
-# it charges). A .doc paragraph opens up to 63 with one
-# 3-byte sprmPItap, and a deflated docx part or hwp section holds one in about a byte; each costs the model about
-# 600 bytes. A real document has thousands at most (a thousand-page form with ten tables a page has ten thousand);
-# ten times that is past any, and holds the tables to about 60 MB and a second or two of parse and render
+# tables one doc, docx, hwp, hwpx, rtf or pdf document may open, nested ones counted (an rtf or ppt table's cells are
+# what it charges). A .doc paragraph opens up to 63 with one 3-byte sprmPItap, and a deflated docx part or hwp section
+# holds one in about a byte; each costs the model about 600 bytes. A real document has thousands at most (a
+# thousand-page form with ten tables a page has ten thousand); ten times that is past any, and holds the tables to about
+# 60 MB and a second or two of parse and render
 TABLE_NODES = 100_000
 FORM_BYTES = 16 * 2**20  # form field data one .doc reads, each place in its Data stream once; past it a form field
 #                          shows no state and is counted
@@ -89,11 +90,13 @@ ALT_CHUNK_DEPTH = 4  # altChunk parts one docx reads inside one another (a Word 
 ALT_CHUNKS = 64  # altChunk parts one document reads, every level together
 ALT_CHUNK_BYTES = 2**27  # bytes of the altChunk parts one document reads, every level together
 PROPERTY_STREAM = 2**20  # bytes of a .doc SummaryInformation or DocumentSummaryInformation stream read; past it, none
-XYCUT_WORK = 400_000  # boxes the reading orders of one document may sort, summed over their cuts (deck.Order): about a second; then (top, left)
+XYCUT_WORK = 400_000  # boxes the reading orders of one document may sort, summed over their cuts (deck.Order): about a
+#                       second; then (top, left)
 TOC_WORK = 2_000_000  # nodes one book's table-of-contents labels are matched over (about a second); past it the rest
 #                       of the entries make no heading and are counted
 TOC_ITEMS = 10_000  # table-of-contents entries one epub (nav, else NCX) or mobi (NCX index) book reads for headings
-SMARTART_NODES = 5_000  # SmartArt text items one document may emit, copies counted; one data part reads at most four times as many points and connections
+SMARTART_NODES = 5_000  # SmartArt text items one document may emit, copies counted; one data part reads at most four
+#                         times as many points and connections
 # metafile pictures (WMF, EMF, PICT, WPG, TIFF): each cap is read at call time
 FIGURE_CHARS = 20_000      # figure text per picture
 FIGURE_EDGE = 1_568        # long side of a figure PNG upscaled for small text, in pixels
@@ -146,8 +149,8 @@ OCR_SCRIPT_LETTERS = 200   # letters of a document's own text (a paragraph) from
 #                            captions ("Figure 1") under screenshots do not
 OCR_JUNK = 0.03            # share of junk characters over which a page is doubtful and a picture gets no text; clean
 #                            spike pages at most 0.003, noisy 0-0.033: the other signals carry the noisy pages
-OCR_UNREAD = 0.07          # share of dark pixels outside the word boxes over which a page is doubtful; spike: clean text
-#                            pages at most 0.055 (Tesseract), noisy Windows Korean pages 0.087-0.121
+OCR_UNREAD = 0.07          # share of dark pixels outside the word boxes over which a page is doubtful; spike: clean
+#                            text pages at most 0.055 (Tesseract), noisy Windows Korean pages 0.087-0.121
 OCR_UNREAD_NOCONF = 0.015  # the same share for a page whose words carry no confidence (Windows OCR, which has none
 #                            to doubt it by); spike: clean Windows pages at most 0.007, noisy 0.062-0.413 (the English
 #                            one 0.062, CER 0.42); public scan pages Windows read 0.027-0.727 (CER 0.18-0.61)

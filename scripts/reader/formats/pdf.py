@@ -377,7 +377,8 @@ def _groups_of(paths, page) -> list:
             parent[root(i)] = root(rest)
             continue
         if ring:
-            at = [(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)] + [(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)]
+            at = ([(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)]
+                  + [(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)])
         else:
             at = [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
         for c in at:

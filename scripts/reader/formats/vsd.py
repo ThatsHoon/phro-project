@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 # distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Ported from libvisio a42aaff13e4a67afcd077c3abb3ef13bb6463025, src/lib/VSDParser.cpp, VSD6Parser.cpp, VSD5Parser.cpp, VSDStencils.cpp, VSDFieldList.cpp, VSDContentCollector.cpp.
+# Ported from libvisio a42aaff13e4a67afcd077c3abb3ef13bb6463025, src/lib/VSDParser.cpp, VSD6Parser.cpp, VSD5Parser.cpp,
+# VSDStencils.cpp, VSDFieldList.cpp, VSDContentCollector.cpp.
 """Visio 2002-2013 (version 11), Visio 2000 (version 6) and Visio 5 drawings (vsd, vst) to the document model: one
 section per page, each shape's text and picture together in reading order, the page's connectors written as one
 `diagram` block, as vsdx gives them.
@@ -388,7 +389,8 @@ def _chars(props, links) -> int:
 
 class _Shape:
     __slots__ = ("sid", "level", "parent", "master", "home", "pin", "text", "cut", "names", "names_size",
-                 "names_cut", "order", "fields", "ftype", "fformat", "data", "ole", "ole_size", "broken", "has_misc", "hide", "begin",
+                 "names_cut", "order", "fields", "ftype", "fformat", "data", "ole", "ole_size", "broken", "has_misc",
+                 "hide", "begin",
                  "end", "runs", "geo", "ends", "arrows", "line_style", "path", "path_done", "props", "links")
 
     def __init__(self, sid, level, parent, master, home, line_style=None):

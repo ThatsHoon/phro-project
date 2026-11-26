@@ -290,7 +290,8 @@ def _mark_headings(text: bytes, entries, utf8: bool = True) -> bytes:
 
 
 def _tainted(text: bytes) -> bool:
-    """A text that already holds a marker byte (0x1e, or 0x0e, which the parts carry) is read without the NCX headings."""
+    """A text that already holds a marker byte (0x1e, or 0x0e, which the parts carry) is read without the NCX
+    headings."""
     return b"\x1e" in text or b"\x0e" in text
 
 

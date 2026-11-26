@@ -1,4 +1,5 @@
-"""Helpers shared by the OOXML body parsers (Word now, slides later): cached rels and parts, image, chart, alternate content."""
+"""Helpers shared by the OOXML body parsers (Word now, slides later): cached rels and parts, image, chart, alternate
+content."""
 from ..charts import chart_table
 from ..containers.zipx import attr, local, parse_xml, parse_xml_ns
 from ..limits import ReadError

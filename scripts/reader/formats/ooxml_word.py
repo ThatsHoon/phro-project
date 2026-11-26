@@ -30,8 +30,8 @@ _PAGE_FIELD = re.compile(r"^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b", re.I)
 _CORE = {"title": "title", "subject": "subject", "creator": "author", "lastModifiedBy": "last author",
          "created": "created", "modified": "modified", "keywords": "keywords"}
 _SHARED = ("image_bytes", "smartart_nodes", "opened", "budget", "chunk_parts", "chunk_bytes")
-_HTML_ROOT = re.compile(rb"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*(?:<!doctype\s+html\b|<(?:\w+:)?html[\s>])",
-                        re.I | re.S)
+_HTML_ROOT = re.compile(rb"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*"
+                        rb"(?:<!doctype\s+html\b|<(?:\w+:)?html[\s>])", re.I | re.S)
 _PROPERTY_PARTS = ("/metadata/core-properties", "/extended-properties", "/custom-properties")
 
 
@@ -230,7 +230,8 @@ class _Reader:
         for prop in kids(got[_PROPERTY_PARTS[2]], "property") if _PROPERTY_PARTS[2] in got else ():
             value = next(iter(prop), None)
             if value is not None:
-                pairs.append((attr(prop, "name"), when(value.text or "") if local(value.tag) == "filetime" else value.text))
+                pairs.append((attr(prop, "name"),
+                              when(value.text or "") if local(value.tag) == "filetime" else value.text))
         if kept := properties(pairs):
             self.doc.meta["properties"] = kept
 

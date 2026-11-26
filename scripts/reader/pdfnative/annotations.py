@@ -576,7 +576,8 @@ def _attached(pdf: PDFFile, spec) -> Optional[Tuple[str, Optional[int], str]]:
     params = pdf.resolve(d.get("Params"))
     size = pdf.resolve(params.get("Size")) if isinstance(params, dict) else None
     kind = pdf.resolve(d.get("Subtype"))
-    return (" ".join(name.split()), size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None,
+    return (" ".join(name.split()),
+            size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None,
             str(kind) if isinstance(kind, PDFName) else "")
 
 
@@ -611,7 +612,8 @@ def encrypted_payload(pdf: PDFFile) -> Optional[str]:
     catalog's /AF or of /Names /EmbeddedFiles whose /AFRelationship is /EncryptedPayload or
     that has an /EP dictionary. None for any other file."""
     names = pdf.resolve(pdf.catalog.get("Names"))
-    specs = list(pdf.resolve(pdf.catalog.get("AF")) or ()) if isinstance(pdf.resolve(pdf.catalog.get("AF")), list) else []
+    specs = (list(pdf.resolve(pdf.catalog.get("AF")) or ())
+             if isinstance(pdf.resolve(pdf.catalog.get("AF")), list) else [])
     if isinstance(names, dict) and names.get("EmbeddedFiles") is not None:
         specs += _name_values(pdf, names.get("EmbeddedFiles"))
     for spec in specs[:2 * ATTACHMENTS]:

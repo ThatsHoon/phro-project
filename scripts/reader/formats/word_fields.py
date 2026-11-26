@@ -34,7 +34,8 @@ def comment_note(blocks: list, author: str) -> list:
 MAX_PROPERTY, MAX_PROPERTIES = 200, 32  # characters kept of a property's value, and properties kept a document
 _ORDER = ("subject", "author", "last author", "created", "modified", "company", "keywords")
 _DATE = re.compile(r"^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d))?")
-# Wingdings codes 0x20 to 0xFE as Unicode (Unicode 7.0 Wingdings mapping, L2/11-052); 0x7F and the Windows logo at 0xFF have none.
+# Wingdings codes 0x20 to 0xFE as Unicode (Unicode 7.0 Wingdings mapping, L2/11-052); 0x7F and the Windows logo at 0xFF
+# have none.
 WINGDINGS = dict(zip(range(0x20, 0x100), (
     " ✏✂✁👓🕭🕮🕯🕿✆🖂🖃📪📫📬📭📁📂📄🗏🗐🗄⌛🖮🖰🖲🖳🖴🖫🖬✇✍"
     "🖎✌👌👍👎☜☞☝☟🖐☺😐☹💣☠🏳🏱✈☼💧❄🕆✞🕈✠✡☪☯ॐ☸♈"

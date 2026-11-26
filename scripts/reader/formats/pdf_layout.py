@@ -343,7 +343,8 @@ PITCH_MAX = 2.0
 PITCH_SAMPLES = 3
 FIT_SLACK = 2    # chars past a first word that must fit after a line for it to have been ended
 LIST_MARK = re.compile(r"[•◦▪▫‣⁃●○■□]|\d{1,3}[.)]")
-TIER_STEP = 1.25  # a step of over this many sizes between rows of vertical glyphs, none of any column between, parts tiers
+TIER_STEP = 1.25  # a step of over this many sizes between rows of vertical glyphs, none of any column between, parts
+#                   tiers
 # a table-of-contents entry's ending, read on a line's last TOC_TAIL chars, its trailing space
 # stripped: a leader of TOC_LEADER_DOTS dots or more (TOC_DOTS counts each mark; marks may mix,
 # and stand a single space apart), a gap of TOC_GAP, then a page label (TOC_LABEL): arabic, a

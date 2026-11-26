@@ -140,7 +140,8 @@ class _Pict:
         self.v2 = self.d[10:11] == b"\x00"
         d = self.d
         top, left, bottom, right = struct.unpack_from(">hhhh", d, 2)
-        self.frame = (float(min(left, right)), float(min(top, bottom)), float(max(left, right)), float(max(top, bottom)))
+        self.frame = (float(min(left, right)), float(min(top, bottom)),
+                      float(max(left, right)), float(max(top, bottom)))
         self.dpi = 72.0
         self.items: list = []
         self.skipped = 0
@@ -721,7 +722,8 @@ class _Pict:
                 return False
             if sr == sl or sb == st:
                 st, sl, sb, sr = 0, 0, height, width
-            a, b, c, dd, tx, ty = m[0] / 65536.0, m[1] / 65536.0, m[3] / 65536.0, m[4] / 65536.0, m[6] / 65536.0, m[7] / 65536.0
+            a, b, c, dd, tx, ty = (m[0] / 65536.0, m[1] / 65536.0, m[3] / 65536.0, m[4] / 65536.0,
+                                   m[6] / 65536.0, m[7] / 65536.0)
             xs, ys = [], []
             for x, y in ((sl, st), (sr, st), (sl, sb), (sr, sb)):
                 xs.append(a * x + c * y + tx)

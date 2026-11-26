@@ -159,7 +159,8 @@ def write(d, size, resolve=None) -> str:
             rot = f' transform="rotate({_n(-ang)} {_n(it.x)} {_n(it.y)})"' if ang % 360 != 0 else ""
             weight = it.weight if isinstance(it.weight, int) and 100 <= it.weight <= 900 else 400
             out.append(
-                f'<text x="{_n(it.x)}" y="{_n(it.y)}" font-family="{_x(_family(_BAD_XML.sub("", str(it.face or "")), text))}" '
+                f'<text x="{_n(it.x)}" y="{_n(it.y)}" '
+                f'font-family="{_x(_family(_BAD_XML.sub("", str(it.face or "")), text))}" '
                 f'font-size="{_n(abs(_f(it.height)))}" font-weight="{weight}" '
                 f'font-style="{"italic" if it.italic else "normal"}" fill="{_rgb(it.color)}"{rot} '
                 f'xml:space="preserve">{_x(text)}</text>')

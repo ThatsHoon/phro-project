@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 # distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Ported from libvisio a42aaff13e4a67afcd077c3abb3ef13bb6463025, src/lib/VSDInternalStream.cpp, VSDParser.cpp, VSD6Parser.cpp, VSD5Parser.cpp.
+# Ported from libvisio a42aaff13e4a67afcd077c3abb3ef13bb6463025, src/lib/VSDInternalStream.cpp, VSDParser.cpp,
+# VSD6Parser.cpp, VSD5Parser.cpp.
 """The VisioDocument stream of a binary Visio file (vsd): its header, the LZ77 coding, pointer lists, chunk streams and
 the walk of the pointer tree from the trailer.
 

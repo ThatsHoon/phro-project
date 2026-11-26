@@ -1096,7 +1096,8 @@ def _book_facts(pkg, wb, budget, ctx) -> list:
             links.append((f"[{n}] {target}", False))
     caches = _cache_names(pkg, wb, ctx)
     names = [e for e in wb.names if e[0].split(" = ", 1)[0] not in caches]
-    return (sheet_grid.listed("Names", names, budget, ctx, cap=limits.FACT_ITEMS) + sheet_grid.listed("External links", links, budget, ctx, cap=limits.FACT_ITEMS)
+    return (sheet_grid.listed("Names", names, budget, ctx, cap=limits.FACT_ITEMS)
+            + sheet_grid.listed("External links", links, budget, ctx, cap=limits.FACT_ITEMS)
             + sheet_grid.listed("Protected", wb.protect, budget, ctx))
 
 

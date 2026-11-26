@@ -133,7 +133,8 @@ def _quoted(path):
     if "'" not in s:
         return "'" + s + "'"
     s = s.replace("\\", "/")
-    lead = "file:" if s.startswith("//") else "file:///" if s[1:3] == ":/" else "file://" if s.startswith("/") else "file:"
+    lead = ("file:" if s.startswith("//") else "file:///" if s[1:3] == ":/"
+            else "file://" if s.startswith("/") else "file:")
     return "'" + lead + quote(s, safe="/:") + "'"
 
 
@@ -523,7 +524,8 @@ def _head(name, meta, assets):
     k = meta.get("hidden", 0)
     head = f"{name} was converted to Markdown by phro-project ({n} line{'' if n == 1 else 's'}"
     if m:
-        head += f", {m} image in {assets}; Read it to view" if m == 1 else f", {m} images in {assets}; Read them to view"
+        head += (f", {m} image in {assets}; Read it to view" if m == 1
+                 else f", {m} images in {assets}; Read them to view")
     for key, what, folder in (("vba", "VBA module", "vba"), ("scripts", "document script", "scripts")):
         v = meta.get(key, 0)
         if isinstance(v, int) and not isinstance(v, bool) and v > 0:
@@ -947,7 +949,8 @@ def _pdf_read(event, path, start, timeout, command, venv, engine, repair):
         return _pass(path, _why("damaged", VANISHED))
     meta = _meta(entry)
     total = meta.get("pages_total")
-    past_end, at, drop, upto, named = "", {}, ("pages",), None, ""  # fact F4a: updatedInput replaces the input, so pages can go
+    # fact F4a: updatedInput replaces the input, so pages can go
+    past_end, at, drop, upto, named = "", {}, ("pages",), None, ""
     if rng is not None and isinstance(total, int) and not isinstance(total, bool):
         a, b = rng
         if a > total:

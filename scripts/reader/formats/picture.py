@@ -88,7 +88,9 @@ def _ocr(doc: Doc, s, data: bytes, ctx) -> None:
     stop = s.deadline - limits.FIGURE_RESERVE
     until = stop - limits.FIGURE_RESERVE
     pages = [replace(b, ocr="page") for b in doc.blocks]
-    sent, late = [], False  # per page: its Ticket, "late" (not sent for the time), "small" (under OCR_MIN_EDGE: not sent, not counted) or None (no pixels)
+    # per page: its Ticket, "late" (not sent for the time), "small" (under OCR_MIN_EDGE: not sent, not counted) or None
+    # (no pixels)
+    sent, late = [], False
     for i in range(len(pages)):
         got = None if late else raster.gray(data, page=i, deadline=stop)
         if got is None:

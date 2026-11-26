@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 # distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Ported from libmspub 0477b85184e02dc5276582d9cea969208d56c655, src/lib/MSPUBParser.cpp, MSPUBCollector.cpp, EscherContainerType.h, EscherFieldIds.h, TableInfo.h.
+# Ported from libmspub 0477b85184e02dc5276582d9cea969208d56c655, src/lib/MSPUBParser.cpp, MSPUBCollector.cpp,
+# EscherContainerType.h, EscherFieldIds.h, TableInfo.h.
 """Publisher 2002 and later (pub) to the document model: one section per page in the document's page order, each
 page's text boxes, tables and pictures in reading order with their bold, then the master pages, the scratch area
 (hidden) and a links line.
