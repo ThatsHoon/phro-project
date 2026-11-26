@@ -1,4 +1,4 @@
-"""Compiled HTML Help (.chm): LZX decoding of stored and verbatim blocks across reset intervals and the E8 translation,
+"""Compiled HTML Help (.chm): LZX decoding of each block type across reset intervals and the E8 translation,
 the ITSF directory, and the pages read in the order of the .hhc table of contents with its page-less entries as
 headings, the help file's title and code page.
 
@@ -67,12 +67,12 @@ def test_registered():
 
 def test_lzx_round_trip_over_reset_intervals():
     data = sample()
-    for verbatim in (True, False):
+    for kind in (chm_fix.VERBATIM, chm_fix.ALIGNED, chm_fix.STORED):
         for filesize in (0, 12_000_000):
-            packed, offsets = chm_fix.lzx(data, verbatim=verbatim, filesize=filesize)
+            packed, offsets = chm_fix.lzx(data, kind=kind, filesize=filesize)
             out = b"".join(lzx.decode(packed, offsets[k], 16, min(2 * lzx.FRAME, len(data) - k * lzx.FRAME),
                                       k * lzx.FRAME) for k in range(0, len(offsets), 2))
-            assert out == data, (verbatim, filesize, len(out))
+            assert out == data, (kind, filesize, len(out))
 
 
 def test_lzx_damage_is_reported():
@@ -108,7 +108,7 @@ def test_stored_sections_and_many_directory_chunks():
     many = files()
     many.update({f"pages/p{i:03}.htm": f"<p>page {i}</p>".encode() for i in range(60)})
     for data in (chm_fix.chm(many, compressed=False, chunk=0x200),
-                 chm_fix.chm(many, verbatim=False, chunk=0x200),
+                 chm_fix.chm(many, kind=chm_fix.STORED, chunk=0x200),
                  chm_fix.chm(many, window_bits=15, frames=1)):
         help_ = container.Chm(data)
         assert help_.has("/PAGES/P059.HTM") and help_.read("pages/p007.htm") == b"<p>page 7</p>"

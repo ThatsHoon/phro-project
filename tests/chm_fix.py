@@ -1,5 +1,5 @@
-"""Build small Compiled HTML Help files for tests: an LZX encoder that writes stored (uncompressed) or verbatim blocks
-with fixed code lengths, and an ITSF writer around it."""
+"""Build small Compiled HTML Help files for tests: an LZX encoder that writes verbatim, aligned-offset or stored
+(uncompressed) blocks with fixed code lengths, and an ITSF writer around it."""
 import struct
 
 FRAME = 0x8000
@@ -12,6 +12,23 @@ for _i in range(0, 52, 2):
 for _b in EXTRA[:-1]:
     BASE.append(BASE[-1] + (1 << _b))
 SLOTS = {15: 30, 16: 32, 17: 34}
+VERBATIM, ALIGNED, STORED = 1, 2, 3
+ALIGNED_LENGTHS = [2, 3, 3, 3, 3, 3, 4, 4]
+
+
+def canonical(lengths):
+    """{symbol: (code, length)} of the canonical Huffman code of `lengths`."""
+    out, code = {}, 0
+    for size in range(1, 17):
+        for sym, n in enumerate(lengths):
+            if n == size:
+                out[sym] = (code, size)
+                code += 1
+        code <<= 1
+    return out
+
+
+ALIGNED_CODES = canonical(ALIGNED_LENGTHS)
 
 
 class Bits:
@@ -71,11 +88,14 @@ def _match(data, at, end, heads):
     return best if best[1] >= 3 else (0, 0)
 
 
-def _verbatim_group(data, bits, window_bits):
+def _coded_group(data, bits, window_bits, kind):
     mains = 256 + 8 * SLOTS[window_bits]
-    bits.put(1, 3)
+    bits.put(kind, 3)
     bits.put(len(data) >> 8, 16)
     bits.put(len(data) & 0xFF, 8)
+    if kind == ALIGNED:
+        for n in ALIGNED_LENGTHS:
+            bits.put(n, 3)
     _lengths(bits, 256, [0] * mains, [9] * mains)
     for _ in range(20):
         bits.put(5, 4)
@@ -98,7 +118,12 @@ def _verbatim_group(data, bits, window_bits):
             if head == 7:
                 bits.put(n - 2 - 7, 8)
             if slot:
-                bits.put(off + 2 - BASE[slot], EXTRA[slot])
+                v, extra = off + 2 - BASE[slot], EXTRA[slot]
+                if kind == ALIGNED and extra >= 3:
+                    bits.put(v >> 3, extra - 3)
+                    bits.put(*ALIGNED_CODES[v & 7])
+                else:
+                    bits.put(v, extra)
                 r0 = off
             at += n
         else:
@@ -126,7 +151,7 @@ def e8(data, filesize):
     return bytes(out)
 
 
-def lzx(data, window_bits=16, frames=2, verbatim=True, filesize=0):
+def lzx(data, window_bits=16, frames=2, kind=VERBATIM, filesize=0):
     """(compressed stream, [compressed offset of each frame]) of `data`, reset every `frames` frames; with a
     `filesize` the E8 translation is on."""
     bits, offsets = Bits(), []
@@ -139,7 +164,7 @@ def lzx(data, window_bits=16, frames=2, verbatim=True, filesize=0):
         here = len(bits.out)
         offsets += [here] * ((len(piece) + FRAME - 1) // FRAME)
         _header(bits, filesize)
-        (_verbatim_group(piece, bits, window_bits) if verbatim else _stored_group(piece, bits))
+        (_stored_group(piece, bits) if kind == STORED else _coded_group(piece, bits, window_bits, kind))
         bits.align()
     return bytes(bits.out), offsets
 
@@ -161,7 +186,7 @@ def system(title="", default="", contents="", lcid=0x0409):
     return struct.pack("<I", 3) + b"".join(struct.pack("<HH", c, len(d)) + d for c, d in recs)
 
 
-def chm(files, compressed=True, window_bits=16, frames=2, verbatim=True, chunk=0x1000, lang=0x0409):
+def chm(files, compressed=True, window_bits=16, frames=2, kind=VERBATIM, chunk=0x1000, lang=0x0409):
     """A .chm of `files` ({name: bytes}): every file in section 1 when `compressed`, else in section 0."""
     sec0, sec1, entries = bytearray(), bytearray(), []
     for name, data in files.items():
@@ -172,7 +197,7 @@ def chm(files, compressed=True, window_bits=16, frames=2, verbatim=True, chunk=0
             entries.append(("/" + name, 0, len(sec0), len(data)))
             sec0 += data
     if compressed:
-        content, offsets = lzx(bytes(sec1), window_bits, frames, verbatim)
+        content, offsets = lzx(bytes(sec1), window_bits, frames, kind)
         table = struct.pack("<IIIIQQQ", 2, len(offsets), 8, 0x28, len(sec1), len(content), FRAME)
         table += struct.pack(f"<{len(offsets)}Q", *offsets)
         control = struct.pack("<I4sIIIII", 6, b"LZXC", 2, frames, (1 << window_bits) // FRAME, 0, 0)
