@@ -99,7 +99,8 @@ is a node: its box is (PinX - LocPinX, PinY - LocPinY) and (Width, Height), mirr
 bounded after the turn by Angle about the pin, plus its group's origin (no pin or no size: no box), its group its
 parent. A shape naming a master page whose group is not of that master page is named by the stencil page's name
 (libvisio's `_nameFromId` at the stencil page's level + 1, read when the page is entered) less a trailing
-`.<digits>` copy number, and its kind is that name's, as vsdx finds it; a shape naming its group's master page is a
+`.<digits>` copy number, and its kind is the stencil page's universal name's (the index record's second name id, else
+its name), as vsdx finds it from NameU; a shape naming its group's master page is a
 part of the group, and of any other shape vsd gives no verdict. vsd has no containers (the User section is not
 read). A connector's route is the end points of its own first geometry section's rows (0x8A MoveTo, 0x8B LineTo, 0x8C
 ArcTo, 0x90 EllipticalArcTo, 0xA5 SplineStart, 0xA6 SplineKnot, 0xC1 PolylineTo, 0xC3 NURBSTo: X at 1, Y at 10; a later
@@ -442,21 +443,22 @@ _LOST = _Entry("", False, False)   # the stencil room was spent on it, or it inh
 
 
 class _Stencil:
-    __slots__ = ("ptr", "idx", "shapes", "first", "name")
+    __slots__ = ("ptr", "idx", "shapes", "first", "name", "kind")
 
-    def __init__(self, ptr, idx, name):
-        self.ptr, self.idx, self.name = ptr, idx, name
+    def __init__(self, ptr, idx, name, kind):
+        self.ptr, self.idx, self.name, self.kind = ptr, idx, name, kind
         self.shapes = {}      # shape id -> _Entry or _LOST; a blank shape keeps no entry (it reads as _EMPTY)
         self.first = NONE
 
 
 class _Item:
     """A page shape as the page's flow and diagram see it."""
-    __slots__ = ("sid", "parent", "pin", "geo", "ends", "blocks", "hidden", "text", "conn", "name", "part", "path",
-                 "data")
+    __slots__ = ("sid", "parent", "pin", "geo", "ends", "blocks", "hidden", "text", "conn", "name", "kind", "part",
+                 "path", "data")
 
-    def __init__(self, sid, parent, pin, geo, ends, blocks, hidden, text, conn, name, part, path, data):
-        self.sid, self.parent, self.pin, self.geo, self.ends, self.name = sid, parent, pin, geo, ends, name
+    def __init__(self, sid, parent, pin, geo, ends, blocks, hidden, text, conn, name, kind, part, path, data):
+        self.sid, self.parent, self.pin, self.geo, self.ends = sid, parent, pin, geo, ends
+        self.name, self.kind = name, kind
         self.part, self.path, self.data = part, path, data  # data: its Shape Data and hyperlink lines
         self.blocks, self.hidden, self.text = blocks, hidden, text  # its text hidden; its shown text
         self.conn = conn      # a connector's (begin id, end id, arrows); None for a node
@@ -555,10 +557,11 @@ class _Reader:
         elif t == STENCIL_PAGE:
             if self.stencil and self.collecting and self.spage is None and self.masters_read < vsdx.MASTERS:
                 self.masters_read += 1
-                name = ""
+                name = universal = ""
                 with self.ctx.guard("shape"):
                     name = self.page_name(step.index, step.level + 1).strip()
-                self.spage = _Stencil(step.pointer, step.index, name)
+                    universal = self.page_name(step.index, step.level + 1, True).strip()
+                self.spage = _Stencil(step.pointer, step.index, name, vsdx._kind(universal))
         elif t == PAGE and not self.stencil:
             self.start_page(step)
         elif t in SHAPES:
@@ -729,7 +732,9 @@ class _Reader:
             self.sections.append(sec)
             self.done.append((page.idx, page.background, page.back, sec))
 
-    def page_name(self, index, level) -> str:
+    def page_name(self, index, level, universal=False) -> str:
+        """The name the name index at `level` gives element `index`: its local name, else (`universal`) its universal
+        one when the index gives one, else its local name too."""
         entry = self.index.get(level)
         if entry is None:
             return ""
@@ -737,31 +742,32 @@ class _Reader:
             entry[3] = {}  # set first: an index that fails is not parsed again
             entry[3] = self.parse_index(entry[0], entry[1], entry[2])
         raw = entry[3].get(index)
-        return self.name2(raw) if raw is not None else ""
+        if raw is None:
+            return ""
+        return self.name2(raw[1] if universal and raw[1] is not None else raw[0])
 
     def parse_index(self, data, kind, names) -> dict:
-        """{element id: name bytes} of a name index (readNameIDX: u32 count and 13-byte records, v5 u16 count and
-        (u16 name id, u16 element id); readNameIDX123: u32 pairs to the end), the later record of an element
-        winning."""
+        """{element id: (local name bytes, universal name bytes or None)} of a name index (readNameIDX: u32 count and
+        13-byte records whose second name id is the universal name, vsdx's NameU; v5 u16 count and (u16 name id, u16
+        element id); readNameIDX123: u32 pairs to the end), the later record of an element winning."""
         out = {}
         if kind == 0xC9 and self.v == 5:
             count = min(struct.unpack_from("<H", data, 0)[0] if len(data) >= 2 else 0, max(len(data) - 2, 0) // 4)
             for i in range(self.take(count)):
                 name_id, element = struct.unpack_from("<HH", data, 2 + 4 * i)
                 if name_id in names:
-                    out[element] = names[name_id]
+                    out[element] = names[name_id], None
         elif kind == 0xC9:
             count = min(_u32(data, 0), max(len(data) - 4, 0) // 13)
             for i in range(self.take(count)):
-                at = 4 + 13 * i
-                name_id, element = struct.unpack_from("<I", data, at)[0], struct.unpack_from("<I", data, at + 8)[0]
+                name_id, universal, element = struct.unpack_from("<III", data, 4 + 13 * i)
                 if name_id in names:
-                    out[element] = names[name_id]
+                    out[element] = names[name_id], names.get(universal)
         else:
             for i in range(self.take(len(data) // 8)):
                 name_id, element = struct.unpack_from("<II", data, 8 * i)
                 if name_id in names:
-                    out[element] = names[name_id]
+                    out[element] = names[name_id], None
         return out
 
     def name2(self, raw) -> str:
@@ -814,7 +820,7 @@ class _Reader:
         """One page shape in the page's diagram: a connector with its glue, end points, arrowheads and shown text, or
         a node with its blocks and box; (ox, oy) is its group's origin."""
         if it.conn is None:
-            dia.shape(key, it.blocks, vsdx._kind(it.name), _bound(it.pin, it.geo, ox, oy),
+            dia.shape(key, it.blocks, it.kind, _bound(it.pin, it.geo, ox, oy),
                       it.hidden and bool(it.text), parent=None if it.parent in (0, NONE) else it.parent, name=it.name,
                       part=True if it.part else None, data=it.data)
             return
@@ -1012,14 +1018,14 @@ class _Reader:
         return out
 
     def master_name(self, s, page) -> tuple:
-        """(name, part): the stencil page's name for a shape naming a master page its group is not of, and whether
-        it is a sub-shape of its group's master."""
+        """(name, kind, part): the stencil page's name and kind for a shape naming a master page its group is not of,
+        and whether it is a sub-shape of its group's master."""
         mp = s.master[0]
         page.masters.setdefault(s.sid, mp)
         part = mp != NONE and page.masters.get(s.parent) == mp
         if mp == NONE or part or mp not in self.spages:
-            return "", part
-        return vsdx._master_name(self.spages[mp].name), False
+            return "", "", part
+        return vsdx._master_name(self.spages[mp].name), self.spages[mp].kind, False
 
     def place(self, s, page):
         """A page shape: its text (its own, else its master's), hidden flag, picture, geometry and connector data."""
@@ -1064,10 +1070,10 @@ class _Reader:
                 or s.end is not None:  # an XForm1D (BeginX and EndX) or a glued end
             conn = (s.begin, s.end, self.arrows_of(s))
             page.conns += 1
-        name, part = self.master_name(s, page)
+        name, kind, part = self.master_name(s, page)
         if blocks or data or s.pin is not None or conn is not None:
-            page.items.append(_Item(s.sid, s.parent, s.pin, s.geo, s.ends, blocks, hidden, text, conn, name, part,
-                                    s.path, data))
+            page.items.append(_Item(s.sid, s.parent, s.pin, s.geo, s.ends, blocks, hidden, text, conn, name, kind,
+                                    part, s.path, data))
 
     # ---- chunk readers (libvisio's names)
     def xform(self, s, data):
