@@ -558,6 +558,22 @@ def test_rtf_object_workbook_follows_its_paragraph():
     assert got == "a  b\n\nEmbedded sheet Data: A1:B2\nItem|Qty\n-|-\nPen|3\n\nc\n", repr(got)
 
 
+def test_rtf_object_read_leaves_out_its_result_wherever_it_stands():
+    blob, _ = cfb_bytes({"Equation Native": eq_native(in_ppt.X)})
+    first = b"{\\*\\objclass Equation.3}{\\result preview}"
+    got = in_rtf.md(b"{\\rtf1 a " + rtf_object(ole1(blob), result=b"", lead=first) + b" b\\par}")
+    assert got == "a $x$ b\n", repr(got)
+    shape = b"{\\result {\\shp{\\*\\shpinst{\\shptxt inside shape}}} preview}"
+    got = in_rtf.md(b"{\\rtf1 a " + rtf_object(ole1(blob), result=shape) + b" b\\par}")
+    assert got == "a $x$ b\n", repr(got)
+    book, _ = cfb_bytes({"Package": workbook()})
+    first = b"{\\*\\objclass Excel.Sheet.12}{\\result preview}"
+    got = in_rtf.md(b"{\\rtf1 a " + rtf_object(ole1(book, b"Excel.Sheet.12"), result=b"", lead=first) + b" b\\par}")
+    assert got == "a  b\n\nEmbedded sheet Data: A1:B2\nItem|Qty\n-|-\nPen|3\n", repr(got)
+    got = in_rtf.md(b"{\\rtf1 a " + rtf_object(ole1(b"not a file", b"Package"), result=b"", lead=first) + b"\\par}")
+    assert got == "(could not read: 1 embedded object)\n\na preview\n", repr(got)
+
+
 def test_rtf_object_that_is_not_read_keeps_its_result():
     d, ctx = in_rtf.parse(in_rtf.rtf_file(b"{\\rtf1 a " + rtf_object(ole1(b"not a file", b"Package")) + b"\\par}"))
     got = in_rtf.markdown.render(d, in_rtf.tmp() / "assets", False, ctx.skipped)
