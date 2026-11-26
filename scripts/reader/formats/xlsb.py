@@ -66,12 +66,6 @@ BRT_TOP10_FILTER, BRT_DYNAMIC_FILTER = 170, 171
 BRT_BEGIN_CUSTOM_FILTERS, BRT_END_CUSTOM_FILTERS, BRT_CUSTOM_FILTER = 172, 173, 174
 BRT_BEGIN_LIST, BRT_LIST_PART = 343, 661
 BRT_COMMENT_AUTHOR, BRT_BEGIN_COMMENT, BRT_END_COMMENT, BRT_COMMENT_TEXT = 632, 635, 636, 637
-_TEXT_OPERS = ("containsText", "notContainsText", "beginsWith", "endsWith")
-_PERIODS = ("today", "tomorrow", "yesterday", "last7Days", "lastMonth", "nextMonth", "thisWeek", "nextWeek",
-            "lastWeek", "thisMonth")
-_TEMPLATES = {7: "uniqueValues", 9: "containsBlanks", 10: "notContainsBlanks", 11: "containsErrors",
-              12: "notContainsErrors", 0x1B: "duplicateValues"}
-_CF_TYPES = {3: "colorScale", 4: "dataBar", 6: "iconSet"}
 _DYNAMIC = {1: "aboveAverage", 2: "belowAverage", 8: "tomorrow", 9: "today", 10: "yesterday", 11: "nextWeek",
             12: "thisWeek", 13: "lastWeek", 14: "nextMonth", 15: "thisMonth", 16: "lastMonth", 17: "nextQuarter",
             18: "thisQuarter", 19: "lastQuarter", 20: "nextYear", 21: "thisYear", 22: "lastYear", 23: "yearToDate",
@@ -576,8 +570,8 @@ class _Sheets:
         flags = f.u16()
         sizes = [f.u32() for _ in range(3)]
         text = f.wide() or ""
-        if kind in _CF_TYPES:
-            return sheet_grid.rule(_CF_TYPES[kind])
+        if kind in sheet_grid.CF_TYPES:
+            return sheet_grid.rule(sheet_grid.CF_TYPES[kind])
         if kind == 5:
             return sheet_grid.rule("top10", rank=param, bottom=bool(flags & 0x08), percent=bool(flags & 0x10))
         if kind == 1 or kind == 2 and template == 1:
@@ -587,13 +581,7 @@ class _Sheets:
             if kind == 2:
                 return sheet_grid.rule("expression", forms)
             return sheet_grid.rule("cellIs", forms, op=sheet_grid.OPERATORS[param - 1] if 0 < param <= 8 else None)
-        if template == 8:
-            return sheet_grid.rule(_TEXT_OPERS[param] if param < 4 else "containsText", text=text)
-        if 0x0F <= template <= 0x18:
-            return sheet_grid.rule("timePeriod", period=_PERIODS[template - 0x0F])
-        if template in (0x19, 0x1A, 0x1D, 0x1E):
-            return sheet_grid.rule("aboveAverage", below=template in (0x1A, 0x1E), dev=param or None)
-        return sheet_grid.rule(_TEMPLATES.get(template, "expression"))
+        return sheet_grid.templated(template, param, text) or sheet_grid.rule("expression")
 
     def _facts(self, grid, no: int, facts: _Facts, rels: dict, env: ptg.Env):
         """The sheet's facts in their order on `grid`: names, tables, filter, validations, rules, protection."""

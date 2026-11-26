@@ -23,7 +23,8 @@ object id puts it on its cell with its author, as the xlsx notes are put (`Grid.
 location) lands on its cells through `Grid.link`, charged to one SHEET_SCAN count a workbook. The workbook's names,
 its external SUPBOOK paths by number and its protection come before its sheets; a sheet's own names, its tables
 (FEAT11, FEAT12), its filter (an AUTOFILTERINFO: its `_FilterDatabase` range and the AUTOFILTER criteria), its
-validations (DV), its conditional rules (CONDFMT and CF, the formulas at the record's end) and its PROTECT follow its
+validations (DV), its conditional rules (CONDFMT and CF, the formulas at the record's end, or CONDFMT12 and CF12; one
+with no CONDFMT before it is counted under record) and its PROTECT follow its
 formulas (`Grid.fact`). A
 `_VBA_PROJECT_CUR` storage is a VBA project: its modules are read by containers.vba.
 """
@@ -48,7 +49,7 @@ _TXO = 0x01B6        # a text box's text, in the CONTINUEs after it
 _OBJ, _NOTE, _HLINK, _DV, _CONDFMT, _CF = 0x005D, 0x001C, 0x01B8, 0x01BE, 0x01B0, 0x01B1
 _AUTOFILTERINFO, _AUTOFILTER = 0x009D, 0x009E
 _SXVIEW, _SXDI = 0x00B0, 0x00C5
-_FEAT11, _FEAT12, _CF12 = 0x0872, 0x0878, 0x087A
+_FEAT11, _FEAT12, _CONDFMT12, _CF12 = 0x0872, 0x0878, 0x0879, 0x087A
 _COMMENT = 0x19
 _OBJ5 = {5: None, 8: "image"}
 _URL_MONIKER = bytes.fromhex("e0c9ea79f9bace118c8200aa004ba90b")   # {79EAC9E0-BAF9-11CE-8C82-00AA004BA90B}
@@ -234,8 +235,7 @@ class Workbook:
     def _facts(self, i, grid, sh):
         """The sheet's facts in their order: its names, its filter, its validations, its rules, its pivot tables
         (SXVIEW: the range, 16 fields, the lengths of its name and its data name, the name; an SXDI's name is a
-        value it shows), its protection. Its tables (FEAT11, FEAT12) follow its names. A CF12 rule is counted
-        under fact."""
+        value it shows), its protection. Its tables (FEAT11, FEAT12) follow its names."""
         grid.fact("Names", *ptg.names((n for n in self.g.names if n.itab == i + 1), sh.env, self.ctx))
         for table in sh.tables.values():
             grid.table(*table)
@@ -464,12 +464,15 @@ class Workbook:
             text = self._dv(body, sh.env)
             if text:
                 sh.valid.append((text, False))
-        elif rid == _CONDFMT:
-            bound = struct.unpack_from("<4H", body, 4)
-            return [sheet_grid.span(*r) for r in _refs(body, 12)], bound[0], bound[2]
-        elif rid == _CF:
-            if cond is not None:
-                sh.rules.append((cond[0], self._cf(body, replace(sh.env, row=cond[1], col=cond[2]))))
+        elif rid in (_CONDFMT, _CONDFMT12):
+            at = 12 if rid == _CONDFMT12 else 0
+            bound = struct.unpack_from("<4H", body, at + 4)
+            return [sheet_grid.span(*r) for r in _refs(body, at + 12)], bound[0], bound[2]
+        elif rid in (_CF, _CF12):
+            if cond is None:
+                raise ValueError("a rule with no CONDFMT before it")
+            env = replace(sh.env, row=cond[1], col=cond[2])
+            sh.rules.append((cond[0], self._cf(body, env) if rid == _CF else self._cf12(body, env)))
         elif rid == _SXVIEW:
             r1, r2, c1, c2 = struct.unpack_from("<4H", body)
             n = struct.unpack_from("<H", body, 40)[0]
@@ -489,8 +492,6 @@ class Workbook:
                 raise ValueError("table")
             name = _hname(body, at + 66, struct.unpack_from("<H", body, at + 64)[0])
             sh.tables.setdefault(tid, (name, r1, r2, c1, c2, bool(heads), bool(totals)))
-        elif rid == _CF12:
-            self.ctx.skipped["fact"] += 1
         elif rid == _AUTOFILTER:
             sh.crit.append(body)
         elif rid == _AUTOFILTERINFO:
@@ -534,11 +535,37 @@ class Workbook:
         if 6 + n1 + n2 > len(body):
             raise ValueError("CF formulas past the record")
         end = len(body)
-        f1 = self._text(body[end - n2 - n1:end - n2], env)
+        return self._test(ct, cp, body[end - n2 - n1:end - n2], body[end - n2:], env)
+
+    def _cf12(self, body: bytes, env) -> str:
+        """A CF12 ([MS-XLS] 2.4.43): FrtRefHeader, ct, cp, cce1, cce2, the format (DXFN12: cbDxf u32 and its bytes,
+        two when it is 0), the two formulas, fmlaActive (cce u16, its tokens), a flags byte, ipriority u16,
+        icfTemplate u16, cbTemplateParm u8 and its bytes (a u16 first: a text rule's operator, an average rule's
+        standard deviations), then the type's own part: a top or bottom rule's CFFilter (fTop 0x01 and fPercent
+        0x02 in the byte at 3, iParam u16 at 4). A text rule says its formula."""
+        ct, cp, n1, n2, cb = struct.unpack_from("<BBHHI", body, 12)
+        at = 22 + (cb or 2)
+        f1, f2 = body[at:at + n1], body[at + n1:at + n1 + n2]
+        at += n1 + n2
+        at += 5 + struct.unpack_from("<H", body, at)[0]
+        template, size = struct.unpack_from("<HB", body, at)
+        param = struct.unpack_from("<H", body, at + 3)[0] if size >= 2 else 0
+        at += 3 + size
+        if ct in sheet_grid.CF_TYPES:
+            return sheet_grid.rule(sheet_grid.CF_TYPES[ct])
+        if ct == 5:
+            flags, rank = struct.unpack_from("<BH", body, at + 3)
+            return sheet_grid.rule("top10", rank=rank, bottom=not flags & 1, percent=bool(flags & 2))
+        if ct not in (1, 2) or len(f1) < n1 or len(f2) < n2:
+            raise ValueError("CF12 rule")
+        return (ct == 2 and sheet_grid.templated(template, param)) or self._test(ct, cp, f1, f2, env)
+
+    def _test(self, ct: int, cp: int, f1: bytes, f2: bytes, env) -> str:
+        """A rule that a formula (ct 2) or a cell's value against one or two (ct 1, by operator cp) says."""
         if ct == 2:
-            return sheet_grid.rule("expression", (f1, ""))
-        f2 = self._text(body[end - n2:], env) if n2 else ""
-        return sheet_grid.rule("cellIs", (f1, f2), op=sheet_grid.OPERATORS[cp - 1] if 0 < cp <= 8 else None)
+            return sheet_grid.rule("expression", (self._text(f1, env), ""))
+        forms = self._text(f1, env), self._text(f2, env) if f2 else ""
+        return sheet_grid.rule("cellIs", forms, op=sheet_grid.OPERATORS[cp - 1] if 0 < cp <= 8 else None)
 
     def _formula(self, rec, out: list):
         """Keep a FORMULA's (row, col, tokens, extra) in `out` (rw, col, ixfe, an 8-byte result, grbit, chn, then cce
@@ -645,7 +672,7 @@ class _Sheet:
 
 
 _FACTS = frozenset({_NOTE, _HLINK, _DV, _CONDFMT, _CF, _AUTOFILTERINFO, _AUTOFILTER, biff.PROTECT, _SXVIEW, _SXDI,
-                    _FEAT11, _FEAT12, _CF12})
+                    _FEAT11, _FEAT12, _CONDFMT12, _CF12})
 
 
 def _hname(body: bytes, pos: int, n: int) -> str:
