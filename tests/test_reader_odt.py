@@ -458,7 +458,8 @@ def test_repeated_big_cell_is_budgeted_by_characters():
     data = (out / "out.md").read_bytes()
     # a full 20 MB output costs about this much; the unbudgeted build peaked at 478 MiB
     assert time.process_time() - t0 < 10 and peak < 200 * 2**20, peak / 2**20
-    assert data.startswith("(could not read: 1 table cut short)\n\n앞 글\n\n(cell A1 below)|".encode("utf-8")), data[:80]
+    head = "(could not read: 1 table cut short)\n\n앞 글\n\n(cell A1 below)|"
+    assert data.startswith(head.encode("utf-8")), data[:80]
     assert b"\nCell A1: xxx" in data, data[:400]
     assert len(data) <= limits.MAX_OUTPUT + 64 and data.endswith(b"x\n(output truncated at 20 MB)\n")
     assert meta["unread"] == ["1 table cut short"], meta
