@@ -941,6 +941,60 @@ def test_long_paragraph_is_broken_at_sentence_ends():
     assert [len(x) for x in got] == [1501, 1501, 10], [len(x) for x in got]
 
 
+def test_every_long_line_fits_what_read_shows():
+    """A long list item, footnote, quoted paragraph (two quotes deep) and slide note is broken as a paragraph is,
+    its mark and the quote marks before it counted, so no line of the output passes LINE_CHARS; no word is lost."""
+    s = " ".join(f"w{i}." for i in range(1500))
+    item = ListItem(1, "12.", [Text(s)])
+    doc = Doc(blocks=[item, Para([Text("r"), NoteRef("n")]), Quote([Quote([P(s)])]),
+                      Section("slide", "S", number=1, notes=[P(s)], comments=[P(s)])], notes={"n": [P(s)]})
+    for show in (False, True):
+        item.hidden = "hidden" if show else ""
+        out = R(doc, hidden=show)
+        lines = out.split("\n")
+        assert max(map(len, lines)) <= limits.LINE_CHARS, sorted((len(x), x[:12]) for x in lines)[-3:]
+        assert re.findall(r"w\d+\.", out) == re.findall(r"w\d+\.", s) * 5 and "\\" not in out, out[:300]
+
+
+def test_a_wide_table_is_cut_into_bands_of_columns_that_fit():
+    head = [f"COLUMN{i}" for i in range(1, 601)]
+    rows = [head] + [[f"r{k}"] + [f"v{k}.{i}" for i in range(2, 601)] for k in range(1, 4)]
+    out = R(t(rows))
+    lines = out.split("\n")
+    assert max(map(len, lines)) <= limits.LINE_CHARS, max(map(len, lines))
+    bands = [x for x in lines if x.startswith("Columns ")]
+    assert len(bands) > 2 and bands[0].startswith("Columns 1-") and bands[0].endswith(" of 1-600"), bands[0]
+    assert all(b.endswith(" of 1-600, with column 1") for b in bands[1:]), bands
+    cells = re.findall(r"[^|\n]+", "\n".join(x for x in lines if not x.startswith("Columns ") and set(x) - set("-|")))
+    assert sorted(set(cells)) == sorted({x for r in rows for x in r}), len(cells)
+    assert cells.count("r2") == len(bands) and cells.count("v2.300") == 1
+    sheet = R(Doc(blocks=[Table([[c(x) for x in r] for r in rows], origin="C5")]))
+    assert "Columns C-" in sheet and ", with C\n" in sheet, sheet[:200]
+
+
+def test_a_cell_too_long_for_a_row_goes_below_its_table():
+    s = " ".join(f"w{i}." for i in range(1500))
+    out = R(t([["h1", "h2", "h3"], ["a", s, "c"], ["d", "e", "f"]]))
+    lines = out.split("\n")
+    assert max(map(len, lines)) <= limits.LINE_CHARS and lines[:4] == ["h1|h2|h3", "-|-|-", "a|(cell B2 below)|c",
+                                                                        "d|e|f"], lines[:4]
+    assert lines[5].startswith("Cell B2: w0. w1.") and re.findall(r"w\d+\.", out) == re.findall(r"w\d+\.", s)
+    sheet = R(Doc(blocks=[Table([[c(x) for x in r] for r in [["h", "i"], ["a", s]]], origin="D10")]))
+    assert "a|(cell E11 below)" in sheet and "\nCell E11: w0." in sheet, sheet[:200]
+    quoted = R(Doc(blocks=[Quote([Quote([Table([[c(x) for x in r] for r in [["h", "i"], ["a", s]]])])])]))
+    assert max(map(len, quoted.split("\n"))) <= limits.LINE_CHARS, max(map(len, quoted.split("\n")))
+
+
+def test_a_long_row_of_an_html_table_puts_a_cell_on_each_line():
+    s = " ".join(f"w{i}." for i in range(1500))
+    rows = [[c("m", colspan=2)] for _ in range(4)] + [[c("x"), c(s)]]
+    out = R(Doc(blocks=[Table(rows)]))
+    lines = out.split("\n")
+    assert lines[0] == "<table>" and "<tr><td colspan=2>m" in lines, lines[:3]
+    assert max(map(len, lines)) <= limits.LINE_CHARS and "<tr>" in lines and "<td>x" in lines, lines[-6:]
+    assert re.findall(r"w\d+\.", out) == re.findall(r"w\d+\.", s)
+
+
 def test_a_long_line_is_broken_where_no_block_mark_starts_the_next():
     """A long paragraph (a sheet's formulas, say) is broken where the next line does not start with a block mark
     when a space in the second half of the line allows it, so no backslash goes into its text."""

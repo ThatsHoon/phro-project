@@ -409,15 +409,15 @@ _SENTENCE_END = re.compile(r"[.!?…][\"')\]”’]*(\s)|[。！？][」』”�
 _FORWARD = re.compile(r"( )|" + _SENTENCE_END.pattern)  # a space or a sentence end, whichever comes first
 
 
-def _broken(line: str) -> str:
-    """A paragraph's line over LINE_CHARS broken into lines within it (a line break inside a paragraph is read as
+def _broken(line: str, width: int) -> str:
+    """A paragraph's line over `width` broken into lines within it (a line break inside a paragraph is read as
     a space): at the last sentence end that fits, the space after it becoming the break; with none, at the last
     space; with neither, at the first sentence end or space after, that one line staying long. A break the next line
     would start with a block mark at (_MARK, which _esc_lines escapes) moves back to the last sentence end, else the
     last space, in the line's second half that it does not start; with none, it stays."""
     out, start, n = [], 0, len(line)
-    while n - start > limits.LINE_CHARS:
-        stop, half = start + limits.LINE_CHARS, start + limits.LINE_CHARS // 2
+    while n - start > width:
+        stop, half = start + width, start + width // 2
         end = clear = None
         for m in _SENTENCE_END.finditer(line, start, stop + 1):
             if m.group(1) is not None or m.end() <= stop:
@@ -528,6 +528,7 @@ class _Render:
         self.head_mark = _HEAD_MARK + secrets.token_hex(8) + _HEAD_MARK
         self.depth = 0
         self.too_deep = 0  # subtrees left out for nesting past MAX_DEPTH
+        self.quoted = 0  # quotes open around the block being written, each a "> " before its lines
         self.note_no: dict[str, int] = {}
         self.note_order: list[str] = []  # the ids of note_no in numbering order
         self.assets = Assets(assets_dir)
@@ -705,6 +706,14 @@ class _Render:
             prev = kind
         return "".join(out)
 
+    def _fit(self, s: str, lead: int = 0) -> str:
+        """`s` with each of its lines over what Read shows (LINE_CHARS, less the `lead` characters of mark before
+        it and two for each quote it is in) broken by _broken."""
+        width = limits.LINE_CHARS - lead - 2 * self.quoted
+        if len(s) <= width:
+            return s
+        return "\n".join(_broken(ln, width) for ln in _NEWLINE.split(s))
+
     def _tag(self, b, s):
         return f"(hidden) {s}" if b.hidden and self.show else s
 
@@ -713,8 +722,7 @@ class _Render:
             s = self.inlines(b.inlines)
             if not s.strip():
                 return []
-            if len(s) > limits.LINE_CHARS:
-                s = "\n".join(_broken(ln) for ln in _NEWLINE.split(s))
+            s = self._fit(s, len(self._tag(b, "")))
             return [("p", self._tag(b, _esc_lines(s)))]
         if isinstance(b, Heading):
             s = one_line(self.inlines(b.inlines, HEAD))
@@ -725,7 +733,8 @@ class _Render:
             s = self.inlines(b.inlines)
             if not s.strip():
                 return []
-            return [("li", "  " * max(0, b.level) + b.marker + " " + self._tag(b, _esc_lines(s, skip_first=True)))]
+            lead = "  " * max(0, b.level) + b.marker + " " + self._tag(b, "")
+            return [("li", lead + _esc_lines(self._fit(s, len(lead)), skip_first=True))]
         if isinstance(b, Table):
             return self._table(b)
         if isinstance(b, Image):
@@ -734,7 +743,11 @@ class _Render:
             s = f"$${b.tex}$$" if b.display else f"${b.tex}$"
             return [("p", self._tag(b, _esc_lines(s, True)))]
         if isinstance(b, Quote):
-            inner = self.join(self.blocks(b.blocks))
+            self.quoted += 1
+            try:
+                inner = self.join(self.blocks(b.blocks))
+            finally:
+                self.quoted -= 1
             if not inner:
                 return []
             return [("q", self._tag(b, "\n".join(("> " + ln).rstrip() for ln in inner.split("\n"))))]
@@ -826,11 +839,11 @@ class _Render:
             out.append(("h", head + tag))
         out.extend(self.blocks(s.blocks))
         # each entry follows its own "> " mark: its later lines are escaped
-        notes = [_esc_lines(t, True) for t in (self._flat(n, LINES) for n in s.notes if not self._skip(n)) if t]
-        comments = [_esc_lines(t, True) for t in (self._flat(c, LINES) for c in s.comments if not self._skip(c)) if t]
+        notes = [t for t in (self._flat(n, LINES) for n in s.notes if not self._skip(n)) if t]
+        comments = [t for t in (self._flat(c, LINES) for c in s.comments if not self._skip(c)) if t]
         if notes or comments:
-            lines = (*(("> Notes: " + notes[0], *("> " + n for n in notes[1:])) if notes else ()),
-                     *("> " + c for c in comments))
+            marks = ["> Notes: "] * bool(notes) + ["> "] * (len(notes) + len(comments) - bool(notes))
+            lines = [m + _esc_lines(self._fit(t, len(m)), True) for m, t in zip(marks, notes + comments)]
             out.append(("q", "\n".join(lines)))
         return out
 
@@ -1105,7 +1118,6 @@ class _Render:
         m = HTML if spans else PIPE
         lines = []
         written = []
-        shown = 0
         used = 0  # a table stops growing once the document would pass the output cap
         for r in range(nrows):
             if self.size + used > limits.MAX_OUTPUT or not r % TABLE_LOOK and r and self.overdue():
@@ -1138,17 +1150,64 @@ class _Render:
                     tag = "th" if cell.header else "td"
                     attrs = (f" rowspan={rs}" if rs > 1 else "") + (f" colspan={cs}" if cs > 1 else "")
                     tds.append(f"<{tag}{attrs}>{s}")
-                lines.append("<tr>" + "".join(tds))
+                row = "<tr>" + "".join(tds)
+                if len(row) > limits.LINE_CHARS - 2 * self.quoted:  # a cell a line, broken where it is long
+                    lines += ["<tr>", *(ln for td in tds for ln in self._fit(td).split("\n"))]
+                else:
+                    lines.append(row)
             else:
-                lines.append(_pipe_row([s for s, _ in cells]))
-                if shown == 0:
-                    lines.append("|".join("-" * ncols))
-            shown += 1
-            used += sum(len(x) + 1 for x in lines[before:])
+                lines.append([s for s, _ in cells])
+            used += sum(len(x) + 1 for x in (lines[-1] if not spans else lines[before:]))
         if spans:
             lines = ["<table>", *lines, "</table>"] if lines else []
             return finish("\n".join(lines))
-        return finish("\n".join(lines), ", ".join(self._merged(t, origins, whole, written)))
+        return finish(self._pipe_table(t, lines, written), ", ".join(self._merged(t, origins, whole, written)))
+
+    def _pipe_table(self, t: Table, rows: list, written: list) -> str:
+        """The pipe table of `rows` (the cell texts of the rows `written`). One whose row would be longer than
+        Read shows (LINE_CHARS, less two for each quote it is in) moves each cell over about half that below itself, as
+        "Cell <address>: <text>" (a sheet's own address, else the A1 of the rows written) with "(cell <address>
+        below)" in its place, then is cut into bands of columns that fit, each band after the first with the
+        table's first column again, each under a line naming its columns."""
+        if not rows:
+            return ""
+        ncols = max(map(len, rows))
+        width = limits.LINE_CHARS - 2 * self.quoted
+        if max(len(_pipe_row(r)) for r in rows) <= width:
+            return "\n".join([_pipe_row(rows[0]), "|".join("-" * ncols), *map(_pipe_row, rows[1:])])
+        m = _A1.fullmatch(t.origin)
+        r0, c0 = (int(m.group(2)) - 1, _column(m.group(1))) if m else (0, 0)
+        below, room = [], (width - 4) // 2  # a band of the first column and one other cell then fits
+        for k, row in enumerate(rows):
+            for c, s in enumerate(row):
+                if len(s) > room:
+                    at = _a1(r0 + written[k], c0 + c) if m else _a1(k, c)
+                    lead = f"Cell {at}: "
+                    below.append(lead + _esc_lines(self._fit(s, len(lead)), True))
+                    row[c] = f"(cell {at} below)"
+        wide = [max((len(r[c]) for r in rows if c < len(r)), default=0) + 1 for c in range(ncols)]
+        bands, a = [], 0
+        while a < ncols:
+            b, used = a, 2 + (wide[0] if a else 0)
+            while b < ncols and (b == a or used + wide[b] <= width):
+                used += wide[b]
+                b += 1
+            bands.append((a, b))
+            a = b
+
+        def name(c):
+            return _a1(0, c0 + c)[:-1] if m else str(c + 1)
+        parts = []
+        for a, b in bands:
+            keep = ([0] if a else []) + list(range(a, b))
+            cut = [[r[c] if c < len(r) else "" for c in keep] for r in rows]
+            body = [_pipe_row(cut[0]), "|".join("-" * len(keep)), *map(_pipe_row, cut[1:])]
+            if len(bands) > 1:
+                span = f"{name(a)}-{name(b - 1)}" if b - a > 1 else name(a)
+                with_first = f", with {'column ' if not m else ''}{name(0)}" if a else ""
+                body.insert(0, f"Columns {span} of {name(0)}-{name(ncols - 1)}{with_first}")
+            parts.append("\n".join(body))
+        return "\n\n".join(parts + ["\n".join(below)] * bool(below))
 
     @staticmethod
     def _merged(t: Table, origins, whole, written) -> list:
@@ -1279,7 +1338,8 @@ class _Render:
                         continue
                     if not s and nid not in self.marked:
                         continue
-                    lines.append(_esc_lines(f"[^{self.note_no[nid]}]: {s}".rstrip(), True))
+                    mark = f"[^{self.note_no[nid]}]: "
+                    lines.append((mark + _esc_lines(self._fit(s, len(mark)), True)).rstrip())
             if referenced_done:
                 break
             for nid in notes:  # unreferenced ones follow, in insertion order
