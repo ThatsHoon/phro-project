@@ -48,8 +48,18 @@ def _codec(cp) -> str:
     return CODEPAGES.get(cp) or (f"cp{cp}" if cp else "")
 
 
+def filetime(ticks) -> str:
+    """A FILETIME (100 ns since 1601) as an RFC 5322 date, "" for none."""
+    try:
+        when = EPOCH + timedelta(microseconds=ticks // 10)
+    except OverflowError:
+        return ""
+    return utils.format_datetime(when) if when.year > 1601 else ""
+
+
 class _Store:
-    """The properties of one storage of `cf` (its path prefix `base`), its 8-bit strings in codec `codec`."""
+    """The properties of one storage of `cf` (its path prefix `base`), its 8-bit strings in codec `codec`. Outlook
+    reads a message from any store of this shape: its recipients, attachments, attached message and OLE object."""
 
     def __init__(self, cf, base, head, codec=""):
         self.cf, self.base, self.codec, self.fixed = cf, base, codec, {}
@@ -69,9 +79,9 @@ class _Store:
     def stream(self, pid, typ) -> str:
         return f"{self.base}__substg1.0_{pid:04X}{typ:04X}"
 
-    def size(self, pid, typ) -> int:
+    def size(self, pid) -> int:
         try:
-            return self.cf.size(self.stream(pid, typ)) if self.cf.exists(self.stream(pid, typ)) else 0
+            return self.cf.size(self.stream(pid, BINARY)) if self.cf.exists(self.stream(pid, BINARY)) else 0
         except (KeyError, CfbError):
             return 0
 
@@ -91,13 +101,22 @@ class _Store:
 
     def time(self, pid) -> str:
         typ, v = self.fixed.get(pid, (0, b""))
-        if typ != TIME:
-            return ""
-        try:
-            when = EPOCH + timedelta(microseconds=struct.unpack("<Q", v)[0] // 10)
-        except OverflowError:
-            return ""
-        return utils.format_datetime(when) if when.year > 1601 else ""
+        return filetime(struct.unpack("<Q", v)[0]) if typ == TIME else ""
+
+    def recipients(self) -> list:
+        return [_Store(self.cf, r, CHILD, self.codec) for r in _children(self.cf, self.base, RECIP)]
+
+    def attachments(self) -> list:
+        return [_Store(self.cf, a, CHILD, self.codec) for a in _children(self.cf, self.base, ATTACH)]
+
+    def inner(self):
+        """The message attached as this attachment's object, None for none."""
+        return _Store(self.cf, self.base + INNER, ATTACHED) if self.cf.exists(self.base + INNER + PROPS) else None
+
+    def ole(self):
+        """The OLE object stored as this attachment's object, for embedded.storage; None for none."""
+        view = _View(self.cf, self.base + INNER)
+        return view if view.names() else None
 
 
 def _children(cf, base, kind) -> list:
@@ -140,18 +159,17 @@ class _View:
         return self.cf.read(self.base + name)
 
 
-class _Outlook(mail.Mail):
-    def message(self, cf, base, head) -> Doc:
-        top = _Store(cf, base, head)
+class Outlook(mail.Mail):
+    def message(self, top) -> Doc:
         top.codec = _codec(top.int(0x3FFD) or top.int(0x3FDE))
         doc = Doc(title=mail.one(top.text(0x0037))[:mail.MAX_TITLE])
-        props = [(label, v) for label, v in self.fields(cf, base, top) if v]
+        props = [(label, v) for label, v in self.fields(top) if v]
         cls = mail.one(top.text(0x001A))
         if cls and not cls.upper().startswith(NOTE):
             props.append(("message class", cls))
         if props:
             doc.meta["properties"] = props
-        atts = [_Store(cf, a, CHILD, top.codec) for a in _children(cf, base, ATTACH)]
+        atts = top.attachments()
         self.cids = {c: a for a in atts if a.int(0x3705) not in (5, 6) and (c := mail.cid(a.text(0x3712)))}
         doc.blocks.extend(self.body(top))
         for a in atts:
@@ -160,15 +178,14 @@ class _Outlook(mail.Mail):
         doc.notes.update(self.notes)
         return doc
 
-    def fields(self, cf, base, top):
+    def fields(self, top):
         sent = top.text(0x007D)
         sent = HeaderParser(policy=policy.default).parsestr(sent) if sent else None
         mine = {"from": _address(top.text(0x0C1A) or top.text(0x0042),
                                  _smtp(top.text(0x5D01), top.text(0x0C1F), top.text(0x5D02), top.text(0x0065))),
                 "reply to": top.text(0x0050), "date": top.time(0x0039) or top.time(0x0E06)}
         lists = {"to": [], "cc": [], "bcc": []}
-        for r in _children(cf, base, RECIP):
-            r = _Store(cf, r, CHILD, top.codec)
+        for r in top.recipients():
             who = _address(r.text(0x3001), _smtp(r.text(0x39FE), r.text(0x3003)))
             if who:
                 lists[KINDS.get((r.int(0x0C15) or 1) & 0xFF, "to")].append(who)
@@ -224,19 +241,20 @@ class _Outlook(mail.Mail):
     def attached(self, a, out):
         method = a.int(0x3705)
         name = mail.one(a.text(0x3707) or a.text(0x3704) or a.text(0x3001))
-        if method == 5 and a.cf.exists(a.base + INNER + PROPS):
-            got = self.embedded(lambda own, path: _Outlook(own).message(a.cf, a.base + INNER, ATTACHED), b"", "",
-                                "message")
+        inner = a.inner() if method == 5 else None
+        if inner is not None:
+            got = self.embedded(lambda own, path: Outlook(own).message(inner), b"", "", "message")
             if got is not None:
                 out.extend(got)
                 return
             out.append(mail.attached_line(name or "message", None, "application/vnd.ms-outlook"))
             self.ctx.skipped["object"] += 1
             return
-        if method == 6 and any(True for _ in _View(a.cf, a.base + INNER).names()):
-            return self.ole(_View(a.cf, a.base + INNER), name, out)
+        view = a.ole() if method == 6 else None
+        if view is not None:
+            return self.ole(view, name, out)
         kind = (a.text(0x370E).lower() or mimetypes.guess_type(name)[0] or "application/octet-stream").strip()
-        size = a.size(0x3701, BINARY)
+        size = a.size(0x3701)
         data = a.binary(0x3701, limits.EMBED_BYTES)
         self.attach(name, kind, data, size, out, lambda: mail.decode(data or b"", ""))
 
@@ -264,6 +282,6 @@ def parse(path, ctx) -> Doc:
         raise ReadError("damaged", "not an Outlook message")
     with Compound(path) as cf:
         if cf.exists(PROPS):
-            return _Outlook(ctx).message(cf, "", TOP)
+            return Outlook(ctx).message(_Store(cf, "", TOP))
         other = cfb_route.route(cf, "msg", "not an Outlook message")
     return cfb_route.parse(other, path, ctx)
