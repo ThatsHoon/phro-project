@@ -353,6 +353,13 @@ def test_drawings_and_publications_stop_at_the_time_limit():
                                            list(enumerate(words(str), 1)))))
 
 
+def test_a_vsd_chunks_items_stop_at_the_time_limit_without_a_record_cut():
+    from reader.formats import vsd
+    r = vsd._Reader(b"", 11, stopping(2))
+    assert r.take(5) == 5 and r.take(5) == 0 and r.take(1) == 0, r.items
+    assert r.ctx.skipped["time"] == 1 and not r.ctx.skipped["record"], r.ctx.skipped
+
+
 def test_databases_stop_at_the_time_limit():
     import jet_fix as jf
     cut_mid("mdb", at("a.mdb", jf.jet_db(1, [jf.Tbl(t, [jf.Col("ID", jf.LONG)], [[1]]) for t in words(str)])))
