@@ -39,6 +39,7 @@ _PAGE_HEAD = re.compile(r"^## Page (\d+)(?::|$)")
 LOST = (
     (("section",), "section", "sections"),
     (("chapter", "spine"), "chapter", "chapters"),
+    (("message",), "message", "messages"),
     (("slide",), "slide", "slides"),
     (("sheet",), "sheet", "sheets"),
     (("page",), "page", "pages"),
@@ -831,6 +832,8 @@ class _Render:
             head = f"## Master page: {title}"
         elif s.kind == "repeated":
             head = f"## On {title}"
+        elif s.kind == "message":
+            head = f"## Message {s.number}" + (f": {title}" if title else "")
         elif s.kind == "page" and s.number is not None:
             head = f"## Page {s.number}" + (f": {title}" if title else "")
             self.page_at = s.number

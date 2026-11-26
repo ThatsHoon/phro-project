@@ -164,8 +164,9 @@ def looks_like_text(path):
 
 
 def _is_mail(path):
-    """True for an .eml, .mht, .mhtml or .msg that starts as an Internet message does (`mail.starts`)."""
-    if reader.ext_of(path) not in ("eml", "mht", "mhtml", "msg"):
+    """True for an .eml, .mht, .mhtml, .msg, .mbox or .mbx that starts as an Internet message or a mailbox
+    does (`mail.starts`)."""
+    if reader.ext_of(path) not in ("eml", "mht", "mhtml", "msg", "mbox", "mbx"):
         return False
     try:
         with open(path, "rb") as f:
