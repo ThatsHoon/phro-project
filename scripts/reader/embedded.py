@@ -27,7 +27,7 @@ workbook over its one sheet_grid.Budget, the tables of all of them charged, copi
 OOXML package keeps its objects as parts a relationship names (`Parts`), each read once; a part it holds and does
 not read is UNREAD, which a caller counts under object as it does a "bad" one, while a relationship that names no
 part inside the package is None, a link. An RTF `\\objdata` holds an OLE1 object whose native data is the file
-(`ole1_native`).
+(`ole1_native`). The picture an object keeps for display is `presentation`.
 
 An object inside an object is read under the same `Objects`, EMBED_DEPTH levels at most: a compound file's `Package`
 (Office), `package_stream` or `EmbeddedOdf` (LibreOffice) stream, which holds the object's own file, and the
@@ -52,7 +52,7 @@ import copy
 import struct
 import time
 
-from . import limits
+from . import images, limits, metafile, officeart
 from .containers import vba
 from .containers.cfb import CfbError, Compound, is_cfb
 from .containers.zipx import Package, charged
@@ -62,6 +62,7 @@ from .model import Cell, Context, Doc, Equation, NoteRef, Para, Quote, Section, 
 NATIVE = "Equation Native"
 _PACKAGES = ("Package", "package_stream", "EmbeddedOdf")
 _COMP_OBJ = "\x01CompObj"
+_PRESENTATION, _CF_DIB = "\x02OlePres000", 8
 _COMP_OBJ_MAX = 4096  # bytes of a CompObj stream read to find MS Graph's ProgID
 _SKIP = ("damaged", "too_large", "unsupported", "encrypted")
 _NONE = frozenset()
@@ -229,6 +230,38 @@ def ole1_native(data: bytes) -> bytes | None:
     except struct.error:
         return None
     return bytes(data[at + 4:at + 4 + size])
+
+
+def presentation(data: bytes) -> bytes | None:
+    """The picture compound file `data`, an OLE object, keeps for display: its \x02OlePres000 ([MS-OLEDS] 2.3.4: a
+    ClipboardFormatOrAnsiString, the target device's size and bytes, aspect, lindex, advf, a reserved u32, width and
+    height, then the data's size and the data). A DIB (CF_DIB) comes as a BMP, a metafile as it is, whatever format
+    the stream names (Excel names CF_ENHMETAFILE over a WMF); None for no stream, no format, other data, and a
+    metafile whose every record was read and none draws (an empty equation's)."""
+    try:
+        with Compound(data) as cf:
+            if not cf.exists(_PRESENTATION):
+                return None
+            body = cf.read(_PRESENTATION)
+        mark = struct.unpack_from("<I", body)[0]
+        fmt = struct.unpack_from("<I", body, 4)[0] if mark >= 0xFFFFFFFE else None
+        at = 8 if fmt is not None else 4 + mark
+        at += max(struct.unpack_from("<I", body, at)[0], 4)
+        size = struct.unpack_from("<I", body, at + 24)[0]
+    except (CfbError, ReadError, struct.error):
+        return None
+    pic = body[at + 28:at + 28 + size]
+    if not mark or not size or len(pic) < size:
+        return None
+    if fmt == _CF_DIB:
+        return officeart.dib_to_bmp(pic)
+    if images.sniff(pic) not in ("wmf", "emf"):
+        return None
+    try:
+        drawn = metafile.parse(pic)
+    except ReadError:
+        return pic
+    return pic if drawn.items or drawn.skipped or drawn.damaged else None
 
 
 def read(data: bytes, ctx, sheets):
