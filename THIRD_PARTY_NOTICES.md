@@ -230,7 +230,7 @@ SOFTWARE.
 
 ## rhwp
 
-Ported: the per-item BinData compression bit, the control-character classes, the DRM sniff, the track-changes ViewText preference and the range-tag kinds in `scripts/reader/formats/hwp.py`; ViewText decoding in `scripts/reader/formats/hwp_records.py`; the Hancom-native OLE chart (probe, data grid, series orientation, title and chart type) in `scripts/reader/formats/hwp_chart.py`.
+Ported: the per-item BinData compression bit, the control-character classes, the DRM sniff, the track-changes ViewText preference and the range-tag kinds in `scripts/reader/formats/hwp.py`; ViewText decoding in `scripts/reader/formats/hwp_records.py`; the Hancom-native OLE chart (probe, data grid, series orientation, title and chart type) in `scripts/reader/formats/hwp_chart.py`; the HWP 3.x special-character sizes, the drawing object tree (frame and common headers, per-type details, a shape's text box paragraph list), the araea as old-Hangul jamo, Hancom's private symbol and hanja code ranges and the default outline formats (`src/parser/hwp3/mod.rs`, `drawing.rs`, `johab.rs`, `outline_numbering.rs`) in `scripts/reader/formats/hwp3.py`.
 
 ```
 MIT License
@@ -1482,6 +1482,12 @@ necessary.  Here is a sample; alter the names:
 
 That's all there is to it!
 ```
+
+## Hancom HWP 3.0 file format document
+
+`scripts/reader/formats/hwp3.py` reads HWP 3.x files by the layout in Hancom's published document 한글문서파일구조3.0. Hancom's terms ask products built from it to carry this notice:
+
+본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 
 ## rtfparserkit
 

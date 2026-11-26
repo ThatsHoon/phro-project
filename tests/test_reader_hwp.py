@@ -916,11 +916,11 @@ def test_hwp_zip_is_hwpx():
     assert (out / "out.md").read_text(encoding="utf-8") == "하나\n"
 
 
-def test_hwp3():
+def test_hwp3_cut_short():
     p = tmp() / "old.hwp"
     p.write_bytes(b"HWP Document File V3.00 \x1a\x01\x02\x03\x04\x05" + bytes(200))
-    e = denied(p, "unsupported")
-    assert e.detail == "hwp 3.x"
+    e = denied(p, "damaged")
+    assert e.detail == "hwp 3.x file cut short"
 
 
 def test_password():
