@@ -294,7 +294,26 @@ def test_pivot_view_names_its_range_and_values_and_unread_facts_are_counted():
     doc, ctx = book([{"name": "S", "cells": {(0, 0): "x"}, "records": [view, item, bare, *unread]}])
     assert texts(doc.blocks[0].blocks)[1:] == ["Pivot PivotSales A3:B7: values Sum of Amount", "Pivot: 피벗 D10:E13"], \
         doc.blocks[0].blocks
-    assert ctx.skipped == {"fact": 2, "record": 1}, ctx.skipped
+    assert ctx.skipped == {"fact": 1, "record": 2}, ctx.skipped
+
+
+def feat(rt, r1, r2, c1, c2, name, heads=1, totals=0, tid=1):
+    """A FEAT11 or FEAT12 table (xlrd's layout: FrtRefHeaderU, isf 5, the range again, TableFeatureType)."""
+    ref = struct.pack("<4H", r1, r2, c1, c2)
+    wide = any(ord(ch) > 255 for ch in name)
+    head = struct.pack("<HH", rt, 1) + ref + struct.pack("<HBiHiH", 5, 0, 0, 1, 0, 0) + ref
+    fixed = struct.pack("<6i2Hi4i", 0, tid, heads, totals, 2, 64, 0, 0, 0, 0, 0, 0, 0) + bytes(16)
+    text = struct.pack("<HB", len(name), wide) + name.encode("utf-16-le" if wide else "latin-1")
+    return rec(rt, head + fixed + text + struct.pack("<H", 0))
+
+
+def test_tables_are_named_with_their_range_and_rows():
+    records = [feat(0x0872, 0, 9, 0, 2, "Sales", totals=1), feat(0x0878, 0, 9, 0, 2, "Sales", totals=1),
+               feat(0x0878, 11, 14, 4, 5, "판매", heads=0, tid=2)]
+    doc, ctx = book([{"name": "S", "cells": {(0, 0): "x"}, "records": records}])
+    assert texts(doc.blocks[0].blocks)[1:] == ["Table Sales A1:C10: header row 1; totals row 10",
+                                               "Table 판매 E12:F15: no header row"], doc.blocks[0].blocks
+    assert not ctx.skipped, ctx.skipped
 
 
 def test_hyperlink_with_a_location_keeps_its_file():
