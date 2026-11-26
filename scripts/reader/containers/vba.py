@@ -14,11 +14,13 @@ MODULEOFFSET 0x0031 (where the source's compressed container starts in the strea
 procedure's VB_Description, and a module with no other line is not listed. One document reads at most VBA_MODULES
 modules and spends at most VBA_BYTES bytes on them, the larger of what a container gives and what was scanned
 for it, its dir streams and a container that fails part way included, all its projects together. A module past
-either, one whose stream is over EMBED_BYTES, does not decompress or gives nothing, one the dir leaves without its
-end record and one it announces and does not hold is counted under vba_module. A project whose `dir` cannot be
-read or gives none of the modules it announces, and one met after the budget is spent, is named under vba, as a
-project never read was. `compound` hands a compound file's own project to `Context.vba` and `package` reads the projects of a
-zip package; reader.parse puts `Context.vba` in the Doc's meta for markdown to list and write under assets/vba.
+either, one whose stream is over EMBED_BYTES, does not decompress or gives nothing, one whose offset is at or past
+its stream's end, one naming a stream an earlier module of its project read (never read twice), one the dir leaves
+without its end record and one it announces and does not hold is counted under vba_module. A project whose `dir`
+cannot be read or gives none of the modules it announces, and one met after the budget is spent, is named under vba,
+as a project never read was. `compound` hands a compound file's own project to `Context.vba` and `package` reads the
+projects of a zip package; reader.parse puts `Context.vba` in the Doc's meta for markdown to list and write under
+assets/vba.
 """
 import codecs
 import re
@@ -173,12 +175,13 @@ def compound(cf, ctx, *prefixes):
 
 def package(pkg, ctx) -> list:
     """The modules of every vbaProject.bin of zip package `pkg`. One that is no compound file, is over EMBED_BYTES,
-    holds no project or comes after the budget is spent is named under vba."""
+    holds no project or comes after the budget is spent is named under vba. One that gives no module is charged its
+    bytes to VBA_BYTES, as what was scanned for nothing."""
     out = []
     for name in pkg.names:
         if name.rsplit("/", 1)[-1].lower() != "vbaproject.bin":
             continue
-        got = None
+        got, data = None, b""
         try:
             if not _spent(ctx) and pkg.size(name) <= limits.EMBED_BYTES:
                 data = pkg.read(name)
@@ -190,6 +193,8 @@ def package(pkg, ctx) -> list:
         except ReadError as e:
             if e.kind not in ("damaged", "too_large"):
                 raise
+        if not got:
+            ctx.vba_bytes += len(data)
         if got is None:
             ctx.skipped["vba"] = 1
         else:
@@ -220,7 +225,7 @@ def modules(cf, prefix: str, ctx) -> list | None:
         ctx.skipped["vba"] = 1
     elif max(lost, told - len(entries)) > 0:
         ctx.skipped["vba_module"] += max(lost, told - len(entries))
-    out = []
+    out, used = [], set()
     for k, m in enumerate(entries):
         if ctx.vba_modules >= limits.VBA_MODULES or _spent(ctx) or ctx.late():
             ctx.skipped["vba_module"] += len(entries) - k
@@ -228,8 +233,10 @@ def modules(cf, prefix: str, ctx) -> list | None:
         ctx.vba_modules += 1
         stream = prefix + "VBA/" + (m["stream"] or m["name"])
         try:
-            if m["offset"] is None or not cf.exists(stream):
+            if m["offset"] is None or stream.upper() in used or not cf.exists(stream) \
+                    or m["offset"] >= cf.size(stream):
                 raise ValueError("no stream")
+            used.add(stream.upper())
             raw = _unpack(cf, stream, m["offset"], ctx)
         except _UNREAD:
             ctx.skipped["vba_module"] += 1
