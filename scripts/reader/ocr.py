@@ -15,7 +15,7 @@ import struct
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -44,7 +44,8 @@ class OcrPage:
     reported, `engine` and `version` the ids that key caches. An engine that deskews the bitmap before reading it
     gives its word boxes in the deskewed frame, which the layout keeps, and `ink`: the same boxes (x, y, w, h) in the
     bitmap's own pixels, one per word, which the unread ink is measured with. None when the word boxes are those.
-    `psm` is the Tesseract page segmentation mode the page was read at, None for another engine."""
+    `psm` is the Tesseract page segmentation mode the page was read at, None for another engine. `agree` is the
+    `agreement` of a picture read with the check read `read_page` made of the same bitmap, None when not checked."""
     w: int
     h: int
     words: list[Word]
@@ -54,6 +55,7 @@ class OcrPage:
     version: str
     ink: list[tuple[int, int, int, int]] | None = None
     psm: int | None = None
+    agree: float | None = None
 
 
 # ---- engines ---------------------------------------------------------------------------------------------------------
@@ -157,6 +159,21 @@ def junk_share(page: OcrPage) -> float:
     return sum(1 for c in chars if not (_good(c) or c in _PUNCT)) / len(chars)
 
 
+def _pairs(page: OcrPage) -> Counter:
+    """The pairs of adjacent good characters (Hangul syllables, Latin letters, digits) within each word, the others
+    dropped first."""
+    words = ("".join(c for c in w.text if _good(c)) for w in page.words)
+    return Counter(w[i:i + 2] for w in words for i in range(len(w) - 1))
+
+
+def agreement(page: OcrPage, other: OcrPage) -> float | None:
+    """The share of `page`'s in-word character pairs (`_pairs`) that `other` also holds, counted with multiplicity;
+    None when `page` has none."""
+    mine, theirs = _pairs(page), _pairs(other)
+    n = sum(mine.values())
+    return sum(min(k, theirs[p]) for p, k in mine.items()) / n if n else None
+
+
 def _score(page: OcrPage) -> tuple[float, float, int]:
     """Decision 11: good characters (Hangul syllables, Latin letters, digits) times (1 - junk share). Ties go to the
     lower junk share, then to more words."""
@@ -231,6 +248,21 @@ def _read_once(g: Gray, eng: Engines, deadline: float, doubt, latin: bool = Fals
     return page, False
 
 
+def _checked(page: OcrPage, g: Gray, eng: Engines, deadline: float) -> OcrPage:
+    """A Korean Windows engine's read of a picture that is not Latin and would keep text (`picture_kept`), with its
+    `agree` from Tesseract kor+eng's read of `g` at OCR_CHECK_PSM when that read has OCR_CHECK_WORDS words: the
+    engine reads screen text too small for it as other Hangul, with no confidence to drop the words by, and a second
+    engine garbles such text another way. The page as it is otherwise, without Tesseract kor, or when time is up."""
+    tess = eng.tess
+    if not eng.win_korean or page.engine != eng.win.engine or tess is None or "kor" not in tess.langs \
+            or latin_share(page) >= limits.OCR_LATIN or picture_kept(page) is None:
+        return page
+    check = _tess_read(tess, g, ("kor", "eng"), limits.OCR_CHECK_PSM, deadline)
+    if check is None or len(check.words) < limits.OCR_CHECK_WORDS:
+        return page
+    return replace(page, agree=agreement(page, check))
+
+
 @dataclass
 class Reading:
     """`read_page`'s result: the page, whether it calls for the Korean hint (decision 13), and for a page its rules
@@ -293,7 +325,8 @@ def read_page(g: Gray, eng: Engines, deadline: float, kind: str, dpi: float = li
 
     `kind` is one of KINDS: "page", "picture", or "latin-picture", a picture of a document whose own text is Latin;
     `dpi` is the bitmap's resolution, which the rules are found at. A picture is read once (decision 11), a
-    "latin-picture" as `_read_once` reads one with `latin`.
+    "latin-picture" as `_read_once` reads one with `latin`, and a "picture" a Korean Windows engine read is then
+    checked (`_checked`).
 
     A page whose 0-degree pass has a junk share over OCR_JUNK is read again turned clockwise by 180, 90 and 270
     degrees, in that order, while time is left; the search stops at the first turn whose pass has words and a junk
@@ -311,6 +344,8 @@ def read_page(g: Gray, eng: Engines, deadline: float, kind: str, dpi: float = li
         raise ValueError(f"kind {kind!r}")
     if kind in PICTURES:
         page, hint = _read_once(g, eng, deadline, lambda p: picture_kept(p) is None, kind == "latin-picture")
+        if page is not None and kind == "picture" and eng.win is not None:
+            page = _checked(page, g, eng, deadline)
         return None if page is None else Reading(page, hint)
     measure = _measurer(g, dpi)
 
@@ -437,9 +472,12 @@ def judge(page: OcrPage, un: Unread) -> Verdict:
 
 def picture_kept(page: OcrPage) -> OcrPage | None:
     """A picture's read without the words whose confidence is under OCR_LOW_WORD (a read with no confidence keeps them
-    all); None, the picture doubtful, when fewer than OCR_MIN_WORDS (of a read that had them) or under half of the words
-    are left, or the junk share of those left passes OCR_JUNK. The page signals (mean confidence, low share, slope) are
-    not a picture's: a few words on a drawing pass them by one bad word."""
+    all); None, the picture doubtful, when its check read holds under OCR_AGREE of it (`OcrPage.agree`), when fewer
+    than OCR_MIN_WORDS (of a read that had them) or under half of the words are left, or the junk share of those left
+    passes OCR_JUNK. The page signals (mean confidence, low share, slope) are not a picture's: a few words on a drawing
+    pass them by one bad word."""
+    if page.agree is not None and page.agree < limits.OCR_AGREE:
+        return None
     keep = [i for i, w in enumerate(page.words) if w.conf is None or w.conf >= limits.OCR_LOW_WORD]
     if len(keep) < min(limits.OCR_MIN_WORDS, len(page.words)) or 2 * len(keep) < len(page.words):
         return None
@@ -466,7 +504,8 @@ _SOURCES = ("ocr.py", "ocr_layout.py", "ocr_pixels.py", "ocr_probe.py", "ocr_tes
 # the limits that shape what the worker answers (engine choice, rotation search, rules); the verdict thresholds
 # are not here, since `judge` runs again on every load
 _KEY_LIMITS = ("OCR_JUNK", "OCR_LATIN", "TESS_PSM_LATIN", "TESS_PSM_KOR", "OCR_RULE", "OCR_RULE_THICK",
-               "OCR_RULES_MAX", "OCR_DPI", "OCR_PAPER", "OCR_LIGHT_CELLS")
+               "OCR_RULES_MAX", "OCR_DPI", "OCR_PAPER", "OCR_LIGHT_CELLS", "OCR_CHECK_PSM", "OCR_CHECK_WORDS",
+               "OCR_LOW_WORD", "OCR_MIN_WORDS")
 
 
 @functools.cache
@@ -691,9 +730,9 @@ def _page_of(d) -> OcrPage:
         if not isinstance(ink, list) or len(ink) != len(words):
             raise ValueError("ink boxes")
         ink = [_box_of(b, _int) for b in ink]
-    psm = d.get("psm")
+    psm, agree = d.get("psm"), d.get("agree")
     return OcrPage(_int(d["w"]), _int(d["h"]), words, _num(d["angle"]), turn, _str(d["engine"]), _str(d["version"]),
-                   ink, None if psm is None else _int(psm))
+                   ink, None if psm is None else _int(psm), None if agree is None else _num(agree))
 
 
 def _unread_of(d) -> Unread | None:
