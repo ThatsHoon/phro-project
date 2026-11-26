@@ -87,7 +87,7 @@ def test_values_displayed():
 
 def test_value_hidden_by_format():
     md, _ = run([{"name": "S", "cells": {(0, 0): ("fmt", 5, ";;;"), (0, 1): "x"}}])
-    assert "5|x" not in md and "(1 hidden places left out)" in md, md
+    assert "5|x" not in md and "(1 hidden place left out)" in md, md
     md, _ = run([{"name": "S", "cells": {(0, 0): ("fmt", 5, ";;;"), (0, 1): "x"}}], hidden=True)
     assert "5" in md.replace("A1:B1", ""), md
 
@@ -494,7 +494,7 @@ def test_lost_string_after_formula():
 def test_very_hidden_sheet():
     sheets = [{"name": "Open", "cells": {(0, 0): "shown"}}, {"name": "Deep", "state": 2, "cells": {(0, 0): "buried"}}]
     md, _ = run(sheets)
-    assert "shown" in md and "buried" not in md and "(1 hidden places left out)" in md, md
+    assert "shown" in md and "buried" not in md and "(1 hidden place left out)" in md, md
     md, _ = run(sheets, hidden=True)
     assert "buried" in md, md
 

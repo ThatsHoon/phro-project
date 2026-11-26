@@ -23,7 +23,7 @@ _MARK = re.compile(r" {0,3}(?:#|>|[-*+] |\d+\. )")  # _LINE_START where a broken
 _NEWLINE = re.compile(r"\r\n?|\n")  # what ends a markdown line (_normalize turns a CR into LF)
 _TITLE_BREAK = re.compile(r"[\r\n\t]")  # a heading title's line breaks (and tabs) become spaces...
 _TITLE_DROP = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")  # ...and its other controls go
-_HIDDEN_LINE = re.compile(r"^\((\d+) hidden places left out\)$")
+_HIDDEN_LINE = re.compile(r"^\((\d+) hidden places? left out\)$")
 _LETTER = re.compile(r"[^\W\d_]")
 _LATIN_LETTER = re.compile(r"[^\W\d_\u0250-\u1dff\u1f00-\U0010ffff]")  # ocr._latin: under U+0250, or U+1E00-1EFF
 _TRUNC = "(output truncated at 20 MB)"
@@ -1199,9 +1199,9 @@ class _Render:
                 top.append("# " + title)
         status = []
         if self.hidden_count:
-            status.append(f"({self.hidden_count} hidden places left out)")
+            status.append(f"({self.hidden_count} hidden place{'' if self.hidden_count == 1 else 's'} left out)")
         if self.too_deep:
-            status.append(f"({self.too_deep} places nested too deeply left out)")
+            status.append(f"({self.too_deep} place{'' if self.too_deep == 1 else 's'} nested too deeply left out)")
         if self.late and limits.READ_REST not in self.unread:
             self.unread.append(limits.READ_REST)
         if self.unread:

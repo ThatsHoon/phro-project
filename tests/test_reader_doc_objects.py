@@ -232,7 +232,7 @@ def test_object_in_hidden_text():
             pic = [Image(EMF if preview is EMF_PREVIEW else PNG, hidden=kind, codepage="cp1252")] if preview else []
             assert d.blocks == [Para([Text("a")])] + pic and ctx.skipped == {lost: 1}, (objs, d.blocks, ctx.skipped)
     p = embed_doc(eq, text="a" + EMBED + "\r", props=sp(VANISH))
-    assert md(p) == "(1 hidden places left out)\n\na\n", md(p)
+    assert md(p) == "(1 hidden place left out)\n\na\n", md(p)
     assert md(p, hidden=True) == "a(hidden: $\\frac{a}{b}$)\n", md(p, hidden=True)
 
 

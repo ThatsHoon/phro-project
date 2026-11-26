@@ -307,7 +307,7 @@ def test_vanish_and_del():
     shown = md(docm(body, st, STYLES_REL), hidden=True)
     assert "secret" in shown and "gone" in shown
     out2 = md(docm('<w:p><w:r><w:rPr><w:rStyle w:val="Hid"/></w:rPr><w:t>zz</w:t></w:r></w:p>', st, STYLES_REL))
-    assert "(1 hidden places left out)" in out2 and "zz" not in out2
+    assert "(1 hidden place left out)" in out2 and "zz" not in out2
 
 
 def test_tracked_changes_say_what_and_who():
@@ -319,7 +319,7 @@ def test_tracked_changes_say_what_and_who():
             '<w:moveTo w:id="4" w:author="Sarah"><w:r><w:t>moved</w:t></w:r></w:moveTo>'
             '<w:r><w:t xml:space="preserve"> est </w:t></w:r><w:ins w:id="5"><w:r><w:t>anon</w:t></w:r></w:ins></w:p>')
     p = docm(body)
-    assert md(p) == ("(1 hidden places left out)\n\nelit (inserted by Kyle Reese: insert **this**) fringilla, "
+    assert md(p) == ("(1 hidden place left out)\n\nelit (inserted by Kyle Reese: insert **this**) fringilla, "
                      "(inserted by Sarah: moved) est (inserted: anon)\n"), md(p)
     assert "fringilla, (deleted by Sarah: bibendum )(inserted by Sarah: moved)" in md(p, hidden=True), md(p, hidden=True)
 
@@ -692,14 +692,14 @@ def test_docx_group_hidden_members():
     t = _mermaid(doc)
     assert mermaid_ok(t) and t == 'flowchart TD\n  n1["Start"]\n  n1 --> n2', t
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
-    assert "Secret" not in out and "(1 hidden places left out)" in out, out
+    assert "Secret" not in out and "(1 hidden place left out)" in out, out
     assert "Secret" in markdown.render(doc, tmp() / "a", True, ctx.skipped)
     # so is every member of a hidden nested group
     inner = f'<wpg:grpSp><wpg:cNvPr id="7" name="g" hidden="1"/>{_wbox(2, 0, 1500, "Secret")}</wpg:grpSp>'
     group = _wgp(_wbox(1, 0, 0, "Start") + inner + _wlink(3, 1, 2))
     doc, ctx = parse(docm(f'<w:p><w:r><w:t>lead</w:t></w:r>{_anchored(group, P("x"))}</w:p>'))
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
-    assert _mermaid(doc) == t and "Secret" not in out and "(1 hidden places left out)" in out, out
+    assert _mermaid(doc) == t and "Secret" not in out and "(1 hidden place left out)" in out, out
     # a group in a vanished run: every member is hidden, so nothing joins and nothing shows
     group = _wgp(_wbox(1, 0, 0, "Start") + _wbox(2, 0, 1500, "End") + _wlink(3, 1, 2))
     run = _anchored(group, P("x")).replace("<w:r>", "<w:r><w:rPr><w:vanish/></w:rPr>", 1)

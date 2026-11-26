@@ -105,20 +105,20 @@ def test_heading_by_outline():
 
 def test_hidden_text():
     p = doc_file([("a secret b\r", False)], chpx=[(2, 8, sp(VANISH, 1))])
-    assert md(p) == "(1 hidden places left out)\n\na  b\n"
+    assert md(p) == "(1 hidden place left out)\n\na  b\n"
     assert md(p, hidden=True) == "a (hidden: secret) b\n"
     # a hidden paragraph style hides its text; 129 shows a run again
     styles = [NORMAL, (0xFFE, 1, 0, "Hid", b"", sp(VANISH, 1))]
     q = doc_file([("zz\rok\r", False)], fc={1: doc_stsh(styles)}, papx=[(0, 3, u16(1))])
-    assert md(q) == "(1 hidden places left out)\n\nok\n"
+    assert md(q) == "(1 hidden place left out)\n\nok\n"
     r = doc_file([("zz\rok\r", False)], fc={1: doc_stsh(styles)}, papx=[(0, 3, u16(1))],
                  chpx=[(0, 1, sp(VANISH, 129))])
-    assert md(r) == "(1 hidden places left out)\n\nz\n\nok\n"
+    assert md(r) == "(1 hidden place left out)\n\nz\n\nok\n"
 
 
 def test_deleted_text():
     p = doc_file([("keep gone\r", False)], chpx=[(4, 9, sp(DELETED, 1))])
-    assert md(p) == "(1 hidden places left out)\n\nkeep\n" and "gone" in md(p, hidden=True)
+    assert md(p) == "(1 hidden place left out)\n\nkeep\n" and "gone" in md(p, hidden=True)
 
 
 def test_deleted_mark_joins():
@@ -149,7 +149,7 @@ def test_fast_saved_pieces():
     # Prm0 vanish (isprm 0x5C) and outline (isprm 0x78) on the piece that holds the paragraph mark
     hide = clx([0, 6, 12], [(DOC_EXTRA + 12, 1 << 8 | 0x5C << 1), (DOC_EXTRA, 0 << 8 | 0x78 << 1)])
     assert md(doc_file([], fc={33: hide}, word_extra=word_extra, ccp={"text": 12})) \
-        == "(1 hidden places left out)\n\n# WORLD\n"
+        == "(1 hidden place left out)\n\n# WORLD\n"
 
 
 def test_paragraph_mark_owns_the_papx():
@@ -192,7 +192,7 @@ def test_bold_after_emoji():
     assert md(doc_file([("ab", True), ("😀cd\r", False)], chpx=[(4, 6, sp(BOLD, 1))])) == "ab😀**cd**\n"
     assert md(doc_file([("a😀b\r", False)], chpx=[(1, 3, sp(BOLD, 1))])) == "a**😀**b\n"
     p = doc_file([("x😀y hid z\r", False)], chpx=[(5, 8, sp(VANISH, 1))])
-    assert md(p) == "(1 hidden places left out)\n\nx😀y  z\n"
+    assert md(p) == "(1 hidden place left out)\n\nx😀y  z\n"
 
 
 # ---- sprms, FKPs and the style sheet
@@ -343,7 +343,7 @@ def test_hidden_places_match_docx_runs():
     p = doc_file([("a bcde f\r", False)], chpx=[(2, 4, sp(VANISH, 1)), (4, 6, sp(VANISH, 1) + sp(BOLD, 1))])
     assert md(p).startswith("(2 hidden places left out)") and md(p, hidden=True) == "a (hidden: bc)(hidden: **de**) f\n"
     q = doc_file([("a bcde f\r", False)], chpx=[(2, 4, sp(DELETED, 1)), (4, 6, sp(DELETED, 1) + sp(BOLD, 1))])
-    assert md(q).startswith("(1 hidden places left out)")
+    assert md(q).startswith("(1 hidden place left out)")
     r = doc_file([("a bcde f\r", False)], chpx=[(2, 4, sp(VANISH, 1)), (4, 6, sp(DELETED, 1))])
     assert md(r).startswith("(2 hidden places left out)")
 
@@ -359,7 +359,7 @@ def test_tracked_changes_say_what_and_who():
     p = doc_file([("a new more old b\r", False)], fc=authors,
                  chpx=[(2, 6, sp(INSERTED, 1) + sp(IBST, 1)), (6, 10, sp(INSERTED, 1) + sp(IBST, 1) + sp(BOLD, 1)),
                        (11, 14, sp(DELETED, 1) + sp(IBST_DEL, 2) + sp(IBST, 2)), (15, 16, sp(INSERTED, 1) + sp(IBST, 9))])
-    assert md(p) == "(1 hidden places left out)\n\na (inserted by Kim: new **more**)  (inserted: b)\n", md(p)
+    assert md(p) == "(1 hidden place left out)\n\na (inserted by Kim: new **more**)  (inserted: b)\n", md(p)
     assert md(p, hidden=True) == "a (inserted by Kim: new **more**) (deleted by Lee: old) (inserted: b)\n", md(p, True)
     q = doc_file([("a new b\r", False)], chpx=[(2, 5, sp(INSERTED, 1) + sp(IBST, 1))])  # no SttbfRMark
     assert md(q) == "a (inserted: new) b\n", md(q)
@@ -369,17 +369,17 @@ def test_hidden_link_shows_no_url():
     text = "a \x13 HYPERLINK \"https://x.example\" \x14go\x15 b\r"
     p = doc_file([(text, False)], chpx=[(2, len(text) - 3, sp(DELETED, 1))])
     out, shown = md(p), md(p, hidden=True)
-    assert out == "(1 hidden places left out)\n\na  b\n" and "example" not in out + shown, (out, shown)
+    assert out == "(1 hidden place left out)\n\na  b\n" and "example" not in out + shown, (out, shown)
     q = doc_file([(text, False)])
     assert md(q) == "a [go](https://x.example) b\n"
 
 
 def test_hidden_heading_promotes_nothing():
     p = doc_file([("secret\rok\r", False)], papx=[(0, 7, u16(0) + sp(OUTLINE, 0))], chpx=[(0, 6, sp(VANISH, 1))])
-    assert md(p) == "(1 hidden places left out)\n\nok\n"
+    assert md(p) == "(1 hidden place left out)\n\nok\n"
     assert md(p, hidden=True) == "(hidden: secret)\n\nok\n"
     q = doc_file([("gone\x0bx\r", False)], chpx=[(0, 5, sp(DELETED, 1))])  # a deleted line break stays deleted
-    assert md(q) == "(1 hidden places left out)\n\nx\n"
+    assert md(q) == "(1 hidden place left out)\n\nx\n"
 
 
 # ---- complexity

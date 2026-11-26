@@ -139,7 +139,7 @@ def check_shapes(out, shown, ctx):
         assert "(hidden) SECRET-BOX" in out, out
         assert out.index("step one") < out.index("SECRET-BOX") < out.index("LATER-BOX"), out  # anchor order
     else:
-        assert "(1 hidden places left out)" in out, out
+        assert "(1 hidden place left out)" in out, out
     assert not ctx.skipped, dict(ctx.skipped)
 
 
@@ -328,7 +328,7 @@ def _plain_drawings():
     return [SHAPES, SHAPES + extra]
 
 
-_HID = "(1 hidden places left out)\n\n"
+_HID = "(1 hidden place left out)\n\n"
 _TOP = "## Sheet: S\n\nA1: cell\n\nHOW TO FILL\n\nstep one and two\n\n"
 _MORE = "\n\nBoxed\n\nrule\n\nGoal\n"
 _PLAIN = [  # what the reader wrote for these drawings before it read connectors: xlsx, xlsb; hidden left out, shown

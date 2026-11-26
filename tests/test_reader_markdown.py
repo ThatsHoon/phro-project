@@ -50,6 +50,8 @@ def test_hidden_count_line():
     doc = Doc(blocks=[P("x", hidden="hidden"), Para([Text("a"), Hidden([Text("b")], "deleted"), Text("c")])])
     assert R(doc).splitlines()[0] == "(2 hidden places left out)"
     assert R(doc).endswith("ac\n")
+    one = R(Doc(blocks=[P("x", hidden="hidden"), P("y")]))
+    assert one.splitlines()[0] == "(1 hidden place left out)" and markdown.stats(one)["hidden"] == 1, one
 
 
 def test_hidden_rows_and_sections_count():
@@ -75,7 +77,7 @@ def test_hidden_row_images_are_not_written():
         info = {}
         out = markdown.render(doc, d, info=info)
         assert "![" not in out and not any(d.iterdir()), (out, list(d.iterdir()))
-        assert info["images"] == 0 and out.startswith("(1 hidden places left out)"), out
+        assert info["images"] == 0 and out.startswith("(1 hidden place left out)"), out
 
 
 def test_image_count_is_linked_and_viewable():
@@ -91,7 +93,7 @@ def test_hidden_included():
                       Table([[c("h")], [c("v")], [c("w")]], hidden_rows=frozenset({1}))])
     out = R(doc, hidden=True)
     assert "(hidden) secret" in out and "(deleted: old)" in out
-    assert "## Slide 2: T (hidden)" in out and "(hidden) v" in out and "hidden places" not in out
+    assert "## Slide 2: T (hidden)" in out and "(hidden) v" in out and "hidden place" not in out
 
 
 def test_header_dedupe():
@@ -193,7 +195,7 @@ def test_one_column_sheet_table_keeps_a_line_for_every_row():
     doc = Doc(blocks=[Table([[c("a")], [c("")], [c("b", rowspan=2)], [], [c("e")]], origin="A1")])
     assert R(doc) == "a\n||\nb\n||\ne\n\nMerged: A3:A4\n", R(doc)
     doc = Doc(blocks=[Table([[c("a")], [c("h")], [c("")], [c("e")]], origin="B2", hidden_rows=frozenset({1}))])
-    assert R(doc) == "(1 hidden places left out)\n\na\n||\ne\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na\n||\ne\n", R(doc)
 
 
 def test_merge_over_a_hidden_row_is_named_by_the_rows_written():
@@ -311,23 +313,23 @@ def test_hidden_only_note_drops_its_visible_mark():
     # one hidden place; the next note takes number 1, and --hidden shows both mark and definition
     doc = Doc(blocks=[Para([Text("a"), NoteRef("h"), Text(" b"), NoteRef("v")])],
               notes={"h": [Para([Hidden([Text("secret")])])], "v": [P("seen")]})
-    assert R(doc) == "(1 hidden places left out)\n\na b[^1]\n\n[^1]: seen\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na b[^1]\n\n[^1]: seen\n", R(doc)
     assert R(doc, hidden=True) == "a[^1] b[^2]\n\n[^1]: (hidden: secret)\n[^2]: seen\n", R(doc, hidden=True)
     # a mark inside another note's definition goes too
     doc = Doc(blocks=[Para([Text("a"), NoteRef("v")])],
               notes={"v": [Para([Text("seen"), NoteRef("h")])], "h": [Para([Hidden([Text("secret")])])]})
-    assert R(doc) == "(1 hidden places left out)\n\na[^1]\n\n[^1]: seen\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na[^1]\n\n[^1]: seen\n", R(doc)
 
 
 def test_hidden_note_is_counted_once():
     # a hidden mark of a hidden-only note is the one hidden place; its skipped definition is not counted again
     doc = Doc(blocks=[Para([Text("a"), NoteRef("h", hidden="hidden"), Text(" c")])],
               notes={"h": [Para([Hidden([Text("note")])])]})
-    assert R(doc) == "(1 hidden places left out)\n\na c\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na c\n", R(doc)
     # the same when the mark sits inside a hidden run
     doc = Doc(blocks=[Para([Text("a"), Hidden([Text("b"), NoteRef("h")]), Text(" c")])],
               notes={"h": [Para([Hidden([Text("note")])])]})
-    assert R(doc) == "(1 hidden places left out)\n\na c\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na c\n", R(doc)
     # the same when the mark sits in a hidden block, a hidden sheet's section, or a hidden table row or column
     note = {"h": [Para([Hidden([Text("note")])])]}
     marked = Para([Text("b"), NoteRef("h")])
@@ -339,11 +341,11 @@ def test_hidden_note_is_counted_once():
                          Table([[Cell([P("x")]), Cell([marked])]], hidden_cols=frozenset({1}))):
         doc = Doc(blocks=[P("a"), hidden_block], notes=dict(note))
         out = R(doc)
-        assert out.startswith("(1 hidden places left out)\n\na\n"), (hidden_block, out)
+        assert out.startswith("(1 hidden place left out)\n\na\n"), (hidden_block, out)
         assert "[^" not in out, out
     # an unreferenced hidden-only note is still counted, once
     doc = Doc(blocks=[P("a")], notes={"h": [Para([Hidden([Text("note")])])]})
-    assert R(doc) == "(1 hidden places left out)\n\na\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na\n", R(doc)
 
 
 def test_many_notes_render_fast():
@@ -449,7 +451,7 @@ def test_nested_hidden_rows():
     inner = Table([[c("a")], [c("SECRET")], [c("b")]], hidden_rows=frozenset({1}))
     doc = Doc(blocks=[Table([[Cell([inner]), c("z")]])])
     out = R(doc)
-    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden places left out)" and "\na ; b|z\n" in out
+    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden place left out)" and "\na ; b|z\n" in out
     assert R(doc, hidden=True) == "a ; (hidden) SECRET ; b|z\n-|-\n"
 
 
@@ -492,7 +494,7 @@ def test_unread_line_words_and_order():
                               "spine": 1, "chapter": 2, "depth": 1, "sheet_cut": 0})
     assert markdown.unread(sk) == ["3 chapters", "1 slide", "2 images", "1 place nested too deeply"]
     out = R(Doc(blocks=[P("x", hidden="hidden"), P("body")]), skipped=sk)
-    assert out.startswith("(1 hidden places left out)\n\n(could not read: 3 chapters, 1 slide, 2 images, "
+    assert out.startswith("(1 hidden place left out)\n\n(could not read: 3 chapters, 1 slide, 2 images, "
                           "1 place nested too deeply)\n\nbody"), out
     assert markdown.unread({}) == [] and R(Doc(blocks=[P("a")]), skipped={"styles": 1}) == "a\n"
     import re
@@ -609,11 +611,16 @@ def test_over_deep_nesting_is_left_out():
     doc = Doc(blocks=[P("lead"), Table([[inner, c("y")]])])
     out = R(doc)
     assert "lead" in out and "places nested too deeply left out)" in out.split(chr(10) * 2)[0], out[:200]
+    chain = c("deep")
+    for _ in range(100):
+        chain = Cell([Table([[chain]])])
+    one = R(Doc(blocks=[P("lead"), Table([[chain]])]))
+    assert one.startswith("(1 place nested too deeply left out)\n\nlead"), one[:200]
 
 
 def test_hidden_cols_left_out():
     out = R(t([["a", "SECRET", "b"], ["c", "SECRET2", "d"]], hidden_cols=frozenset({1})))
-    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden places left out)", out
+    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden place left out)", out
     assert out.endswith("\n\na|b\n-|-\nc|d\n"), out
 
 
@@ -625,7 +632,7 @@ def test_hidden_cols_shown():
 def test_span_over_hidden_col():
     tb = Table([[Cell([P("wide")], colspan=3)], [c("a"), c("b"), c("d")]], hidden_cols=frozenset({1}))
     out = R(Doc(blocks=[tb]))
-    assert out == "(1 hidden places left out)\n\n|wide||\n-|-\na|d\n\nMerged: A1:B1\n", out
+    assert out == "(1 hidden place left out)\n\n|wide||\n-|-\na|d\n\nMerged: A1:B1\n", out
 
 
 def test_hidden_empty_col_quiet():
@@ -637,7 +644,7 @@ def test_nested_hidden_cols():
     inner = Table([[c("a"), c("SECRET"), c("b")]], hidden_cols=frozenset({1}))
     doc = Doc(blocks=[Table([[Cell([inner]), c("z")]])])
     out = R(doc)
-    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden places left out)" and "\na / b|z\n" in out, out
+    assert "SECRET" not in out and out.splitlines()[0] == "(1 hidden place left out)" and "\na / b|z\n" in out, out
     assert "(hidden) SECRET" in R(doc, hidden=True)
 
 
@@ -973,7 +980,7 @@ def test_heading_titles_one_line():
         assert out == head + want + "\n\nx\n", out
         no_forged_line(out)
     out = R(Doc(blocks=[Section("sheet", forged, hidden="hidden")]))
-    assert out == "(1 hidden places left out)\n\n## Sheet: " + want + " (hidden, left out)\n", out
+    assert out == "(1 hidden place left out)\n\n## Sheet: " + want + " (hidden, left out)\n", out
     out = R(Doc(blocks=[Heading(2, [Text(forged)]), P("x")]))
     assert out == "## " + want + "\n\nx\n", out
     out = R(Doc(title=forged, blocks=[P("x")]))
@@ -1036,7 +1043,7 @@ def test_phase4_skip_kinds():
 def test_hidden_code_and_lang():
     doc = Doc(blocks=[P("a"), Code("SELECT 1;", "sql", hidden="hidden")])
     assert R(doc, hidden=True) == "a\n\n(hidden)\n```sql\nSELECT 1;\n```\n", R(doc, hidden=True)
-    assert R(doc) == "(1 hidden places left out)\n\na\n", R(doc)
+    assert R(doc) == "(1 hidden place left out)\n\na\n", R(doc)
     assert R(Doc(blocks=[Code("x", "s`q\nl")])) == "```sql\nx\n```\n"
 
 
@@ -1210,7 +1217,7 @@ def test_picture_text_hidden_tagged():
     assert out == f"(hidden) ![80x80](assets/img-001.png)\n\n(hidden) {TEXT}\n", out
     with stub(answer=seen("Total 120", "Net 80")) as (_, sent):
         out = R(Doc(blocks=[Image(pic(), hidden="hidden"), P("x")]))
-    assert out == "(1 hidden places left out)\n\nx\n" and sent == [], (out, sent)
+    assert out == "(1 hidden place left out)\n\nx\n" and sent == [], (out, sent)
 
 
 def test_picture_text_cut_at_figure_chars():

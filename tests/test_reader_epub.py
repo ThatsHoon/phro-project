@@ -125,7 +125,7 @@ def test_ruby():
 
 def test_display_none_linked_css():
     out, _ = md(epub_book({"c.xhtml": '<p>shown</p><p class="hide">secret</p>'}, css=".hide{display:none}"))
-    assert "(1 hidden places left out)" in out and "secret" not in out and "shown" in out
+    assert "(1 hidden place left out)" in out and "secret" not in out and "shown" in out
 
 
 def test_css_cascade():
@@ -561,7 +561,7 @@ def test_visible_child_of_a_visibility_hidden_parent_shows():
     for word in ("y", "b1", "d1", "e1", "**h1**", "j1", "- l1"):
         assert word in out, (word, out)
     for word in ("x", "a1", "c1", "f1", "g1", "i1", "k1", "gone", "m1", "n1"):
-        assert word not in out.replace("hidden places", ""), (word, out)
+        assert word not in out.replace("hidden places", "").replace("hidden place", ""), (word, out)
     doc = reader.parse(path, Context())
     shown = markdown.render(doc, tmp() / "assets", True)
     assert "(hidden: x)y" in shown and "(hidden) a1" in shown and "_Shown" not in shown, shown

@@ -265,7 +265,7 @@ def test_cells_displayed():
 
 def test_value_hidden_by_format():
     out, ctx = md([{"name": "S", "cells": {(0, 0): ("fmt", 5, ";;;"), (0, 1): "x"}}])
-    assert "5|x" not in out and "(1 hidden places left out)" in out, out
+    assert "5|x" not in out and "(1 hidden place left out)" in out, out
 
 
 def parsed(rgce, extra=b""):

@@ -102,7 +102,7 @@ def test_bold_hidden_and_inserted_runs():
     text = "a bold b gone c new\r"
     spans = [(2, 6, sp(BOLD, 1)), (9, 13, sp(VANISH, 1)), (16, 19, sp(RMARK, 1)), (0, 2, sp(FTC, 4, 0) + sp(HPS, 24, 0))]
     out, _ = read(make_doc6(tmp() / "a.doc", [text], chpx=spans))
-    assert out == "(1 hidden places left out)\n\na **bold** b  c (inserted: new)\n", out
+    assert out == "(1 hidden place left out)\n\na **bold** b  c (inserted: new)\n", out
     shown, _ = read(make_doc6(tmp() / "a.doc", [text], chpx=spans), hidden=True)
     assert "gone" in shown, shown
 

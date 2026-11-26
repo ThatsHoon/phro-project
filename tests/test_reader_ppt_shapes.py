@@ -431,7 +431,7 @@ _PLAIN = [  # what the reader wrote for these decks before it read connectors
     '## Slide 1\n\nB\n\nA\n\nCee\n',
     '## Slide 1\n\na1|b1\n-|-\nc1|d1\n',
     '## Slide 1\n\nfree one\n\nlow\n\nfree two\n',
-    '(1 hidden places left out)\n\n## Slide 1: T\n\nkept body\n',
+    '(1 hidden place left out)\n\n## Slide 1: T\n\nkept body\n',
     '## Slide 1\n\nChoice\n\nrule\n\nDone\n',
 ]
 

@@ -245,7 +245,7 @@ def test_undo_hidden_and_shown():
     assert inl == [Text("Keep "), Hidden([Text("Gone")], "deleted"), Text(" Also")], inl
     out = _md(doc, ctx)
     assert "Gone" not in out and "Keep" in out and "Also" in out
-    assert "(1 hidden places left out)" in out, out
+    assert "(1 hidden place left out)" in out, out
     shown = _md(doc, ctx, hidden=True)
     assert "(deleted: Gone)" in shown, shown
     # inside an undo span a paragraph end and a bold change are deleted too: the paragraph runs on

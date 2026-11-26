@@ -259,7 +259,7 @@ def test_pdfium_font_size():
     got, native = run(data), run(data, engine="native")
     assert got["md"] == native["md"], (got["md"], native["md"])
     md = got["md"]
-    assert md.splitlines()[0] == "(1 hidden places left out)", md
+    assert md.splitlines()[0] == "(1 hidden place left out)", md
     paras = [p.strip() for p in md.split("\n\n") if p.strip()]
     for line in ("Line one", "Line two", "Line three", "Matrix words", "Narrow words"):
         assert line in paras, (line, paras)
@@ -309,7 +309,7 @@ def test_pdfium_ocg_via_native():
     got = run(data)
     md = got["md"]
     assert "Visible words" in md and "Secret" not in md, md
-    assert md.splitlines()[0] == "(1 hidden places left out)", md
+    assert md.splitlines()[0] == "(1 hidden place left out)", md
     assert got["meta"]["engine"] == "pdfium", got["meta"]
     assert "(hidden) Secret" in run(data, hidden=True)["md"]
 
@@ -577,7 +577,7 @@ def test_pdfium_ocg_without_native():
     got = run(data, native_fails=True)
     md = got["md"]
     assert "Visible words" in md and "Secret" not in md and got["meta"]["engine"] == "pdfium", got
-    assert md.splitlines()[0] == "(1 hidden places left out)", md
+    assert md.splitlines()[0] == "(1 hidden place left out)", md
     assert "(hidden) Secret" in run(data, hidden=True, native_fails=True)["md"]
 
 

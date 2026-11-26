@@ -233,10 +233,11 @@ def test_interior_gap_and_trailing_dropped():
 def test_hidden_sheet_by_style():
     styles = '<style:style style:name="ta2" style:family="table"><style:table-properties table:display="false"/></style:style>'
     out = md(ods(sheet("Shown", [row(c("a"), c("b"))]) + sheet("Hidden", [row(c("q"), c("w"))], "ta2"), styles))
-    assert "(1 hidden places left out)" in out and "## Sheet: Shown" in out, out
+    assert "(1 hidden place left out)" in out and "## Sheet: Shown" in out, out
     assert "## Sheet: Hidden (hidden, left out)" in out and "q" not in out.split("Hidden (hidden, left out)")[1], out
     shown = md(ods(sheet("Hidden", [row(c("q"), c("w"))], "ta2") + sheet("Shown", [row(c("a"))]), styles), True)
-    assert "## Sheet: Hidden (hidden)" in shown and "left out)" not in shown.replace("hidden places left out)", "")
+    rest = shown.replace("hidden places left out)", "").replace("hidden place left out)", "")
+    assert "## Sheet: Hidden (hidden)" in shown and "left out)" not in rest
 
 
 def test_hidden_row():
@@ -393,7 +394,7 @@ def test_slide_title_and_numbering():
               'presentation:visibility="hidden"/></style:style>')
     out = md(odp(page("p1", frame("A", cls="title"), frame("body1")) + page("p2", frame("B", cls="title"), style="dp2")
                  + page("p3", frame("C", cls="title"), frame("body3")), styles))
-    assert "## Slide 1: A" in out and "## Slide 3: C" in out and "(1 hidden places left out)" in out, out
+    assert "## Slide 1: A" in out and "## Slide 3: C" in out and "(1 hidden place left out)" in out, out
     assert "Slide 2" not in out and out.count("A") == 1 and "body1" in out and "body3" in out
 
 
@@ -716,7 +717,7 @@ def test_picture_and_text_box_in_a_cell_stay_in_their_row():
     path = ods(sheet("S", rows), extra={f"Pictures/{i}.png": PNG for i in (1, 2)})
     out = md(path)
     assert "\napple|![photo 1](assets/img-001.png)\n" in out and "\nfig|note in box\n" in out, out
-    assert out.startswith("(1 hidden places left out)") and "photo 2" not in out, out
+    assert out.startswith("(1 hidden place left out)") and "photo 2" not in out, out
 
 
 def main():

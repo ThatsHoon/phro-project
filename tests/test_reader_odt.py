@@ -185,7 +185,7 @@ def test_hidden_section_and_text():
 def test_hidden_paragraph():
     out = md(odt_doc('<text:hidden-paragraph text:condition="x">c</text:hidden-paragraph>'.join(["<text:p>", "숨김</text:p>"])
                      + P("보임")))
-    assert "(1 hidden places left out)" in out and "숨김" not in out
+    assert "(1 hidden place left out)" in out and "숨김" not in out
 
 
 def test_tracked_deletion():
@@ -194,7 +194,7 @@ def test_tracked_deletion():
             '</text:changed-region></text:tracked-changes>' + P("새말"))
     p = odt_doc(body)
     out = md(p)
-    assert "(1 hidden places left out)" in out and "옛말" not in out and "kim" not in out and "새말" in out
+    assert "(1 hidden place left out)" in out and "옛말" not in out and "kim" not in out and "새말" in out
     assert "(deleted by kim: 옛말)" in md(p, hidden=True)
 
 
@@ -212,7 +212,7 @@ def test_tracked_changes_sit_at_their_place_with_their_author():
             + P('carried<text:change-end text:change-id="ct3"/> z'))
     p = odt_doc(body, auto_styles='<style:style style:name="B" style:family="text">'
                                   '<style:text-properties fo:font-weight="bold"/></style:style>')
-    assert md(p) == ("(1 hidden places left out)\n\nnew (inserted by Kim: added text) and end\n\n"
+    assert md(p) == ("(1 hidden place left out)\n\nnew (inserted by Kim: added text) and end\n\n"
                      "a (inserted by Kim: **bold**)\n\n(inserted by Kim: carried) z\n"), md(p)
     assert "and (deleted by Lee: old words)end" in md(p, hidden=True), md(p, hidden=True)
 
@@ -466,7 +466,7 @@ def test_repeated_big_cell_is_budgeted_by_characters():
 def test_hidden_section_is_one_place():
     body = '<text:section text:display="none">' + P("하나") + P("둘") + P("셋") + "</text:section>" + P("보임")
     p = odt_doc(body)
-    assert md(p).startswith("(1 hidden places left out)") and "하나" not in md(p)
+    assert md(p).startswith("(1 hidden place left out)") and "하나" not in md(p)
     shown = md(p, hidden=True)
     assert "(hidden) 하나" in shown and "(hidden) 셋" in shown
 
@@ -475,7 +475,7 @@ def test_hidden_copy_does_not_touch_cached_object():
     chart = frame('<draw:object xlink:href="./Object 1"/>')
     body = chart + '<text:section text:display="none">' + chart + "</text:section>"
     out = md(odt_doc(body, extra={"Object 1/content.xml": chart_xml()}))
-    assert out.count("Chart: column") == 1 and "(1 hidden places left out)" in out
+    assert out.count("Chart: column") == 1 and "(1 hidden place left out)" in out
 
 
 def test_nested_bold_is_flat():

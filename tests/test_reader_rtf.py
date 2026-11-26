@@ -111,11 +111,11 @@ def test_cp932_font():
 def test_hidden_v():
     data = rb"{\rtf1 visible {\v secret} shown}"
     out = md(data)
-    assert "(1 hidden places left out)" in out and "secret" not in out, out
+    assert "(1 hidden place left out)" in out and "secret" not in out, out
     assert "visible" in out and "shown" in out
     assert "secret" in md(data, hidden=True)
     out = md(rb"{\rtf1 a \v hidden\v0  b}")
-    assert "hidden places" in out and "b" in out
+    assert "hidden place" in out and "b" in out
 
 
 def test_hidden_bytes_feed_the_skip():
@@ -290,7 +290,7 @@ def test_revisions_are_insertions_and_deletions_by_their_author():
     data = (rb"{\rtf1{\*\revtbl {Unknown;}{Kim;}{Lee;}}Track {\revised\revauth1 INSERTED }{\revised\revauth1\b more}"
             rb"{\deleted\revauthdel2 DELETED-TEXT} end {\revised anon}\par}")
     out = md(data)
-    assert out == "(1 hidden places left out)\n\nTrack (inserted by Kim: INSERTED **more**) end (inserted: anon)\n", out
+    assert out == "(1 hidden place left out)\n\nTrack (inserted by Kim: INSERTED **more**) end (inserted: anon)\n", out
     shown = md(data, hidden=True)
     assert shown == "Track (inserted by Kim: INSERTED **more**)(deleted by Lee: DELETED-TEXT) end (inserted: anon)\n", shown
     assert md(rb"{\rtf1 a{\revised\revauth7 b}\par}") == "a(inserted: b)\n"  # an author past the table
@@ -408,7 +408,7 @@ def test_hyperlink_switches():
 def test_last_paragraph_without_par():
     ss = rb"{\stylesheet{\s1 heading 1;}}"
     assert md(rb"{\rtf1" + ss + rb"\pard\s1 x}") == "# x\n"
-    assert md(rb"{\rtf1" + ss + rb"\pard\s1 x {\b y} {\v h}}") .startswith("(1 hidden places left out)")
+    assert md(rb"{\rtf1" + ss + rb"\pard\s1 x {\b y} {\v h}}") .startswith("(1 hidden place left out)")
     assert md(rb"{\rtf1" + ss + rb"\pard\s1 x {\b y} {\v h}}").endswith("# x y\n")
     assert md(rb"{\rtf1 a\par b {\b c}}") == "a\n\nb **c**\n"
     assert "h" in md(rb"{\rtf1 a {\v h}}", hidden=True)
@@ -498,7 +498,7 @@ def test_footnote_in_hidden_text_is_not_an_empty_definition():
 def test_hidden_note_is_one_hidden_place():
     # the hidden mark is counted; the definition it would have had is not counted again
     out = md_mem(rb"{\rtf1 a {\footnote\v note} c}")
-    assert out == "(1 hidden places left out)\n\na  c\n", out
+    assert out == "(1 hidden place left out)\n\na  c\n", out
     out = md_mem(rb"{\rtf1 a {\v b{\footnote note}} c}")
     assert out == "(2 hidden places left out)\n\na  c\n", out  # the hidden b and the note
 
