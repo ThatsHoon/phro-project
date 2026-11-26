@@ -209,7 +209,7 @@ class _Pic:
 
 class _Obj:
     """An \\object being read: its objdata's hex chunks or raw bytes so far, and whether it was shown."""
-    __slots__ = ("depth", "hex", "raw", "chars", "nraw", "dead", "seen", "shown", "counted")
+    __slots__ = ("depth", "hex", "raw", "chars", "nraw", "dead", "seen", "shown", "counted", "result")
 
     def __init__(self, depth):
         self.depth = depth    # the group depth of the \object group
@@ -219,6 +219,7 @@ class _Obj:
         self.seen = False     # an objdata group was met (a second one is skipped)
         self.shown = False    # the object was placed, so its result is left out
         self.counted = False  # the object was counted (a chart left unread, an equation converted in part)
+        self.result = None    # [group depth, where the result began, where it ended] of a result met first
 
 
 class _Math:
@@ -576,6 +577,8 @@ class _Reader:
                 self.obj = None
             elif closing.cap == "objdata":
                 self.finish_object(closing)
+            elif obj.result is not None and obj.result[2] is None and depth == obj.result[0]:
+                obj.result[2] = self.where()
         self.g = self.stack.pop()
         story = self.story
         if story.has and story.depth < depth and not closing.suppress and not closing.cap:
@@ -866,13 +869,26 @@ class _Reader:
             self.fonts.setdefault(g.font, [None, None])[1] = p
 
     def w_on(self, p, fresh):
-        """A destination that is read even inside text that is left out (a shape's text, an object's result)."""
-        self.g.suppress = False
-
-    def w_result(self, p, fresh):
+        """A destination that is read even inside text that is left out (a shape's text, an object's result), but
+        not inside the result of an object that was placed."""
         obj = self.obj
         if obj is None or not obj.shown or len(self.stack) <= obj.depth:
             self.g.suppress = False
+
+    def w_result(self, p, fresh):
+        """An object's result is read unless the object was placed. One met before the objdata is marked where its
+        text begins (see where): the object placed later takes that text back out."""
+        obj = self.obj
+        if obj is None or not obj.shown or len(self.stack) <= obj.depth:
+            self.g.suppress = False
+            if obj is not None and not obj.seen and obj.result is None and len(self.stack) == obj.depth + 1:
+                obj.result = [len(self.stack), self.where(), None]
+
+    def where(self):
+        """Where the body or note under way is: its story, its paragraph's runs and pictures, paragraphs and open
+        fields so far, and whether its paragraph has text."""
+        s = self.story
+        return s, len(s.cur), len(s.extras), s.pars, len(s.fields), s.has
 
     def w_object(self, p, fresh):
         g = self.g
@@ -1108,6 +1124,18 @@ class _Reader:
         elif kind == "chart":
             skipped["chart"] += 1
             obj.counted = True
+        if obj.shown and obj.result is not None and obj.result[2] is not None:
+            self.take_back(obj.result[1], obj.result[2], kind == "equation")
+
+    def take_back(self, start, end, inline):
+        """The text and pictures of a result read before the objdata of an object then placed come out again, when
+        they are all in the paragraph under way (no paragraph ended and no field opened or closed since)."""
+        story, cur, extras, pars, fields, has = start
+        if end[0] is not story or end[3:5] != (pars, fields) or story.pars != pars:
+            return
+        del story.cur[cur:end[1]]
+        del story.extras[extras:end[2]]
+        story.has = has or inline
 
     def finish_pict(self, g):
         """The pict group closes: its Image goes after the paragraph under way (before the next cell, in a table)."""
