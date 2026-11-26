@@ -261,6 +261,65 @@ def cut_mid(label, path):
     assert mids, label
 
 
+def prompt(label, path, most=4):
+    """Read with a clock that is over at its n-th look, for 60 n spread over the looks of a whole read, the reader
+    asks the clock at most `most` times once it said the time was over: it leaves its loops at the first yes and does
+    not go on to ask at every part that is left."""
+    read = path if callable(path) else lambda ctx: reader.parse(path, ctx)
+    ctx, looks = Context(), itertools.count(1)
+    ctx.stop, ctx.clock = 1, lambda: next(looks) and 0
+    read(ctx)
+    total = next(looks) - 1
+    for n in sorted({1 + k * (total - 1) // 59 for k in range(60)}):
+        ctx, yes = stopping(n), []
+        late = ctx.late
+        ctx.late = lambda: yes.append(1) or True if late() else False
+        try:
+            read(ctx)
+        except ReadError:
+            pass
+        assert ctx.skipped["time"] and len(yes) <= most, (label, n, total, len(yes))
+
+
+def test_hancom_sections_stop_at_the_first_late_one():
+    from reader_fix import hwp_para
+    prompt("hwp", hp.hwp_file(*[hwp_para(f"s{i}") for i in range(60)], doc_info=hp.info(sections=60)))
+    secs = {f"Contents/section{i}.xml": f'<hs:sec {hx.NS}>{hx.P(f"s{i}")}</hs:sec>' for i in range(1, 60)}
+    items = "".join(f'<opf:item id="section{i}" href="Contents/section{i}.xml" media-type="application/xml"/>'
+                    for i in range(1, 60))
+    prompt("hwpx", hx.hwpx_doc(hx.P("s0"), hpf_items=items, extra=secs))
+
+
+def test_slides_pages_and_sheets_stop_at_the_first_late_one():
+    import test_reader_vsdx as vx
+    prompt("pptx", sl.deck([sl.sp(f"t{i}", "title") for i in range(60)]))
+    prompt("odp", oo.odp("".join(oo.page(f"p{i}", oo.frame(f"t{i}")) for i in range(60))))
+    prompt("vsdx", vx.vsdx({f"P{i}": vx.shape(1, f"t{i}") for i in range(60)}))
+    sheets = [{"name": f"S{i}", "cells": {(0, 0): f"t{i}"}} for i in range(60)]
+    for ext, make in (("xls", fx.make_xls), ("xlsb", fx.make_xlsb)):
+        path = tmp() / ("a." + ext)
+        make(path, sheets)
+        prompt(ext, path)
+    cut_mid("odt section", ot.odt_doc("<text:section>" + "".join(words(lambda t: f"<text:p>{t}</text:p>"))
+                                      + "</text:section>"))
+
+
+def test_odf_macros_stop_at_the_time_limit():
+    import test_reader_odf_kinds as ok
+    import test_reader_odf_macros as om
+    from reader.model import Doc, Para, Text
+
+    def names(path):
+        return lambda ctx: Doc(blocks=[Para([Text(s[0])]) for s in reader.parse(path, ctx).meta.get("scripts", [])])
+    src = "Sub X\nEnd Sub"
+    cut_mid("Basic modules", names(ot.odt_doc(ot.P("b"), extra=om.basic(Standard=[(t, src) for t in words(str)]))))
+    cut_mid("scripts", names(ot.odt_doc(ot.P("b"), extra={f"Scripts/python/{t}.py": "x = 1\n" for t in words(str)})))
+    wins = [(t, om.window("", title=None)) for t in words(str)]
+    cut_mid("dialogs", names(ot.odt_doc(ot.P("b"), extra=om.dialogs(Standard=wins))))
+    libs = ok.scripts(*(ok.lib(f"L{t}", (t, src)) for t in words(str)))
+    cut_mid("flat Basic", names(ok.flat("fodt", "text", "text", ot.P("b"), libs)))
+
+
 def words(make):
     """`make(text)` for ALPHA, three fillers and OMEGA."""
     return [make(t) for t in ("ALPHA", "m1", "m2", "m3", "OMEGA")]
@@ -454,6 +513,55 @@ def test_an_embedded_object_reads_on_the_document_clock():
     ctx = stopping(3)
     own = embedded.of(ctx).inner()
     assert [own.late(), ctx.late(), own.late()] == [False, False, True] and own.skipped["time"] == 1
+
+
+def test_messages_and_document_sequences_stop_at_the_time_limit():
+    from email.message import EmailMessage
+    import test_reader_msg as ms
+    m = EmailMessage()
+    m.set_content("Body words.\n")
+    for t in words(str):
+        m.add_attachment(t + "\n", disposition="inline")
+    cut_mid("eml parts", at("a.eml", m.as_bytes()))
+    cut_mid("msg attachments", ms.put(ms.message(atts=[ms.by_value(f"{t}.txt", t.encode()) for t in words(str)])))
+    names = [f"d{i}" for i in range(60)]
+    refs = "".join(f'<DocumentReference Source="/{t}.fdoc"/>' for t in names)
+    members = {"_rels/.rels": xp.rels([(xp.REPR["ms"], "/S.fdseq")]),
+               "S.fdseq": f"<FixedDocumentSequence>{refs}</FixedDocumentSequence>"}
+    for t in names:
+        members[f"{t}.fdoc"] = f'<FixedDocument><PageContent Source="/{t}.fpage"/></FixedDocument>'
+        members[f"{t}.fpage"] = xp.page(xp.g(t, 1, 1))
+    prompt("xps documents", xp.make_zip(tmp() / "s.xps", members, stored=()))
+
+
+def test_an_object_reached_after_the_objects_time_is_not_read():
+    from email.message import EmailMessage
+    from reader import embedded, limits
+    import test_reader_doc_objects as do
+    import test_reader_embedded_docs as docs
+    import test_reader_hwp_chart as hc
+    import test_reader_msg as ms
+    word = docs.streams(docs.old_word("Object words"))
+
+    def ole(b):
+        held = {b + ms.INNER + n: v for n, v in word.items()}
+        return {**ms.store(b, 8, {0x3707: "Document"}, ints={0x3705: 6}), **held}
+    m = EmailMessage()
+    m.set_content("Body words.\n")
+    m.add_attachment("Object words\n", filename="notes.txt")
+    plain = f'<math:math {ot.NS}><math:mi>x</math:mi><math:mo>+</math:mo><math:mn>1</math:mn></math:math>'
+    for label, path, inside in [
+            ("doc", do.embed_doc({1: word}), "Object words"),
+            ("hwp", hc.doc(hc.ole_shape(1), streams={"BIN0001.OLE": hc.native()}), "Sales 2024"),
+            ("eml", at("a.eml", m.as_bytes()), "Object words"),
+            ("msg", ms.put(ms.message(atts=[ole])), "Object words"),
+            ("odt", ot.odt_doc(ot.P(ot.frame(f"<draw:object>{plain}</draw:object>"))), "x + 1")]:
+        ctx = Context()
+        assert inside in shown(reader.parse(path, ctx), ctx) and not ctx.skipped, (label, ctx.skipped)
+        ctx = Context()
+        embedded.of(ctx).spent = limits.EMBED_SECONDS
+        out = shown(reader.parse(path, ctx), ctx)
+        assert inside not in out and ctx.skipped == {"object": 1}, (label, out, ctx.skipped)
 
 
 def test_vba_modules_stop_at_the_time_limit():
