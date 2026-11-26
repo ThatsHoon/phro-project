@@ -52,7 +52,7 @@ import copy
 import struct
 import time
 
-from . import images, limits, metafile, officeart
+from . import images, limits, officeart
 from .containers import vba
 from .containers.cfb import CfbError, Compound, is_cfb
 from .containers.zipx import Package, charged
@@ -257,6 +257,7 @@ def presentation(data: bytes) -> bytes | None:
         return officeart.dib_to_bmp(pic)
     if images.sniff(pic) not in ("wmf", "emf"):
         return None
+    from . import metafile
     try:
         drawn = metafile.parse(pic)
     except ReadError:
