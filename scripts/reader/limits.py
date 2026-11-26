@@ -159,6 +159,13 @@ OCR_CONF = 88              # mean word confidence under which a Tesseract page i
 OCR_LOW = 0.08             # share of low-confidence words over which a Tesseract page is doubtful; spike: clean at most
 #                            0.039, noisy 0.131-0.292
 OCR_LOW_WORD = 60          # confidence under which a word counts as low
+OCR_CHECK_PSM = 11         # Tesseract page segmentation mode (sparse text) of the kor+eng read a Korean Windows read of
+#                            a picture is checked against
+OCR_CHECK_WORDS = 3        # words that check read needs for its agreement to count; under it (a short label Tesseract
+#                            misses) the Windows read stands
+OCR_AGREE = 0.05           # share of a checked picture read's in-word character pairs the check read also holds, under
+#                            which the picture is doubtful; 2026-11-26 corpus, 37 Windows picture reads written (one
+#                            Korean pdf's screenshots): text too small for either engine 0.00-0.03, the rest 0.09-1.00
 TESS_PSM_LATIN = 3         # Tesseract page segmentation mode for a Latin read; spike English CER in reading order
 #                            0.015 (psm 4: 0.206, psm 6: 0.141)
 TESS_PSM_KOR = 4           # Tesseract page segmentation mode for a kor+eng read; spike CER in reading order 0.299

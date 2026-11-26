@@ -578,6 +578,41 @@ def test_picture_verdict_by_the_words_it_keeps():
     assert kind(replace(sloped, psm=limits.TESS_PSM_KOR)) == "trusted"  # a label on a slope is a label
 
 
+GARBLED = ["법무민수깐1", "편저한", "일훼콤", "인계인수콤"]  # a Korean Windows read of screen text too small for it
+
+
+def test_korean_windows_picture_checked_by_tesseract():
+    """A Korean Windows engine's non-Latin read of a picture that would keep text is checked against Tesseract kor+eng
+    at OCR_CHECK_PSM: when that read has OCR_CHECK_WORDS words and holds under OCR_AGREE of the Windows read's
+    in-word character pairs, the picture is doubtful. Too few check words, no Tesseract kor, a read already doubtful,
+    a Latin read, a "latin-picture" and a page are not checked."""
+    def kind(eng, k="picture"):
+        got = ocr.read_page(G, eng, FAR, k)
+        return ocr._result_of(answer(got.page), k).verdict.kind
+    other = Tess({"eng", "kor"}, lambda g, langs: page(["화면", "메뉴", "목록", "검색"], "tess-" + langs, conf=40))
+    assert kind(ocr.Engines(Win(lambda g: page(GARBLED)), other, True)) == "doubtful"
+    assert other.calls == [("kor+eng", limits.OCR_CHECK_PSM)], other.calls
+    same = Tess({"eng", "kor"}, lambda g, langs: page(GARBLED[:3] + ["화면"], "tess-" + langs, conf=40))
+    assert kind(ocr.Engines(Win(lambda g: page(GARBLED)), same, True)) == "trusted"
+    few = Tess({"eng", "kor"}, lambda g, langs: page(["인계함", "인수함"], "tess-" + langs, conf=40))
+    assert kind(ocr.Engines(Win(lambda g: page(GARBLED)), few, True)) == "trusted"
+    for eng, k in ((ocr.Engines(Win(lambda g: page(GARBLED)), Tess({"eng"}), True), "picture"),
+                   (ocr.Engines(Win(lambda g: page(["가나"] + JUNK)), Tess({"eng", "kor"}), True), "picture"),
+                   (ocr.Engines(Win(lambda g: page(ENGLISH)), Tess({"kor"}), True), "picture"),
+                   (ocr.Engines(Win(lambda g: page(GARBLED, "win-en-us"), "win-en-us"), Tess({"kor"}), False),
+                    "picture")):
+        ocr.read_page(G, eng, FAR, k)
+        assert eng.tess.calls == [], (k, eng.tess.calls)
+    checked = ocr.read_page(G, ocr.Engines(Win(lambda g: page(GARBLED)), other, True), FAR, "picture").page
+    assert checked.agree == 0.0 and ocr._page_of(asdict(checked)).agree == 0.0
+    assert ocr._page_of(asdict(page(GARBLED))).agree is None
+
+
+def test_picture_agreement_counts_in_word_pairs():
+    assert ocr.agreement(page(["인계인수", "MCU"]), page(["인계", "인수", "MCU1"])) == 4 / 5
+    assert ocr.agreement(page(["가", "1"]), page(["가나다"])) is None  # no pair to count
+
+
 def test_picture_lines_leave_doubt_to_the_verdict():
     assert ocr.picture_lines(page(["hello"] + JUNK)) == ["hello " + " ".join(JUNK)]
 
