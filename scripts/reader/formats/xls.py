@@ -20,13 +20,12 @@ sheets are record tables (`Grid.blocks`): the object shows a range, not a sheet.
 A TXO after an OBJ whose FtCmo says comment (ot 0x19) is a note's text, not a text box: the NOTE that names that
 object id puts it on its cell with its author, as the xlsx notes are put (`Grid.place_notes`). Each HLINK
 ([MS-XLS] 2.4.140, the link object [MS-OSHARED] 2.3.7.1: a URL or file moniker, or one saved as a string, and a
-location) lands on its cells through `Grid.link`, charged to one SHEET_SCAN count a workbook. The workbook's names,
-its external SUPBOOK paths by number and its protection come before its sheets; a sheet's own names, its tables
-(FEAT11, FEAT12), its filter (an AUTOFILTERINFO: its `_FilterDatabase` range and the AUTOFILTER criteria), its
-validations (DV), its conditional rules (CONDFMT and CF, the formulas at the record's end, or CONDFMT12 and CF12; one
-with no CONDFMT before it is counted under record) and its PROTECT follow its
-formulas (`Grid.fact`). A
-`_VBA_PROJECT_CUR` storage is a VBA project: its modules are read by containers.vba.
+location) lands on its cells through `Grid.link`, charged to one SHEET_SCAN count a workbook. The workbook's names, its
+external SUPBOOK paths by number and its protection come before its sheets; a sheet's own names, its tables (FEAT11,
+FEAT12), its filter (an AUTOFILTERINFO: its `_FilterDatabase` range and the AUTOFILTER criteria), its validations (DV),
+its conditional rules (CONDFMT and CF, the formulas at the record's end, or CONDFMT12 and CF12; one with no CONDFMT
+before it is counted under record) and its PROTECT follow its formulas (`Grid.fact`). A `_VBA_PROJECT_CUR` storage is a
+VBA project: its modules are read by containers.vba.
 """
 import re
 from dataclasses import replace
@@ -156,7 +155,8 @@ class Workbook:
         names, total = ptg.names((n for n in self.g.names if n.itab == 0), env, self.ctx)
         links = [(f"[{k}] {p}", False) for k, p in enumerate(self.g.books, 1) if p]
         b, ctx = self.budget, self.ctx
-        return (sheet_grid.listed("Names", names, b, ctx, cap=limits.FACT_ITEMS, total=total) + sheet_grid.listed("External links", links, b, ctx, cap=limits.FACT_ITEMS)
+        return (sheet_grid.listed("Names", names, b, ctx, cap=limits.FACT_ITEMS, total=total)
+                + sheet_grid.listed("External links", links, b, ctx, cap=limits.FACT_ITEMS)
                 + sheet_grid.listed("Protected", [(p, False) for p in self.g.protect], b, ctx))
 
     def _charts(self, shown: list) -> dict:
