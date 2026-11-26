@@ -15,7 +15,7 @@ FORMATS = {
     "doc": "doc", "dot": "doc", "xls": "xls", "xlt": "xls", "xla": "xls", "ppt": "ppt", "pot": "ppt", "pps": "ppt",
     "xlsb": "xlsb",
     "eml": "mail", "mht": "mail", "mhtml": "mail", "msg": "msg", "oft": "msg", "mbox": "mbox", "mbx": "mbox",
-    "fb2": "fb2", "fbz": "fb2",
+    "fb2": "fb2", "fbz": "fb2", "vdx": "vdx", "vsx": "vdx", "vtx": "vdx",
     "rtf": "rtf", "wpd": "wpd", "wp": "wpd", "wp5": "wpd", "wp6": "wpd", "wp7": "wpd", "wpt": "wpd",
     "mobi": "mobi", "azw3": "mobi",
     "pages": "iwork", "numbers": "iwork", "key": "iwork",

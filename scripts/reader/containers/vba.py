@@ -174,32 +174,44 @@ def compound(cf, ctx, *prefixes):
 
 
 def package(pkg, ctx) -> list:
-    """The modules of every vbaProject.bin of zip package `pkg`. One that is no compound file, is over EMBED_BYTES,
-    holds no project or comes after the budget is spent is named under vba. One that gives no module is charged its
-    bytes to VBA_BYTES, as what was scanned for nothing."""
+    """The modules of every vbaProject.bin of zip package `pkg` (`project`); one past the budget or over EMBED_BYTES
+    is not read."""
     out = []
     for name in pkg.names:
         if name.rsplit("/", 1)[-1].lower() != "vbaproject.bin":
             continue
-        got, data = None, b""
+        data = None
         try:
             if not _spent(ctx) and pkg.size(name) <= limits.EMBED_BYTES:
                 data = pkg.read(name)
-                if is_cfb(data[:8]):
-                    with Compound(data) as cf:
-                        got = modules(cf, "", ctx)
-        except (CfbError, KeyError):
+        except KeyError:
             pass
         except ReadError as e:
             if e.kind not in ("damaged", "too_large"):
                 raise
-        if not got:
-            ctx.vba_bytes += len(data)
-        if got is None:
-            ctx.skipped["vba"] = 1
-        else:
-            out += got
+        out += project(data, ctx)
     return out
+
+
+def project(data, ctx) -> list:
+    """The modules of one vbaProject.bin's bytes (None: not read). One that is not read, is no compound file, is
+    over EMBED_BYTES, holds no project or comes after the budget is spent is named under vba. One that gives no module
+    is charged its bytes to VBA_BYTES, as what was scanned for nothing."""
+    got = None
+    try:
+        if data is not None and not _spent(ctx) and len(data) <= limits.EMBED_BYTES and is_cfb(data[:8]):
+            with Compound(data) as cf:
+                got = modules(cf, "", ctx)
+    except CfbError:
+        pass
+    except ReadError as e:
+        if e.kind not in ("damaged", "too_large"):
+            raise
+    if not got:
+        ctx.vba_bytes += len(data or b"")
+    if got is None:
+        ctx.skipped["vba"] = 1
+    return got or []
 
 
 def modules(cf, prefix: str, ctx) -> list | None:

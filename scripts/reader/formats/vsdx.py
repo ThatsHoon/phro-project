@@ -361,6 +361,10 @@ class _Reader:
         if local(root.tag) != "PageContents":
             raise ReadError("damaged", "not a page")
         self.part = part
+        return self.page_of(root, name)
+
+    def page_of(self, root, name) -> Section:
+        """The section of a page whose contents (Shapes, Connects) are under `root`."""
         sec = Section("page", title=name)
         self.dia, self.keys, self.glued = diagram.Diagram(self.ctx, self.budget), set(), _glued(root)
         shapes = _kid(root, "Shapes")
@@ -495,13 +499,8 @@ class _Reader:
         read once; {} when it cannot be read."""
         if self.style_index is None:
             self.style_index = {}  # set first: a part that fails is not read again
-            try:  # a part the reader refuses (damaged, past ZIP_RATIO, ...) gives no style; only timeout stops
-                root, _ = ooxml_base.load(self.pkg, self.main)
-            except ReadError as e:
-                if e.kind == "timeout":
-                    raise
-                return self.style_index
-            sheets = _kid(root, "StyleSheets")
+            root = self.style_root()
+            sheets = _kid(root, "StyleSheets") if root is not None else None
             for s in kids(sheets, "StyleSheet") if sheets is not None else ():
                 sid = attr(s, "ID")
                 if sid is None or sid in self.style_index:
@@ -513,6 +512,15 @@ class _Reader:
                         cells[n] = attr(c, "V")
                 self.style_index[sid] = (cells, attr(s, "LineStyle"))
         return self.style_index
+
+    def style_root(self):
+        """The main document part's root element, None when it cannot be read."""
+        try:  # a part the reader refuses (damaged, past ZIP_RATIO, ...) gives no style; only timeout stops
+            return ooxml_base.load(self.pkg, self.main)[0]
+        except ReadError as e:
+            if e.kind == "timeout":
+                raise
+            return None
 
     # ---- masters
     def spend(self, text, kind) -> str:
