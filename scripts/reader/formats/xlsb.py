@@ -15,10 +15,11 @@ A sheet's charts and pictures come from `sheet_drawing` and follow the sheet's t
 The workbook's own facts come before its sheets ([MS-XLSB] 2.4): its names (BrtName, a hidden built-in one left out),
 its external links by number (BrtSupBookSrc, each external link part's BrtBeginSupBook) and its protection
 (BrtBookProtection). A sheet's facts follow its table, as `Grid.fact`: its own names, its tables (BrtListPart, each
-table part's BrtBeginList), its autofilter (BrtBeginAFilter and its columns' filters), its validations (BrtDVal),
-one line per conditional format rule (BrtBeginConditionalFormatting, BrtBeginCFRule) and its protection
-(BrtSheetProtection). A BrtHLink links its cells; a comments part's BrtBeginComment and BrtCommentText become notes
-on their cells, with their BrtCommentAuthor. A VBA project is named, never read.
+table part's BrtBeginList), its autofilter (BrtBeginAFilter and its columns' filters), its validations (BrtDVal), one
+line per conditional format rule (BrtBeginConditionalFormatting, BrtBeginCFRule), its pivot tables (each pivot table
+part with its cache definition, as `_pivot` reads them) and its protection (BrtSheetProtection). A BrtHLink links its
+cells; a comments part's BrtBeginComment and BrtCommentText become notes on their cells, with their BrtCommentAuthor. A
+VBA project is named, never read.
 """
 import re
 import struct
@@ -66,6 +67,10 @@ BRT_TOP10_FILTER, BRT_DYNAMIC_FILTER = 170, 171
 BRT_BEGIN_CUSTOM_FILTERS, BRT_END_CUSTOM_FILTERS, BRT_CUSTOM_FILTER = 172, 173, 174
 BRT_BEGIN_LIST, BRT_LIST_PART = 343, 661
 BRT_COMMENT_AUTHOR, BRT_BEGIN_COMMENT, BRT_END_COMMENT, BRT_COMMENT_TEXT = 632, 635, 636, 637
+BRT_BEGIN_PCD_FIELD, BRT_BEGIN_PCD_SOURCE, BRT_BEGIN_PCD_SRANGE = 183, 185, 187
+BRT_BEGIN_SX_VIEW, BRT_BEGIN_SXPI, BRT_BEGIN_SXDI, BRT_BEGIN_SX_LOCATION = 280, 289, 293, 314
+BRT_BEGIN_ISXVD_RWS, BRT_BEGIN_ISXVD_COLS = 309, 311
+_SOURCES = ("", "external", "consolidation", "scenario")
 _DYNAMIC = {1: "aboveAverage", 2: "belowAverage", 8: "tomorrow", 9: "today", 10: "yesterday", 11: "nextWeek",
             12: "thisWeek", 13: "lastWeek", 14: "nextMonth", 15: "thisMonth", 16: "lastMonth", 17: "nextQuarter",
             18: "thisQuarter", 19: "lastQuarter", 20: "nextYear", 21: "thisYear", 22: "lastYear", 23: "yearToDate",
@@ -598,9 +603,9 @@ class _Sheets:
                 grid.fact("Filter", [(where, False)])
         grid.fact("Validation", facts.valid)
         grid.fact("Conditional", sheet_grid.ruled(facts.rules))
-        pivots = sum(1 for rel in rels.values() if not rel.external and rel.type.endswith("/pivotTable"))
-        if pivots:
-            self.ctx.skipped["fact"] += pivots
+        for rel in rels.values():
+            if not rel.external and rel.type.endswith("/pivotTable"):
+                self._pivot(grid, rel.target)
         if facts.protect:
             grid.fact("Protected", [("sheet", False)])
 
@@ -622,6 +627,74 @@ class _Sheets:
             grid.table(shown or title or "", *rng, bool(heads), bool(totals))
             return
         self.ctx.skipped["table"] += 1
+
+    def _pivot(self, grid, part: str):
+        """A pivot table part ([MS-XLSB] 2.1.7.40), put as the xlsx one is (`Grid.pivot`): BrtBeginSXView's irstName
+        (after 32 bytes), BrtBeginSXLocation's range, BrtBeginISXVDRws and BrtBeginISXVDCols (a count, then the
+        fields; -2 is the values), each BrtBeginSXPI's field and each BrtBeginSXDI's (isxvdData, 20 bytes,
+        fLoadDisplayName, then stDisplayName). Fields go by the names of the cache definition its relationship names.
+        One with no BrtBeginSXView, or a record that cannot be read, counts under `table`."""
+        names, source = self._pivot_cache(part)
+
+        def name(i):
+            return names[i] if 0 <= i < len(names) else None
+
+        title, ref, axes = None, "", {}
+        try:
+            for rid, data, off, size in _walk(self.pkg, part, self.ctx):
+                f = biff12.Fields(data, off, size)
+                if rid == BRT_BEGIN_SX_VIEW:
+                    f.skip(32)
+                    title = f.wide() or ""
+                elif rid == BRT_BEGIN_SX_LOCATION:
+                    ref = sheet_grid.span(*_rfx(f))
+                elif rid in (BRT_BEGIN_ISXVD_RWS, BRT_BEGIN_ISXVD_COLS):
+                    n = f.u32()
+                    axes["rows" if rid == BRT_BEGIN_ISXVD_RWS else "columns"] = \
+                        [name(f.u32()) for _ in range(min(n, f.left() // 4))]
+                elif rid == BRT_BEGIN_SXPI:
+                    axes.setdefault("filters", []).append(name(f.u32()))
+                elif rid == BRT_BEGIN_SXDI:
+                    i = f.u32()
+                    f.skip(20)
+                    axes.setdefault("values", []).append((f.wide() if f.u8() else None) or name(i))
+        except (ValueError, struct.error):
+            title = None
+        if title is None:
+            self.ctx.skipped["table"] += 1
+            return
+        grid.pivot(title, ref, source, {k: [n for n in v if n] for k, v in axes.items()})
+
+    def _pivot_cache(self, part: str) -> tuple[list, str]:
+        """([cache field names], source) of the cache definition a pivot table part's relationship names: each
+        BrtBeginPCDField's stFldName (after 20 bytes), BrtBeginPCDSource's iSrcType (0 a range) and
+        BrtBeginPCDSRange's (fName 0x01 in its first byte, fLoadRelId 0x01 and fLoadSheet 0x02 in its third, then
+        sheetName, relId, and namedRange or the range). A record that cannot be read ends it."""
+        cache = next((r.target for r in self.pkg.rels(part).values()
+                      if not r.external and r.type.endswith("/pivotCacheDefinition")), None)
+        names, source = [], ""
+        try:
+            for rid, data, off, size in _walk(self.pkg, cache, self.ctx) if cache else ():
+                f = biff12.Fields(data, off, size)
+                if rid == BRT_BEGIN_PCD_FIELD:
+                    f.skip(20)
+                    names.append(f.wide() or "")
+                elif rid == BRT_BEGIN_PCD_SOURCE:
+                    kind = f.u32()
+                    source = _SOURCES[kind] if kind < len(_SOURCES) else ""
+                elif rid == BRT_BEGIN_PCD_SRANGE:
+                    named, _, flags = f.u8(), f.u8(), f.u8()
+                    sheet = f.wide() if flags & 2 else None
+                    if flags & 1:
+                        f.wide()
+                    if named & 1:
+                        source = f.wide() or ""
+                    else:
+                        where = sheet_grid.span(*_rfx(f))
+                        source = f"{sheet}!{where}" if sheet else where
+        except (ValueError, struct.error):
+            pass
+        return names, source
 
     def _marks(self, no: int, rels: dict, keys: list) -> dict:
         """The sheet's comments ([MS-XLSB] 2.1.7.8) as notes `xc<sheet>-<row>-<col>` ("Comment by <author>:", the
