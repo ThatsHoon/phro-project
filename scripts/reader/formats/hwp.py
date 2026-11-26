@@ -28,7 +28,7 @@ from ..containers.cfb import Compound, is_cfb
 from ..images import sniff
 from ..limits import ReadError
 from ..model import Bold, Break, Cell, Doc, Image, NoteRef, Table, Text
-from . import hwpx
+from . import hwp3, hwpx
 from .hancom import (
     Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
     next_marker, outline_marker, paragraph, place, plain, props, scripts, style_name_level,
@@ -974,7 +974,7 @@ def parse(path, ctx) -> Doc:
     if head.startswith(_ZIP):
         return hwpx.parse(path, ctx)
     if head.startswith(_V3):
-        raise ReadError("unsupported", "hwp 3.x")
+        return hwp3.parse(path, ctx)
     if not is_cfb(head):
         raise ReadError("damaged", "not an HWP file")
     with Compound(path) as cf:
