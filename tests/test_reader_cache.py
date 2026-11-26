@@ -277,6 +277,21 @@ def test_prune():
         assert cache.prune(30) == 0
 
 
+def test_prune_entries_of_other_code_after_a_day():
+    with stub():
+        p, q, r = sample(), sample("other"), sample("third")
+        mine, gone, fresh = (cache.store(cache.key(f), f) for f in (p, q, r))
+        assert json.loads((mine / "meta.json").read_text(encoding="utf-8"))["code"] == cache.code_digest()
+        for d in (gone, fresh):
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            (d / "meta.json").write_text(json.dumps(dict(meta, code="0" * 40)), encoding="utf-8")
+        day = time.time() - 2 * 86400
+        for d in (mine, gone):
+            os.utime(d / "meta.json", (day, day))
+        assert cache.prune(30) == 1
+        assert mine.exists() and not gone.exists() and fresh.exists()
+
+
 def run_cli(*args, env_extra=None, prefix=None):
     env = dict(os.environ)
     env["PHRO_READER_CACHE"] = str(tmp())
