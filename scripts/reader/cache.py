@@ -385,15 +385,14 @@ def store(k: str, src, hidden: bool = False, again: bool = False, **opts) -> Pat
         raise
     finally:
         images.FIGURE_CACHE = old
-    extra = {}
+    extra = {"code": code_digest()}
     if {FIGURES_LATE, OCR_LATE, READ_LATE} & set(meta.get("warnings") or []):
         extra["partial"] = True
     if sum(tokens := line_tokens((tmp / "out.md").read_text(encoding="utf-8"))) > READ_TOKENS:
         extra["line_tokens"] = tokens
-    if extra:
-        import json
-        meta.update(extra)
-        (tmp / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    import json
+    meta.update(extra)
+    (tmp / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     if again and target.exists():
         old_dir = bucket / f".tmp-old-{k}-{os.getpid()}-{n}"
         try:
@@ -428,7 +427,19 @@ def store(k: str, src, hidden: bool = False, again: bool = False, **opts) -> Pat
             raise
 
 
+def _code_of(d: Path):
+    """The code digest an entry was converted with (store writes it), None when its meta does not name one."""
+    import json
+    try:
+        meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    return meta.get("code") if isinstance(meta, dict) else None
+
+
 def prune(days: int = 30) -> int:
+    """Removes entries unused for `days`, and entries converted by other code unused for a day: their key holds
+    that code's digest, so no lookup reaches them again."""
     cutoff = time.time() - days * 86400
     n = 0
     base = root()
@@ -473,7 +484,8 @@ def prune(days: int = 30) -> int:
                     n += 1
                 continue
             try:
-                old = (d / "meta.json").stat().st_mtime < cutoff
+                used = (d / "meta.json").stat().st_mtime
+                old = used < cutoff or used < time.time() - 86400 and _code_of(d) != code_digest()
             except OSError:
                 continue
             if old:
