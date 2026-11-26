@@ -7,7 +7,7 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from reader import embedded, limits  # noqa: E402  (ModuleNotFoundError before embedded.py exists)
+from reader import embedded, images, limits  # noqa: E402  (ModuleNotFoundError before embedded.py exists)
 from reader.formats import hwp_chart, sheet_grid  # noqa: E402
 from reader.model import Context, Equation, Table, Text  # noqa: E402
 from reader_fix import (XLSX_SML, cfb_bytes, comp_obj, encrypt_xls, eq_native, excel_object, make_xlsx,  # noqa: E402
@@ -658,6 +658,37 @@ def test_vsd_ole_data_object():
     finally:
         limits.EMBED_BYTES = old
     assert doc.blocks[0].blocks == [] and ctx.skipped == {"object": 1}, (doc.blocks[0].blocks, ctx.skipped)
+
+
+def wmf(*records):
+    """A plain WMF: its header, the records, then EOF."""
+    body = b"".join(records) + struct.pack("<IH", 3, 0)
+    return struct.pack("<HHHIHIH", 1, 9, 0x0300, 9 + len(body) // 2, 0, 7, 0) + body
+
+
+BLANK = wmf(struct.pack("<IHhh", 5, 0x020C, 100, 100))
+WMF = wmf(struct.pack("<IHhh", 5, 0x020C, 100, 100), struct.pack("<IH4h", 7, 0x041B, 90, 90, 10, 10))
+
+
+def presentation(fmt, data, mark=0xFFFFFFFF):
+    """An OLE object's \x02OlePres000: its clipboard format, no target device, aspect, lindex, advf, a reserved
+    u32, width and height, then the data's size and the data."""
+    return struct.pack("<III", mark, fmt, 4) + struct.pack("<7I", 1, 0xFFFFFFFF, 2, 0, 317, 599, len(data)) + data
+
+
+def test_vsd_object_not_read_shows_the_picture_it_keeps_for_display():
+    chart, _ = cfb_bytes({"\x01CompObj": comp_obj(b"MSGraph.Chart.8"), "\x02OlePres000": presentation(3, WMF)})
+    held, _ = cfb_bytes({"CONTENTS": b"%PDF-1.4", "\x02OlePres000": presentation(8, in_vsd.dib(2, 2))})
+    bare, _ = cfb_bytes({"CONTENTS": b"%PDF-1.4", "\x02OlePres000": presentation(0, WMF, mark=0)})
+    blank, _ = cfb_bytes({"CONTENTS": b"%PDF-1.4", "\x02OlePres000": presentation(3, BLANK)})
+    book, _ = cfb_bytes({"Package": workbook(), "\x02OlePres000": presentation(3, WMF)})
+    shapes = [vsd_object([(0x1F, blob, {"level": 4})], y) for blob, y in ((chart, 5.0), (held, 4.0), (bare, 3.0),
+                                                                           (blank, 2.0), (book, 1.0))]
+    doc, ctx = in_vsd.read(in_vsd.drawing([{"shapes": shapes}]))
+    blocks = doc.blocks[0].blocks
+    assert [images.sniff(b.data) if hasattr(b, "data") else "table" for b in blocks] == ["wmf", "png", "table"], blocks
+    assert cells(blocks[2:]) == [["Item", "Qty"], ["Pen", "3"]], blocks
+    assert ctx.skipped == {"chart": 1, "object": 3}, ctx.skipped
 
 
 def test_hwp_ole_item_that_is_no_chart():

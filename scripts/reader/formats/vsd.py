@@ -1381,10 +1381,12 @@ class _Reader:
 
     def picture(self, s) -> list:
         """The shape's picture: an OLE object by embedded.Objects from its OLE data (its equation, tables or document; a
-        chart left unread counted `chart`, any other `object`); a DIB through officeart.dib_to_bmp to a PNG; its
-        emitted bytes charged to IMAGE_BYTES and LINE to the room (past either counted `image`)."""
+        chart left unread counted `chart`, any other `object`, and shown by the picture it keeps for display,
+        `embedded.presentation`); a DIB through officeart.dib_to_bmp to a PNG; its emitted bytes charged to
+        IMAGE_BYTES and LINE to the room (past either counted `image`)."""
         if s.ftype == 2:
-            got = self.objects.load(b"".join(s.ole)) if s.ole else None
+            blob = b"".join(s.ole)
+            got = self.objects.load(blob) if blob else None
             kind = got[0] if got else ""
             tables = self.objects.place(got) if kind in ("table", "document") else None
             if tables is not None:
@@ -1394,12 +1396,15 @@ class _Reader:
                     self.ctx.skipped["depth" if got[2] <= {"depth"} else "object"] += 1
                 return [Equation(got[1])]
             self.ctx.skipped["chart" if kind in ("chart", "table") else "object"] += 1
-            return []
-        data = s.data
-        if data is None:
-            if s.ftype is not None:
-                self.ctx.skipped["image"] += 1
-            return []
+            data = embedded.presentation(blob) if blob else None
+            if data is None:
+                return []
+        else:
+            data = s.data
+            if data is None:
+                if s.ftype is not None:
+                    self.ctx.skipped["image"] += 1
+                return []
         if self.image_bytes >= limits.IMAGE_BYTES or vsdx.LINE > self.room:  # spent: no picture work at all
             self.ctx.skipped["image"] += 1
             return []
