@@ -1067,6 +1067,14 @@ class Grid:
                 ([(f"totals row {r2 + 1}", False)] if totals else [])
         self.fact(f"Table {name} {span(r1, r2, c1, c2)}", about or [("no header row", False)])
 
+    def pivot(self, name: str, ref: str, source: str, fields: dict):
+        """A pivot table's fact: `Pivot <name> <range>`, its source, then its rows, columns, values and filters
+        (`fields` by those words, their names in order)."""
+        about = [("source " + source, False)] if source else []
+        about += [(f"{w} {', '.join(fields[w])}", False) for w in ("rows", "columns", "values", "filters")
+                  if fields.get(w)]
+        self.fact(f"Pivot {name} {ref}".rstrip(), about or [("no fields", False)])
+
     def formula(self, row: int, col: int, pat: tuple, count: bool = True) -> bool:
         """Keep a cell's formula pattern (from `pattern`) for the sheet's formulas paragraph; whether it was kept. A
         cell that holds no value (its result is empty) is charged to BLANK_FORMULAS, the document's; past them it is

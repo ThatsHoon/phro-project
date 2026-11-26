@@ -674,14 +674,44 @@ def test_conditional_formats_one_line_a_rule():
     assert not ctx.skipped, ctx.skipped
 
 
-def test_hyperlink_with_a_location_keeps_its_file_and_a_pivot_part_is_counted():
+def test_hyperlink_with_a_location_keeps_its_file_and_a_missing_pivot_part_is_counted():
     records = [hlink(0, 0, rid="rId1", place="Sheet1!A1")]
     parts = {"xl/worksheets/_rels/sheet1.bin.rels": rels(("rId1", "hyperlink", "other.xlsb", True),
                                                          ("rId2", "pivotTable", "../pivotTables/pivotTable1.bin"))}
     doc, ctx = doc_of([{"name": "S", "cells": {(0, 0): "file", (0, 1): "y"}, "records": records}], extra_parts=parts)
     t = doc.blocks[0].blocks[0]
     assert cell_inlines(t, 0, 0) == [Link("other.xlsb#Sheet1!A1", [Text("file")])], cell_inlines(t, 0, 0)
-    assert ctx.skipped == {"fact": 1}, ctx.skipped
+    assert ctx.skipped == {"table": 1}, ctx.skipped
+
+
+def pivot_field(name):
+    """A BrtBeginPCDField (fSrcField) and its BrtEndPCDField."""
+    return biff12(183, struct.pack("<HHHhIII", 4, 0, 0, 0, 0, 0, 0) + xlsb_wide(name)) + biff12(184)
+
+
+def test_pivot_table_source_and_fields_read_as_in_xlsx():
+    view = biff12(280, struct.pack("<8I", 3, 0, 0, 0x03030002, 0xFFFFFFFF, 1, 0, 1) + xlsb_wide("PivotSales")
+                  + xlsb_wide("Values"))
+    table = b"".join([view, biff12(314, rfx(2, 6, 0, 1) + struct.pack("<5I", 3, 3, 1, 1, 1)),
+                      biff12(309, struct.pack("<Ii", 1, 0)), biff12(310),
+                      biff12(311, struct.pack("<Iii", 2, 2, -2)), biff12(312),
+                      biff12(291, struct.pack("<I", 1)), biff12(289, struct.pack("<IIiB", 1, 0x001000FE, -1, 0)),
+                      biff12(295, struct.pack("<I", 2)),
+                      biff12(293, struct.pack("<5IHHB", 3, 0, 0, 0, 0, 0, 0, 1) + xlsb_wide("Sum of Amount")),
+                      biff12(293, struct.pack("<5IHHB", 0, 0, 0, 0, 0, 0, 0, 0)), biff12(315)])
+    cache = b"".join([biff12(185, struct.pack("<II", 0, 0)), biff12(187, bytes([0, 0, 2]) + xlsb_wide("Data")
+                                                                    + rfx(0, 40, 0, 3)),
+                      biff12(181, struct.pack("<I", 4)), *map(pivot_field, ("Product", "Region", "Date", "Amount"))])
+    parts = {"xl/worksheets/_rels/sheet1.bin.rels": rels(("rId1", "pivotTable", "../pivotTables/pivotTable1.bin")),
+             "xl/pivotTables/pivotTable1.bin": table,
+             "xl/pivotTables/_rels/pivotTable1.bin.rels":
+                 rels(("rId1", "pivotCacheDefinition", "../pivotCache/pivotCacheDefinition1.bin")),
+             "xl/pivotCache/pivotCacheDefinition1.bin": cache}
+    doc, ctx = doc_of([{"name": "S", "cells": {(0, 0): "x"}}], extra_parts=parts)
+    assert texts(doc.blocks[0].blocks)[1:] == ["Pivot PivotSales A3:B7: source Data!A1:D41; rows Product; "
+                                               "columns Date; values Sum of Amount, Product; filters Region"], \
+        doc.blocks[0].blocks
+    assert not ctx.skipped, ctx.skipped
 
 
 def column(col, *inner):

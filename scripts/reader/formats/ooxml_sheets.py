@@ -68,6 +68,7 @@ STYLE_ELEMENTS = 1_000_000
 # (_x000D__x000A_), each two 7-character escapes for one character
 _RAW_PER_CHAR = 14
 _LINKS = 100_000  # hyperlink elements one sheet may collect; the rest are cut, counted once
+_AXES = {"rowFields": "rows", "colFields": "columns", "pageFields": "filters", "dataFields": "values"}
 _FILTERS = frozenset({"filters", "customFilters", "top10", "dynamicFilter", "colorFilter", "iconFilter"})
 _PARENT = {"col": "cols", "mergeCell": "mergeCells", "hyperlink": "hyperlinks", "dimension": "worksheet",
            "sheetProtection": "worksheet", "autoFilter": "worksheet", "cfRule": "conditionalFormatting",
@@ -706,22 +707,16 @@ class _Sheets:
         def name(i):
             return fields[i] if i is not None and 0 <= i < len(fields) else None
 
-        about, ref = [("source " + source, False)] if source else [], ""
+        ref, axes = "", {}
         for el in root:
             n = local(el.tag)
             if n == "location":
                 ref = attr(el, "ref") or ""
-            elif n in ("rowFields", "colFields", "pageFields", "dataFields"):
+            elif n in _AXES:
                 got = [attr(f, "name") or name(_int(attr(f, "fld"))) if n == "dataFields"
                        else name(_int(attr(f, "fld" if n == "pageFields" else "x"))) for f in el]
-                got = [g for g in got if g]
-                if got:
-                    word = {"rowFields": "rows", "colFields": "columns", "pageFields": "filters",
-                            "dataFields": "values"}[n]
-                    about.append((f"{word} {', '.join(got)}", False))
-        order = {"source": 0, "rows": 1, "columns": 2, "values": 3, "filters": 4}
-        about.sort(key=lambda e: order[e[0].split(" ", 1)[0]])
-        grid.fact(f"Pivot {attr(root, 'name') or ''} {ref}".rstrip(), about or [("no fields", False)])
+                axes[_AXES[n]] = [g for g in got if g]
+        grid.pivot(attr(root, "name") or "", ref, source, axes)
 
     def _drawn(self, part, relmap) -> list:
         """The sheet's charts and pictures in anchor order, then its embedded objects, from the relationships the
