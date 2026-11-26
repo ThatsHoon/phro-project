@@ -163,18 +163,23 @@ def looks_like_text(path):
     return not text.lstrip("﻿").startswith("{\\rtf")
 
 
-def _is_mail(path):
-    """True for an .eml, .mht, .mhtml, .msg, .mbox or .mbx that starts as an Internet message or a mailbox
-    does (`mail.starts`)."""
-    if reader.ext_of(path) not in ("eml", "mht", "mhtml", "msg", "mbox", "mbx"):
+TEXT_DOCUMENTS = {"eml": "mail", "mht": "mail", "mhtml": "mail", "msg": "mail", "mbox": "mail", "mbx": "mail",
+                  "fb2": "fb2"}
+
+
+def _text_document(path):
+    """True for a text file that is a document of its extension, as the `starts` of the format module
+    TEXT_DOCUMENTS names tells from its first 4 KiB: an Internet message or mailbox, a FictionBook."""
+    name = TEXT_DOCUMENTS.get(reader.ext_of(path))
+    if name is None:
         return False
     try:
         with open(path, "rb") as f:
-            head = f.read(256)
+            head = f.read(4096)
     except OSError:
         return False
-    from reader.formats import mail
-    return mail.starts(head)
+    import importlib
+    return importlib.import_module("reader.formats." + name).starts(head)
 
 
 def _is_cfb(path):
@@ -761,11 +766,11 @@ def decide(event, *, timeout=limits.CONVERT_SECONDS, command=None):
     path = scope(event)
     if path is None:
         return None
-    if looks_like_text(path) and not _is_mail(path):
+    if looks_like_text(path) and not _text_document(path):
         return None
     if reader.ext_of(path) == "key" and not _is_zip(path):
         return None  # a binary .key (a DER or PKCS key, say) is not a Keynote file
-    if reader.ext_of(path) in ("vst", "mpt", "msg", "oft") and not _is_cfb(path) and not _is_mail(path):
+    if reader.ext_of(path) in ("vst", "mpt", "msg", "oft") and not _is_cfb(path) and not _text_document(path):
         return None  # .vst is also a Targa image, .msg a message catalog; Visio, Project and Outlook are compound files
     if reader.ext_of(path) not in reader.BUILT:
         return _deny(path, "unsupported")
