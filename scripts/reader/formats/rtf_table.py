@@ -105,7 +105,8 @@ class Tables:
         lv.pend = 0
 
     def merge(self, kind: str) -> None:
-        """`first` (\\clmgf), `cont` (\\clmrg), `vfirst` (\\clvmgf) or `vcont` (\\clvmrg): flags for the next \\cellx."""
+        """`first` (\\clmgf), `cont` (\\clmrg), `vfirst` (\\clvmgf) or `vcont` (\\clvmrg): flags for the next
+        \\cellx."""
         self.lv.pend |= _FLAGS.get(kind, 0)
 
     def trleft(self, edge: int) -> None:

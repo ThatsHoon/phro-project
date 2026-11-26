@@ -20,7 +20,9 @@ from . import limits
 from .containers.zipx import resolve
 from .css import MAX_SHEET, Css  # noqa: F401  (re-exported)
 from .formats import omml
-from .model import Bold, Break, Cell, Context, Heading, Hidden, Image, Link, ListItem, Math, NoteRef, Para, Quote, Table, Text
+from .model import (
+    Bold, Break, Cell, Context, Heading, Hidden, Image, Link, ListItem, Math, NoteRef, Para, Quote, Table, Text,
+)
 
 MAX_DOC = 16 * 2**20       # bytes of one document that are parsed
 MAX_DATA = 5 * 2**20       # decoded bytes of one data: image

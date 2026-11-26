@@ -213,7 +213,8 @@ def convert(kind: str, data: bytes, *, codepage: str = "", page: int = 0, deadli
     if refused or b == "none":
         return fig
     try:
-        fig.png = _render_gdiplus(kind, data, d, page, mono) if b == "gdiplus" else _render_resvg(kind, data, d, page, mono)
+        fig.png = (_render_gdiplus(kind, data, d, page, mono) if b == "gdiplus"
+                   else _render_resvg(kind, data, d, page, mono))
     except ReadError as e:  # emf_write or the child ran out of time: like the parser's deadline, nothing is drawn
         fig.png = None
         if e.detail == "figure time":

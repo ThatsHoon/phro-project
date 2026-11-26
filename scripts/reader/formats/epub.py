@@ -143,16 +143,19 @@ class _Book:
             iid = it.get("id")
             if iid and iid not in items:
                 href = it.get("href", "")
-                items[iid] = (_inside(opf, href), it.get("media-type", "").split(";")[0].strip().lower(), it.get("fallback"))
+                items[iid] = (_inside(opf, href), it.get("media-type", "").split(";")[0].strip().lower(),
+                              it.get("fallback"))
         sp = first(root, "spine")
-        refs = [(r.get("idref"), r.get("linear", "yes").lower() != "no") for r in kids(sp, "itemref")] if sp is not None else []
+        refs = [(r.get("idref"), r.get("linear", "yes").lower() != "no")
+                for r in kids(sp, "itemref")] if sp is not None else []
         parts, seen = [], set()
         for idref, linear in sorted(refs, key=lambda r: not r[1]):  # stable: nonlinear items move to the end
             part, visited, cur = None, set(), idref
             while cur in items and cur not in visited:
                 visited.add(cur)
                 href, media, fallback = items[cur]
-                if href and (media in DOCUMENT_TYPES or (not media and href.lower().endswith((".xhtml", ".html", ".htm")))):
+                if href and (media in DOCUMENT_TYPES
+                             or (not media and href.lower().endswith((".xhtml", ".html", ".htm")))):
                     part = href
                     break
                 cur = fallback

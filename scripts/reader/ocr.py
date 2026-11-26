@@ -719,7 +719,8 @@ def _result_of(d: dict, kind: str) -> Result:
         rules.append(tuple(_int(v) for v in b))
     un = _unread_of(d["unread"])
     if kind in PICTURES:
-        return Result("done", page, rules, un, Verdict("trusted" if picture_kept(page) is not None else "doubtful", None), hint)
+        return Result("done", page, rules, un,
+                      Verdict("trusted" if picture_kept(page) is not None else "doubtful", None), hint)
     if un is None:
         raise ValueError("a page answer without unread ink")
     return Result("done", page, rules, un, judge(page, un), hint)

@@ -95,7 +95,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 TABLES = {
-    '83pv-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764), (1, 253, 255)), 'Adobe', 'Japan1', '', 1, 0), (
+    '83pv-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764), (1, 253, 255)),
+                     'Adobe', 'Japan1', '', 1, 0), (
         'c-p;^Id2nT5Qd*`*0!8zwHPZ}P-MBVC{YwqP*_ov0{#IK=^>TZ)|w`bg#ZB+SCs|>0^ER<5Uv0whdC002xmjV4<Ie6xW&6$rGN^7'
         'G|#;ANi(C-H{*}ZJ2Pzb@Tynkg9lR%-nv=u$capAqtC_(0}4K2i69^k9akjSl~}&xXuB4+lfqD9@7x&W5>{c5&H*qeLJk7xOMMx('
         're5)6nh<VE2sb6j_CpD_q+SVoVFzqWeesyJt{yTL9n}R#%NVhf$tV@zl1F&a%T2lUsN<^1cmwLj`5JghC;yb93pK1=JD%yf_Y-O5'
@@ -114,7 +115,8 @@ TABLES = {
         'h=#A_+vI5r{I>_gpVs!>$YohP%Ei7AS;Pg<Z%rsc5i04AN_y$0dXW}_Tw#(c%wPazXg~+X(1tp+ps)7f$;E-KB2*j|u_AJiUFIe6'
         'XXTUf!3kuqoXi)VUl~m'
     )),
-    '90msp-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764)), 'Adobe', 'Japan1', '', 2, 0), (
+    '90msp-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764)),
+                      'Adobe', 'Japan1', '', 2, 0), (
         'c-p;^J4-`B5QV?pTy9>M>vfSUNJt@;YGG+1LE>M~^co9O#X_4PK9V$wg@qO-5+Q~711y3+A%)mzpIQV#3HZR-n<mzxFq|_CXJ>ck'
         'jFY=ndU2;4yVJWhr}C221wx;|Bh29YB%rMf{+x|OThUMz^fbY&jeC_Nn?X-9L3<T67;wRdWQ185jZpIKNDvMQ!Xbgg3S?j;LJ=&%'
         '6pTk`_EYml%W>*)sKtM<wp<lH5dLt{?{dSJi}&dUoTjyVmWDT%u~(^|mmp^Qdq<KrOXx<a>U7jYv2MTCSNuP(QRw{Q{GR@Uhvmhs'
@@ -125,7 +127,8 @@ TABLES = {
         'h=#A_+vI5r{I>_gpVs!>$YohP%Ei7AS;Pg<Z%rsc5i04AN_y$0dXW}_Tw#(c%wPazXg~+X(1tp+ps)7f$;E-KB2*j|u_AJiUFIe6'
         'XXTUf!3kuqoXi)VUl~m'
     )),
-    '90pv-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764), (1, 253, 255)), 'Adobe', 'Japan1', '', 1, 0), (
+    '90pv-RKSJ-H': ((((1, 0, 128), (2, 33088, 40956), (1, 160, 223), (2, 57408, 64764), (1, 253, 255)),
+                     'Adobe', 'Japan1', '', 1, 0), (
         'c-p;EF>6#o5dL=F-oDNA@r;k-sqskh2&pv1l@`Yp>R&LmT4|F`kRazJIj<26s7+!JIcyY++QdUGJPQRIBUTCM53o@%TA1j!6O;o>'
         'QJ8OL_S>1Ao!L#BPmBnpaq(qz6dMt6!vJqg+qM?$?B@}gMv-AOMNvbR!2>;$BdZ7TJ%eR43ptF@sUYj7iSZhw#29*~0ReKr0U0o&'
         'dK}oNn*MnWD24)xp#aKBpa$$!&4A;;1h8Lq-j>O{I{6{4+D;@1iu`Tl^Y<~NmB4mQk}pN@-KbvQ7B=*N_rA&ki^OxMbyqF$DFL2w'
@@ -179,14 +182,16 @@ TABLES = {
     'B5pc-V': (((), 'Adobe', 'CNS1', 'B5pc-H', 0, 1), (
         'c-mu-nAXb5Fy|_x48s9NCI%q9e}$2Si3Jl~U}U&=iID*e00ip@3I'
     )),
-    'CNS-EUC-H': ((((1, 0, 128), (4, 2392957345, 2392981246), (4, 2393022881, 2393046782), (4, 2393088417, 2393112318), (2, 41377, 65278)), 'Adobe', 'CNS1', '', 0, 0), (
+    'CNS-EUC-H': ((((1, 0, 128), (4, 2392957345, 2392981246), (4, 2393022881, 2393046782),
+                     (4, 2393088417, 2393112318), (2, 41377, 65278)), 'Adobe', 'CNS1', '', 0, 0), (
         'c-rliJ4*vW6otQ;OeP_U81N_fD=fsyN-#!aVQX!pppDw7QN$Mr7Cu1GLM)6A#1KR<EGqbZfr^D%2>JuG^<-`R0TwCFJ$KICnX`Mj'
         '!`g;@vwUyzwwR3;%#jIf!4TLERwH3DXRwYJTSpL~7uN^f&;$K2fbYi*85o4cHdqoYj7S+4=1NiqTgpd;`3x*%ervVx)r$RYg`B}}'
         'NZJ+W#V^ucg+o~vLwk2_a3@O7OQ&Y=m+8>x*5Yr(kCw^@@l6_ktI|c9c<GTNt&hc5`m6-u7LWaKRJ}WxYQasn;AbRnrf^#+;+ASv'
         '##0c-&x$5eBvzVWyP2w;W;m^Yy9%7j?@_o;;-8Y#WIb*y7FfQt=UWh4apEk7TZ=)^4sQuuu0#FsGS`b-$!fdnqO)Od#~j4Mc9+B7'
         'L6h_xDP|`>ljR{T59z-h()H<Rxe@;`H0oB>>o=$C^#ho0))W'
     )),
-    'CNS-EUC-V': ((((1, 0, 128), (4, 2392957345, 2392981246), (4, 2393022881, 2393046782), (4, 2393088417, 2393112318), (2, 41377, 65278)), 'Adobe', 'CNS1', '', 0, 1), (
+    'CNS-EUC-V': ((((1, 0, 128), (4, 2392957345, 2392981246), (4, 2393022881, 2393046782),
+                     (4, 2393088417, 2393112318), (2, 41377, 65278)), 'Adobe', 'CNS1', '', 0, 1), (
         'c-rliKTBLe6vcmYcXoDJMY3RJ?Waf~7LrPEU0n;?)HVv*XqxCIh{iy`LK6sRAr>)FM3E59@-TtKKkI5ptkhz`d;o28-b<SzrQpK5'
         '=ggct^Ul1>9iDZ5bZ^gG-74jD>%N1%nxk!3fF6s{0+z!3e_>ZDvM%69)iHclb&(CSoZ4|jHt*sE7xs`S#VCFZhG7K8VS+G@e=5r-'
         '@VXz~^e669QYIDiu~fq1@iWCj2^LF#bM0``hu!wUnj^fEv?<;eUr4)De3o@3vG)fK|5d|-_^l<vQ86*98R10y%V_>7J}DAvN*xx-'

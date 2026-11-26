@@ -40,7 +40,8 @@ from ..model import Bold, Context, Doc, Hidden, Image, Link, NoteRef, Para, Sect
 from . import deck, iwork_tables, iwork_text, sheet_grid
 
 # unpacked bytes of all .iwa members of one document (the flate.Budget iwork builds). Measured 2026-11-15 on the
-# development machine (`test_reader_iwork.py measure snappy`): 256 MiB of 64 KiB blocks unpack in 2.43 s, so no lowering.
+# development machine (`test_reader_iwork.py measure snappy`): 256 MiB of 64 KiB blocks unpack in 2.43 s, so no
+# lowering.
 IWA_BYTES = 256 * 2**20
 # objects one document's store may hold; the rest are unread, counted `record`. Measured 2026-11-15 on the development
 # machine (`measure archives`): 1,000,000 small objects (18.1 MiB) parse in 3.39 s.

@@ -622,7 +622,8 @@ def _split_rows(items, same_span, steps) -> list:
     bands = []
     for a, b in zip(cuts, cuts[1:]):
         part = items[a:b]
-        bands.append([a, b, part[0][0], max(map(_LAST_ROW, part)), min(map(_FIRST_COL, part)), max(map(_LAST_COL, part))])
+        bands.append([a, b, part[0][0], max(map(_LAST_ROW, part)), min(map(_FIRST_COL, part)),
+                      max(map(_LAST_COL, part))])
     out, g = [], bands[0]
     for b in bands[1:]:
         if b[2] - g[3] - 1 <= _GAP and (not same_span or (b[4], b[5]) == (g[4], g[5])):
@@ -703,7 +704,8 @@ class Grid:
         if not self.cut:
             self.why = (what, n, at)
         self.cut = True
-        self.ctx.warnings.append(f"sheet {self.name} cut at " + ("the time limit" if what == "seconds" else f"{n} {what}"))
+        self.ctx.warnings.append(f"sheet {self.name} cut at "
+                                 + ("the time limit" if what == "seconds" else f"{n} {what}"))
         self.ctx.skipped["sheet_cut"] += 1
         return False
 

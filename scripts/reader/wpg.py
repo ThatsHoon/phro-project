@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 # distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Ported from libwpg 982c77da697b967ffed07fb01206698e7fd679d4, src/lib/WPG1Parser.cpp, WPG2Parser.cpp, WPGBitmap.cpp, WPGXParser.cpp, WPGHeader.cpp, WPGraphics.cpp.
+# Ported from libwpg 982c77da697b967ffed07fb01206698e7fd679d4, src/lib/WPG1Parser.cpp, WPG2Parser.cpp, WPGBitmap.cpp,
+# WPGXParser.cpp, WPGHeader.cpp, WPGraphics.cpp.
 """WordPerfect Graphics (WPG 1 and WPG 2) for figures: `parse` returns a vector.Drawing, y growing downward.
 
 Ported from libwpg (MPL-2.0; copyright 2004-2007 Ariya Hidayat, Fridrich Strba and Marc Oude Kotte, and the libwpg
@@ -470,7 +471,7 @@ class _Wpg:
         return _body_png(_bgr_body(self.budget, buf, w, h, rb, fmt, bits, pal, hflip, vflip), w, h)
 
 
-# ---- WPG 1 ------------------------------------------------------------------------------------------------------------
+# ---- WPG 1 -----------------------------------------------------------------------------------------------------------
 
 class _Wpg1(_Wpg):
     def __init__(self, data, start, budget):
@@ -727,7 +728,7 @@ class _Wpg1(_Wpg):
         self._bitmap_common(rec, w, h, depth, hres, vres, lambda *_: box)
 
 
-# ---- WPG 2 ------------------------------------------------------------------------------------------------------------
+# ---- WPG 2 -----------------------------------------------------------------------------------------------------------
 
 _IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)     # a, b, c, d, e, f: x' = a x + c y + e, y' = b x + d y + f
 
@@ -1148,7 +1149,8 @@ class _Wpg2(_Wpg):
         if fmt in _BITS:
             png = self._bitmap_png(buf, w, h, rb, "idx", _BITS[fmt], self.pal, hflip, vflip)
         else:
-            png = self._bitmap_png(buf, w, h, rb, {5: "g16", 6: "555", 7: "4444", 8: "rgb", 9: "rgba", 12: "g8"}[fmt], 8,
+            png = self._bitmap_png(buf, w, h, rb,
+                                   {5: "g16", 6: "555", 7: "4444", 8: "rgb", 9: "rgba", 12: "g8"}[fmt], 8,
                                    self.pal, hflip, vflip)
         if png is None:
             self._drop()

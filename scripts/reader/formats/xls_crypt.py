@@ -40,7 +40,8 @@ _MATRIX = _matrix()
 
 
 def _raw(password: str) -> bytes:
-    """The password as the 1 to 15 single bytes the XOR scheme uses (the low byte of each UTF-16 unit, else the high)."""
+    """The password as the 1 to 15 single bytes the XOR scheme uses (the low byte of each UTF-16 unit, else the
+    high)."""
     if not 1 <= len(password) <= 15:
         raise ValueError("XOR passwords hold 1 to 15 characters")
     enc = password.encode("utf-16le", errors="surrogatepass")

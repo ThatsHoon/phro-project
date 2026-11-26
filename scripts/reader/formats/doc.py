@@ -1168,7 +1168,9 @@ def parse(path, ctx) -> Doc:
     if head.startswith(_ZIP):  # a Word or OpenDocument package saved as .doc
         return zip_route.parse(path, ctx)
     if head[:16].removeprefix(_BOM).lstrip(b" \t\r\n\x0b\x0c\x00").startswith(_RTF):  # RTF saved as .doc
-        from . import rtf  # rtf.parse sends a compound-file or zip head to cfb_route or zip_route, never back to rtf: the heads differ, no loop
+        # rtf.parse sends a compound-file or zip head to cfb_route or zip_route, never back to rtf: the heads differ, no
+        # loop
+        from . import rtf
         return rtf.parse(path, ctx)
     if head.startswith(b"\xffWPC"):  # a WordPerfect file saved as .doc
         return wpd.parse(path, ctx)

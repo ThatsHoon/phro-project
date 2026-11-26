@@ -84,7 +84,8 @@ def _join(line):
 
 
 def _paras(lines, out):
-    """Consecutive lines join with a space; a whitespace gap over 1 x the line's size (dy over 2 x size) starts a new Para."""
+    """Consecutive lines join with a space; a whitespace gap over 1 x the line's size (dy over 2 x size) starts a new
+    Para."""
     prev, buf = None, []
     for y, size, text in lines:
         if prev is not None and (y - prev) - size > size and buf:

@@ -108,7 +108,8 @@ NAMED = (("vba", "VBA macros"), ("script", "document scripts"),
          ("time", limits.READ_REST))
 # counted too, but they only change formatting or reading order, so they are not reported
 INTERNAL = frozenset({"styles", "numbering", "rels", "manifest", "css", "encryption", "transform", "story",
-                      "char_positions", "attribute", "merge", "duplicate", "jet_page8"})  # char_positions: pdf glyph positions dropped, the text kept
+                      # char_positions: pdf glyph positions dropped, the text kept
+                      "char_positions", "attribute", "merge", "duplicate", "jet_page8"})
 
 
 def lost(skipped) -> list:
@@ -145,11 +146,13 @@ def ocr_notes(counts: dict, hint: bool) -> list:
         doubt = f"; {m} of them doubtful, shown with the page image" if m else ""
         out.append(f"({n} scanned page{'' if n == 1 else 's'} read by OCR{doubt})")
     if counts["stopped_at"] is not None:
-        out.append(f"(OCR stopped at page {counts['stopped_at']} for the time; later scanned pages are shown as images)")
+        out.append(f"(OCR stopped at page {counts['stopped_at']} for the time; "
+                   "later scanned pages are shown as images)")
     elif k := counts["pictures_left"]:
         out.append(f"(OCR stopped; {k} picture{'' if k == 1 else 's'} not read)")
     if f := counts["failed"]:
-        out.append("(OCR failed on 1 page; shown as an image.)" if f == 1 else f"(OCR failed on {f} pages; shown as images.)")
+        out.append("(OCR failed on 1 page; shown as an image.)" if f == 1
+                   else f"(OCR failed on {f} pages; shown as images.)")
     if d := counts["pictures_doubtful"]:
         out.append(f"(OCR text of {d} picture{'' if d == 1 else 's'} left out as doubtful)")
     if b := counts["pictures_blank"]:
@@ -782,7 +785,8 @@ class _Render:
         if ok:
             self.linked.add(path)
             size = self.assets.sizes.get(path)
-            alt = " ".join(x for x in (alt.replace("\\", "\\\\").replace("]", "\\]"), "%dx%d" % size if size else "", often) if x)
+            alt = " ".join(x for x in (alt.replace("\\", "\\\\").replace("]", "\\]"),
+                                       "%dx%d" % size if size else "", often) if x)
             head = m.esc(f"![{alt}](") + path + ")"
         else:
             if path and path not in self.unviewable:
@@ -1411,7 +1415,8 @@ def render(doc: Doc, assets_dir: Path, hidden: bool = False, skipped=None, info=
         text = text.replace(r.head_mark, "")
     md = _cap(text)
     if info is not None:
-        info.update(late=r.late, unread=r.unread, lost=r.lost, empty=r.empty and not r.hidden_count and not r.too_deep, images=len(r.linked),
+        info.update(late=r.late, unread=r.unread, lost=r.lost,
+                    empty=r.empty and not r.hidden_count and not r.too_deep, images=len(r.linked),
                     pages=pages, figures=r.assets.figures, figures_left=r.assets.figures_left,
                     warnings=sorted(r.assets.warnings), ocr=r.ocr, ocr_hint=r.ocr_hint)
     return md

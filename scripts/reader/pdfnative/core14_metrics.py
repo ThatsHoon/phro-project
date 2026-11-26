@@ -1,18 +1,27 @@
 # Adobe Core 14 AFM metrics and Adobe Glyph List
 #
 # Copyright (c) 1985, 1987, 1988, 1989, 1997 Adobe Systems Incorporated. All Rights Reserved.
-# Copyright (c) 1985, 1987, 1988, 1989, 1997 Adobe Systems Incorporated. All Rights Reserved.ITC Zapf Dingbats is a registered trademark of International Typeface Corporation.
+# Copyright (c) 1985, 1987, 1988, 1989, 1997 Adobe Systems Incorporated. All Rights Reserved.ITC Zapf Dingbats is a
+# registered trademark of International Typeface Corporation.
 # Copyright (c) 1985, 1987, 1989, 1990, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
-# Copyright (c) 1985, 1987, 1989, 1990, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.Times is a trademark of Linotype-Hell AG and/or its subsidiaries.
+# Copyright (c) 1985, 1987, 1989, 1990, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.Times is a trademark
+# of Linotype-Hell AG and/or its subsidiaries.
 # Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated.  All Rights Reserved.
-# Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated.  All Rights Reserved.Helvetica is a trademark of Linotype-Hell AG and/or its subsidiaries.
+# Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated.  All Rights Reserved.Helvetica is a trademark
+# of Linotype-Hell AG and/or its subsidiaries.
 # Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated. All rights reserved.
 # Copyright (c) 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
 # Copyright (c) 1989, 1990, 1991, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
 #
-# This file and the 14 PostScript(R) AFM files it accompanies may be used, copied, and distributed for any purpose and without charge, with or without modification, provided that all copyright notices are retained; that the AFM files are not distributed without this file; that all modifications to this file or any of the AFM files are prominently noted in the modified file(s); and that this paragraph is not modified. Adobe Systems has no responsibility or obligation to support the use of the AFM files.
+# This file and the 14 PostScript(R) AFM files it accompanies may be used, copied, and distributed for any purpose and
+# without charge, with or without modification, provided that all copyright notices are retained; that the AFM files are
+# not distributed without this file; that all modifications to this file or any of the AFM files are prominently noted
+# in the modified file(s); and that this paragraph is not modified. Adobe Systems has no responsibility or obligation to
+# support the use of the AFM files.
 #
-# Modified: dochan extracts only glyph names, advance widths (WX) and built-in encoding codes from the AFM files, adds a Unicode mapping using the Adobe Glyph List, and rebuilds the WinAnsi and MacRoman tables from Python codecs. The original AFM files are not distributed with dochan.
+# Modified: dochan extracts only glyph names, advance widths (WX) and built-in encoding codes from the AFM files, adds a
+# Unicode mapping using the Adobe Glyph List, and rebuilds the WinAnsi and MacRoman tables from Python codecs. The
+# original AFM files are not distributed with dochan.
 # (AFM 에서 글리프 이름·폭·내장 인코딩 코드만 추출하고 Adobe Glyph List 로 유니코드 대응표를 더한 수정본이며, 원본 AFM 은 배포하지 않습니다.)
 #
 # Adobe Glyph List and ITC Zapf Dingbats Glyph List (BSD-3-Clause):
@@ -52,8 +61,27 @@ import base64
 import json
 import zlib
 
-SOURCE_SHA256 = {'Courier-Bold.afm': '1e86f0a949e316c08df32adc2fc2e2a92ed9902ffd54e3516e5a66a32db856da', 'Courier-BoldOblique.afm': 'e1349f5f306b16338972eaf7f43d7913535cc075a15189b5f3efc841aee3d02e', 'Courier-Oblique.afm': '9e3494b4abb127a6586c095a377924514dd6956973f8f3b0bd7d6d00fcc89ea6', 'Courier.afm': 'e72833dda79161e3aaf385adfeb59c61c89a4a3e184f27d21c178056eea30e17', 'Helvetica-Bold.afm': '59ac93091bc7e76eb6baf60210526a4df88fe107dd5e13eb0ae70c9fc6d91fb9', 'Helvetica-BoldOblique.afm': '1f848276efd76c0e5020ef98ccb459005f5a022f56cb8579e52c98e33ffab03b', 'Helvetica-Oblique.afm': '8c00ac46ca5963df22d4fc1153ea1246c8778475820378640c8d54d4fd3a46fe', 'Helvetica.afm': '5654761eab868ccb3080122accf13b4fb79edf37af09e1c57a881c35c334ee03', 'Symbol.afm': '13eeef80def2f9a8d3a31a980731376823e8b48340ff3891ffc1cc0299c0b4fe', 'Times-Bold.afm': '37efa084183acfb06f45ad73bd75f6dd09b20d1e498c66ce1b9aa72b00db4ac7', 'Times-BoldItalic.afm': '1bf83cee5300d4de1ce90681a2a2d70fd1876c664e91c1c4c6b6b5b12873b6da', 'Times-Italic.afm': '2f34d3bc49530532daa690aec165b68368162d4c27d24fbe6a3fb24aae49a74a', 'Times-Roman.afm': 'b6dbde33196ff61f051f8468fb81a0dece63997a80b7fba058e8295f49480026', 'ZapfDingbats.afm': 'd3e7b9f6366ab0df06acbb217c8586c5962ff2efbd4e1b5566c7eaf5b745dd41'}
-AGL_SOURCE_SHA256 = {'glyphlist.txt': 'a3b2f61ced9f3644cc0d4ecde5c59df34ca286c689d9484a43a710a81c466789', 'zapfdingbats.txt': 'f6394e3cb8a447e84a1dad75d4baaf2aa7f45dc104faf369f4720e1a774ef2dc', 'LICENSE.md': '58147d341e7a34aa2196862395a34d2fd95716c41d5ed26efb59ab0e12f92089'}
+SOURCE_SHA256 = {
+    'Courier-Bold.afm': '1e86f0a949e316c08df32adc2fc2e2a92ed9902ffd54e3516e5a66a32db856da',
+    'Courier-BoldOblique.afm': 'e1349f5f306b16338972eaf7f43d7913535cc075a15189b5f3efc841aee3d02e',
+    'Courier-Oblique.afm': '9e3494b4abb127a6586c095a377924514dd6956973f8f3b0bd7d6d00fcc89ea6',
+    'Courier.afm': 'e72833dda79161e3aaf385adfeb59c61c89a4a3e184f27d21c178056eea30e17',
+    'Helvetica-Bold.afm': '59ac93091bc7e76eb6baf60210526a4df88fe107dd5e13eb0ae70c9fc6d91fb9',
+    'Helvetica-BoldOblique.afm': '1f848276efd76c0e5020ef98ccb459005f5a022f56cb8579e52c98e33ffab03b',
+    'Helvetica-Oblique.afm': '8c00ac46ca5963df22d4fc1153ea1246c8778475820378640c8d54d4fd3a46fe',
+    'Helvetica.afm': '5654761eab868ccb3080122accf13b4fb79edf37af09e1c57a881c35c334ee03',
+    'Symbol.afm': '13eeef80def2f9a8d3a31a980731376823e8b48340ff3891ffc1cc0299c0b4fe',
+    'Times-Bold.afm': '37efa084183acfb06f45ad73bd75f6dd09b20d1e498c66ce1b9aa72b00db4ac7',
+    'Times-BoldItalic.afm': '1bf83cee5300d4de1ce90681a2a2d70fd1876c664e91c1c4c6b6b5b12873b6da',
+    'Times-Italic.afm': '2f34d3bc49530532daa690aec165b68368162d4c27d24fbe6a3fb24aae49a74a',
+    'Times-Roman.afm': 'b6dbde33196ff61f051f8468fb81a0dece63997a80b7fba058e8295f49480026',
+    'ZapfDingbats.afm': 'd3e7b9f6366ab0df06acbb217c8586c5962ff2efbd4e1b5566c7eaf5b745dd41',
+}
+AGL_SOURCE_SHA256 = {
+    'glyphlist.txt': 'a3b2f61ced9f3644cc0d4ecde5c59df34ca286c689d9484a43a710a81c466789',
+    'zapfdingbats.txt': 'f6394e3cb8a447e84a1dad75d4baaf2aa7f45dc104faf369f4720e1a774ef2dc',
+    'LICENSE.md': '58147d341e7a34aa2196862395a34d2fd95716c41d5ed26efb59ab0e12f92089',
+}
 
 _DATA = (
     'c-rlK3wInhvff`wn0K-_nSOUOPg>@Bxt2vQDXuN$CN~&PlbqFXhC2_*)W-Sk>H4Y)D0B}gS(a^i-ACtWP}SW)p#T)BK0NrhgLZkj'

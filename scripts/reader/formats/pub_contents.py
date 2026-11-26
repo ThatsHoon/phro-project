@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
 # distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Ported from libmspub 0477b85184e02dc5276582d9cea969208d56c655, src/lib/MSPUBParser.cpp, MSPUBBlockType.h, MSPUBBlockID.h, MSPUBContentChunkType.h, MSPUBParser2k.cpp.
+# Ported from libmspub 0477b85184e02dc5276582d9cea969208d56c655, src/lib/MSPUBParser.cpp, MSPUBBlockType.h,
+# MSPUBBlockID.h, MSPUBContentChunkType.h, MSPUBParser2k.cpp.
 """The Contents stream of a Publisher file (pub): its blocks and its chunk directory.
 
 Ported from libmspub (MPL-2.0) at 0477b85184e02dc5276582d9cea969208d56c655, `src/lib/`: `MSPUBParser.cpp`
