@@ -140,6 +140,9 @@ def test_vsd_and_pub_projects_are_read():
     for prefix in ("", "Macros/"):
         doc, ctx = in_pub.read_pub(in_pub.one_page(["t"], streams=project({"M": (SUB, 0x21)}, prefix)))
         assert [m[0] for m in ctx.vba] == ["M"] and not ctx.skipped, (prefix, ctx.vba, ctx.skipped)
+    for prefix in ("", "Macros/"):
+        doc, ctx = in_pub.read_pub(in_pub.one_page(["t"], streams={prefix + "VBA/M": b"compild"}))
+        assert not ctx.vba and ctx.skipped == {"vba": 1}, (prefix, ctx.skipped)
 
 
 def test_a_dir_that_names_modules_and_gives_none_is_named():
@@ -224,6 +227,36 @@ def test_a_stream_that_gives_nothing_is_charged_what_was_scanned():
     finally:
         limits.VBA_BYTES, vba.decompress = old, real
     assert got == [] and len(calls) <= 4 and ctx.skipped == {"vba_module": 40}, (got, calls, ctx.skipped)
+
+
+def test_a_stream_is_read_once_and_never_from_past_its_end():
+    streams = project({"A": (SUB, 0x21)})
+    streams["VBA/E"] = b"compiled" * 100
+    streams["VBA/dir"] = dir_stream([("A", "A", 7, 0x21), ("B", "A", 7, 0x21), ("E", "E", 800, 0x21)])
+    real, reads = Compound.read, []
+    Compound.read = lambda self, name: (reads.append(name), real(self, name))[1]
+    try:
+        got, ctx = read(streams)
+    finally:
+        Compound.read = real
+    assert [m[0] for m in got] == ["A"] and ctx.skipped == {"vba_module": 2}, (got, ctx.skipped)
+    assert sorted(reads) == ["VBA/A", "VBA/dir"], reads
+
+
+def test_a_project_part_that_gives_no_module_is_charged_what_was_read():
+    blob, _ = cfb_bytes({"Other": b"x" * 4000})
+    parts = {f"word/p{k}/vbaProject.bin": blob for k in range(3)}
+    old, real, reads = limits.VBA_BYTES, Package.read, []
+    limits.VBA_BYTES = len(blob) + 1
+    Package.read = lambda self, name, *a, **k: (reads.append(name), real(self, name, *a, **k))[1]
+    try:
+        with Package(in_docm.docm(in_docm.P("Hi"), parts=parts)) as pkg:
+            reads.clear()
+            ctx = Context()
+            assert vba.package(pkg, ctx) == [] and ctx.skipped == {"vba": 1}, ctx.skipped
+    finally:
+        limits.VBA_BYTES, Package.read = old, real
+    assert [n for n in reads if n.endswith("vbaProject.bin")] == list(parts)[:2], reads
 
 
 def test_modules_a_cut_dir_announced_are_counted():
