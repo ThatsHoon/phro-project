@@ -62,6 +62,8 @@ SCRIPT_BYTES = 2 * 2**20    # bytes of one Hancom script stream (hwp, inflated) 
 #                             OpenDocument macro files one document reads, the documents it embeds with it
 SCRIPT_FILES = 256          # OpenDocument macro files (Basic modules, scripts) one document reads, as SCRIPT_BYTES
 EMBED_BYTES = 16 * 2**20    # bytes of one Excel workbook stream embedded in an hwp or doc object
+EMBED_OBJECTS = 256         # embedded objects one document reads (the rest are counted where they are placed)
+EMBED_DEPTH = 4             # objects inside objects that are opened
 EMBED_TOTAL = 4 * EMBED_BYTES  # bytes the packages embedded in one document inflate to, all together
 EMBED_NODES = 2_000_000     # XML elements built into trees for one document's embedded objects, all together
 EMBED_SECONDS = 5.0         # seconds one document spends reading its embedded objects; the rest are not read

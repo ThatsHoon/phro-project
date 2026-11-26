@@ -243,7 +243,7 @@ class _Outlook(mail.Mail):
     def ole(self, view, name, out):
         objs = embedded.of(self.ctx)
         got = None
-        if objs.count < embedded.MAX_OBJECTS:
+        if objs.count < limits.EMBED_OBJECTS:
             objs.count += 1
             got = embedded.storage(view, self.ctx, objs.budget())
         if got is not None and got[0] in ("document", "table") and got[1]:

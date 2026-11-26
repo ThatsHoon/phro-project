@@ -7,10 +7,10 @@ holds a connector is one scope: the shapes connectors glue and the connectors le
 `Body.place` puts the diagram at the first one that anchors it once the body is read.
 
 An object a frame names (`Object N/content.xml`) is read once, through the document's embedded.Objects: past
-MAX_OBJECTS, or once the objects have taken EMBED_SECONDS, it is not read; its tree is charged to EMBED_NODES. One
+EMBED_OBJECTS, or once the objects have taken EMBED_SECONDS, it is not read; its tree is charged to EMBED_NODES. One
 not read, or that does not parse, is counted under object. An object the frame holds itself (an office:document or a
 math:math, as a flat file keeps them) is read the same way, and a text, presentation or drawing object, in a folder or
-held, is read whole as a document; one inside embedded.DEPTH others is counted under object. A picture the file holds
+held, is read whole as a document; one inside EMBED_DEPTH others is counted under object. A picture the file holds
 as office:binary-data is read from its base64; one that does not decode is counted under image.
 """
 import base64
@@ -642,7 +642,7 @@ class Body:
             if held is None:
                 return []
             objs = embedded.of(self.ctx)
-            if objs.count >= embedded.MAX_OBJECTS or objs.late():
+            if objs.count >= limits.EMBED_OBJECTS or objs.late():
                 self.ctx.skipped["object"] += 1
                 return []
             objs.count += 1
@@ -658,7 +658,7 @@ class Body:
             return blocks if self.take(self.weight(blocks), chars=blocks_len(blocks)) else []
         self.objects[base] = []  # also breaks an object that refers to itself
         objs = embedded.of(self.ctx)
-        if objs.count >= embedded.MAX_OBJECTS or objs.late():
+        if objs.count >= limits.EMBED_OBJECTS or objs.late():
             self.ctx.skipped["object"] += 1
             return []
         objs.count += 1
@@ -711,7 +711,7 @@ class Body:
                     return self.chart(c, d, root)
                 if local(c.tag) in _WHOLE:
                     objs = embedded.of(self.ctx)
-                    if objs.depth >= embedded.DEPTH:
+                    if objs.depth >= limits.EMBED_DEPTH:
                         break
                     from . import odf
                     view = _Folder(self.pkg, folder + "/") if folder is not None else Flat(root)

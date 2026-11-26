@@ -585,13 +585,13 @@ def test_ole_named_twice_read_once():
 
 def test_ole_objects_capped():
     from reader.formats import hwp_chart
-    old = hwp_chart.MAX_OBJECTS
-    hwp_chart.MAX_OBJECTS = 1
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 1
     try:
         doc, ctx = parse(ole_doc(["a", "b", "a"], {"a": ole_item({"OOXMLChartContents": CHART.encode()}),
                                                   "b": ole_item({"OOXMLChartContents": CHART.encode() + b" "})}))
     finally:
-        hwp_chart.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
     assert out.count("Chart: column") == 2 and ctx.skipped == {"object": 1}, (out, ctx.skipped)
 

@@ -22,14 +22,14 @@ from them is a stream that cannot be read). What comes back is what the object s
     parser failed). The caller keeps the object's preview picture and counts it
     under object.
 
-A document has one `Objects` (`of(ctx)`), whatever reads through it: MAX_OBJECTS at most, the sheets of every
+A document has one `Objects` (`of(ctx)`), whatever reads through it: EMBED_OBJECTS at most, the sheets of every
 workbook over its one sheet_grid.Budget, the tables of all of them charged, copies counted, against CHART_TOTAL. An
 OOXML package keeps its objects as parts a relationship names (`Parts`), each read once; a part it holds and does
 not read is UNREAD, which a caller counts under object as it does a "bad" one, while a relationship that names no
 part inside the package is None, a link. An RTF `\\objdata` holds an OLE1 object whose native data is the file
 (`ole1_native`).
 
-An object inside an object is read under the same `Objects`, DEPTH levels at most: a compound file's `Package`
+An object inside an object is read under the same `Objects`, EMBED_DEPTH levels at most: a compound file's `Package`
 (Office), `package_stream` or `EmbeddedOdf` (LibreOffice) stream, which holds the object's own file, and the
 objects of an embedded workbook's sheet. An embedded workbook shows one sheet (an OOXML one its active sheet, an
 OpenDocument one its first) and only that sheet is read; what the read counted goes to the document's counts with
@@ -38,7 +38,7 @@ their packages inflate to (EMBED_TOTAL), the XML elements built into trees while
 BIFF records walked (BIN_RECORDS, the document's own streams with them) and the xls bytes decrypted
 (EMBED_DECRYPT); an object that would pass one of them is not read. Whatever an object makes the reader do, the
 objects of one document are read for EMBED_SECONDS at most: one reached after that is not read (None), as past
-MAX_OBJECTS. A document an object holds is read in its own Context (`_Reading`), late once the host's read is or
+EMBED_OBJECTS. A document an object holds is read in its own Context (`_Reading`), late once the host's read is or
 once the objects' EMBED_SECONDS are spent: it then keeps what it read, counted under object_cut. The VBA project of
 an embedded document or workbook (its package's vbaProject.bin, a Word file's `Macros/`, an Excel file's
 `_VBA_PROJECT_CUR/`, a presentation's own) is read over the document's VBA budget and its modules go to the
@@ -59,8 +59,6 @@ from .containers.zipx import Package, charged
 from .limits import ReadError
 from .model import Cell, Context, Doc, Equation, NoteRef, Para, Quote, Section, Table, Text
 
-DEPTH = 4  # objects inside objects that are opened
-MAX_OBJECTS = 256  # embedded objects one document reads (the rest are not read)
 NATIVE = "Equation Native"
 _PACKAGES = ("Package", "package_stream", "EmbeddedOdf")
 _COMP_OBJ = "\x01CompObj"
@@ -140,8 +138,8 @@ class Objects:
 
     def load(self, data: bytes, ctx=None):
         """What `read` gives for `data`, counted and warned in `ctx` (the document's when None); None past
-        MAX_OBJECTS or EMBED_BYTES, or when it is not read."""
-        if self.count >= MAX_OBJECTS or len(data) > limits.EMBED_BYTES:
+        EMBED_OBJECTS or EMBED_BYTES, or when it is not read."""
+        if self.count >= limits.EMBED_OBJECTS or len(data) > limits.EMBED_BYTES:
             return None
         self.count += 1
         return read(data, ctx or self.ctx, self.budget())
@@ -200,12 +198,12 @@ class Parts:
 
     def rel(self, rel):
         """The object at relationship `rel`'s target, read once; None when it is external or missing, UNREAD when
-        the part is over EMBED_BYTES, past MAX_OBJECTS or not read."""
+        the part is over EMBED_BYTES, past EMBED_OBJECTS or not read."""
         if rel is None or rel.external or not self.pkg.has(rel.target):
             return None
         name = rel.target
         if name not in self._read:
-            if self.objects.count >= MAX_OBJECTS:
+            if self.objects.count >= limits.EMBED_OBJECTS:
                 return UNREAD
             self._read[name] = UNREAD
             if self.pkg.size(name) <= limits.EMBED_BYTES:
@@ -237,7 +235,7 @@ def read(data: bytes, ctx, sheets):
     """The object held in `data` (a zip package or a compound file), as the module names it. `sheets` is the
     document's one sheet_grid.Budget."""
     objs = of(ctx)
-    if objs.depth > DEPTH or len(data) > limits.EMBED_BYTES or objs.late():
+    if objs.depth > limits.EMBED_DEPTH or len(data) > limits.EMBED_BYTES or objs.late():
         return None
     try:
         if data[:4] == b"PK\x03\x04":

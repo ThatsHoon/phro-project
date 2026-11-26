@@ -26,7 +26,6 @@ from ..limits import ReadError
 from ..model import Math
 
 _POOL = "OBJECTPOOL"
-MAX_OBJECTS = 256     # objects one document reads (the rest are counted under object)
 
 # an object read: (kind, TeX, what the conversion lost)
 _MISSING = ("missing", "", frozenset())
@@ -61,7 +60,7 @@ class Objects:
         """Object `oid`, read once; one whose reading raised stays bad."""
         hit = self._objects.get(oid)
         if hit is None:
-            if len(self._objects) >= MAX_OBJECTS:
+            if len(self._objects) >= limits.EMBED_OBJECTS:
                 return _BAD  # past the cap: not read, counted under object where it is placed, never remembered
             self._objects[oid] = _BAD
             hit = self._objects[oid] = self.load(oid)

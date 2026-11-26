@@ -274,12 +274,12 @@ def test_objects_are_read_through_the_documents_objects():
     from reader import embedded
     body = "".join(P(frame(f'<draw:object xlink:href="./Object {i}"/>')) for i in range(3))
     p = odt_doc(body, extra={f"Object {i}/content.xml": chart_xml(title=f"t{i}") for i in range(3)})
-    old = embedded.MAX_OBJECTS
-    embedded.MAX_OBJECTS = 2
+    old = limits.EMBED_OBJECTS
+    limits.EMBED_OBJECTS = 2
     try:
         doc, ctx = parse(p)
     finally:
-        embedded.MAX_OBJECTS = old
+        limits.EMBED_OBJECTS = old
     out = markdown.render(doc, tmp() / "a")
     assert "t0" in out and "t1" in out and "t2" not in out and ctx.skipped["object"] == 1, (out, dict(ctx.skipped))
     assert ctx.embedded.count == 2 and ctx.embedded.spent > 0
