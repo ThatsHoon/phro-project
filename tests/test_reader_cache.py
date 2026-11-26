@@ -318,7 +318,7 @@ def test_cli_convert_and_fail():
 def test_cli_formats():
     r = run_cli("formats")
     lines = r.stdout.splitlines()
-    assert r.returncode == 0 and len(lines) == 99
+    assert r.returncode == 0 and len(lines) == len(reader.FORMATS)
     for ext in ("odg", "ott", "fodt", "odf"):
         assert f"{ext}	odf	built" in lines, ext
     for ext in ("wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg"):
