@@ -635,16 +635,17 @@ def drawing(pages, version=11, stencils=(), extra=(), more_stencils=(), styles=(
     the name index 0xC9 naming page k by name k), then the style sheets when `late_styles`. A page is a dict: "name",
     "shapes", "background", "back" (its background page's index), "compressed" (the stream LZ77-coded, format bit 1).
     `more_stencils` is a second stencil list after the first. `snames` name the first list's stencil pages in order
-    (names after the pages' in the name list, and a name index 0xC9 in the stencil list)."""
+    (names after the pages' in the name list, and a name index 0xC9 in the stencil list); a (local, universal) pair
+    gives the record's two name ids, the universal name last in the name list (Visio 5 keeps the local one)."""
     lay = Layout(version)
     unit = 2 if version == 11 else 1
+    pairs = [n if isinstance(n, tuple) else (n, n) for n in snames]
+    flat = [p.get("name", "") for p in pages] + [n for n, _ in pairs] + [u for _, u in pairs]
     if version == 5:  # readName2 skips an s16 (VSD5Parser::getInt), then 8-bit text to a NUL
-        recs = [(0x33, struct.pack("<h", 1) + encode(n, 5) + b"\x00") for n in [p.get("name", "") for p in pages]
-                + list(snames)]
+        recs = [(0x33, struct.pack("<h", 1) + encode(n, 5) + b"\x00") for n in flat]
         top = [lay.put(v5_records(recs), 0x32, 0x40)]
     else:
-        names = [lay.put(struct.pack("<I", 1) + encode(n, version) + bytes(unit), 0x33, 0x40)
-                 for n in [p.get("name", "") for p in pages] + list(snames)]
+        names = [lay.put(struct.pack("<I", 1) + encode(n, version) + bytes(unit), 0x33, 0x40) for n in flat]
         top = [lay.put(vsd_list(names, version=version), 0x32, 0x50)]
     if styles and not late_styles:
         top.append(style_list(lay, styles, version))
@@ -661,8 +662,9 @@ def drawing(pages, version=11, stencils=(), extra=(), more_stencils=(), styles=(
                 index = struct.pack("<H", len(snames)) + b"".join(struct.pack("<HH", first + k, k)
                                                                   for k in range(len(snames)))
             else:
-                index = struct.pack("<I", len(snames)) + b"".join(struct.pack("<IIIB", first + k, first + k, k, 0)
-                                                                  for k in range(len(snames)))
+                other = [len(snames) if local != universal else 0 for local, universal in pairs]
+                index = struct.pack("<I", len(snames)) + b"".join(
+                    struct.pack("<IIIB", first + k, first + k + other[k], k, 0) for k in range(len(snames)))
             spages.append(lay.put(index, 0xC9, 0x40))
         top.append(lay.put(vsd_list(spages, version=version, ptype=0x1D), 0x1D, 0x50))
     top += [lay.put(raw, t, fmt) for t, fmt, raw in extra]
@@ -1039,6 +1041,19 @@ def test_master_names_and_kinds():
         doc, ctx = read(drawing([{"shapes": shapes}], version=version, stencils=stencils,
                                 snames=["Decision", "Firewall", "Class"]))
         want = 'flowchart TD\n  n1{"ok?"}\n  n2["Class"]\n  n3["Firewall"]\n  n1 --> n3\n  n2 --> n3'
+        assert lines(doc.blocks[0]) == [want], (version, lines(doc.blocks[0]))
+        assert not ctx.skipped, ctx.skipped
+
+
+def test_a_master_is_named_in_its_own_language_and_kind_by_its_universal_name():
+    stencils = [[{"id": 1, "pin": (0.0, 0.0)}], [{"id": 1, "pin": (0.0, 0.0)}]]
+    shapes = [{"id": 1, "master": (0, 1), "pin": (0.0, 9.0)}, {"id": 2, "master": (1, 1), "pin": (0.0, 5.0)},
+              {"id": 3, "misc": misc(11, ends=(1, 2))}]
+    for version in (11, 6):
+        shapes[2] = {"id": 3, "misc": misc(version, ends=(1, 2))}
+        doc, ctx = read(drawing([{"shapes": shapes}], version=version, stencils=stencils,
+                                snames=[("Entscheidung", "Decision"), ("Anfang", "Start/End")]))
+        want = 'flowchart TD\n  n1{"Entscheidung"}\n  n2(["Anfang"])\n  n1 --> n2'
         assert lines(doc.blocks[0]) == [want], (version, lines(doc.blocks[0]))
         assert not ctx.skipped, ctx.skipped
 
