@@ -1,8 +1,7 @@
-"""Adobe CID to Unicode fact tables. Generated; do not edit.
-Copied byte for byte from dochan 1.21.0 pdf/cid_unicode_data.py (commit 29bb52be2cf40750e0dab25b24d87e33d0fcedd7, MIT) apart from this line.
-Source: https://github.com/adobe-type-tools/mapping-resources-pdf/tree/master/pdf2unicode
-Modified: CID mappings are parsed and compressed into this module.
-The original CMap files are not distributed with dochan.
+"""Adobe CID to Unicode fact tables. Generated; do not edit. Copied byte for byte from dochan 1.21.0
+pdf/cid_unicode_data.py (commit 29bb52be2cf40750e0dab25b24d87e33d0fcedd7, MIT) apart from this line. Source:
+https://github.com/adobe-type-tools/mapping-resources-pdf/tree/master/pdf2unicode Modified: CID mappings are parsed and
+compressed into this module. The original CMap files are not distributed with dochan.
 
 Adobe-CNS1-UCS2: Copyright 1990-2020 Adobe. All rights reserved.
 Adobe-GB1-UCS2: Copyright 1990-2020 Adobe. All rights reserved.

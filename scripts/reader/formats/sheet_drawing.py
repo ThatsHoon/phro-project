@@ -3,9 +3,9 @@
 The drawing anchors were checked against anydoc `sheet/xlsx.rs` (drawing anchors). A sheet's drawing part is XML: its
 charts (cached values as a table, charged against `CHART_TOTAL`), pictures (charged against `IMAGE_BYTES`) and SmartArt
 text (a nested list, charged against `SMARTART_NODES`) and the text of shapes and text boxes (a paragraph each, charged
-against `SHAPE_CHARS`) come in anchor order. One `Drawings` serves all the sheets of a workbook, so the image byte count,
-the chart cell count, the SmartArt item count, the shape text count and the set of drawing parts already read are shared
-by them.
+against `SHAPE_CHARS`) come in anchor order. One `Drawings` serves all the sheets of a workbook, so the image byte
+count, the chart cell count, the SmartArt item count, the shape text count and the set of drawing parts already read are
+shared by them.
 
 Each drawing part is one diagram scope: its shapes, pictures and chart or SmartArt frames go to `diagram.Diagram` under
 their `cNvPr@id`, and its connectors (`xdr:cxnSp`, or an `sp` whose preset is a line) with their glue and arrowheads.
@@ -105,10 +105,10 @@ class Drawings:
         return out
 
     def anchors(self, part: str, root, nsmap) -> list:
-        """Each anchor places every chart, picture, SmartArt and shape text it holds, group members included. Positioned anchors come in (row, column) order, then
-        absolute ones in file order. An AlternateContent is replaced by the branch the reader understands. The part
-        is one diagram scope: its shapes and connectors go to `diagram.Diagram`, which writes the joined ones as one
-        block."""
+        """Each anchor places every chart, picture, SmartArt and shape text it holds, group members included. Positioned
+        anchors come in (row, column) order, then absolute ones in file order. An AlternateContent is replaced by the
+        branch the reader understands. The part is one diagram scope: its shapes and connectors go to `diagram.Diagram`,
+        which writes the joined ones as one block."""
         found = []
         for a, *_ in self._descend(root, nsmap, _ANCHORS):
             if len(found) >= MAX_ANCHORS:

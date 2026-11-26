@@ -71,9 +71,9 @@ class _Grid:
 
 
 def ole_blocks(data: bytes, ctx, *, sheets: sheet_grid.Budget | None = None) -> list:
-    """What an OLE item shows: its chart as one Table, else what embedded.storage reads in it (an Equation, a
-    package's Tables, a document's Quote). Nothing, counted under object, for an item that is not a 4-byte length and the compound file
-    it gives, or that holds none of these; counted under chart for a BIFF Workbook with no table to show, a chart
+    """What an OLE item shows: its chart as one Table, else what embedded.storage reads in it (an Equation, a package's
+    Tables, a document's Quote). Nothing, counted under object, for an item that is not a 4-byte length and the compound
+    file it gives, or that holds none of these; counted under chart for a BIFF Workbook with no table to show, a chart
     that does not parse or a chart object left unread. A chart without series is nothing, not counted, as
     charts.chart_table has it. A workbook's sheets draw on `sheets`, the document's sheet_grid.Budget (the one of `ctx`
     when None). An item reached after the document's embedded.Objects ran out of time is not read, counted under
@@ -194,10 +194,11 @@ def _native(data: bytes, ctx) -> Table | None:
 
 
 class _Archive:
-    """grid.rs ArchiveReader. An object is an i32 id (-1 none, an id seen before a reference to that object) and,
-    the first time, its class: an i32 type id, the first time followed by a u16 length, the name and a u16 version.
-    Then its fields, then its base class's. Only the grid's classes are known, each base is fixed and a cell holds
-    a VtDouble, a VtInteger (an i32: Hancom's whole numbers) or a VtString, so the input cannot nest anything: the recursion is at most four classes deep."""
+    """grid.rs ArchiveReader. An object is an i32 id (-1 none, an id seen before a reference to that object) and, the
+    first time, its class: an i32 type id, the first time followed by a u16 length, the name and a u16 version. Then its
+    fields, then its base class's. Only the grid's classes are known, each base is fixed and a cell holds a VtDouble, a
+    VtInteger (an i32: Hancom's whole numbers) or a VtString, so the input cannot nest anything: the recursion is at
+    most four classes deep."""
 
     def __init__(self, data: bytes, at: int):
         self.data, self.at = data, at

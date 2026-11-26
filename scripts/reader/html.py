@@ -319,8 +319,9 @@ def _tidy(items: list) -> list:
 
 @dataclass
 class _Cap:
-    """A picture whose alt is one letter (an opening quote mark may come before it), held in its paragraph until the paragraph shows whether it opens a
-    word (a drop cap: the letter stays and the picture goes) or not (the picture stays, after the paragraph)."""
+    """A picture whose alt is one letter (an opening quote mark may come before it), held in its paragraph until the
+    paragraph shows whether it opens a word (a drop cap: the letter stays and the picture goes) or not (the picture
+    stays, after the paragraph)."""
     node: Node
 
 

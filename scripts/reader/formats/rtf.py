@@ -1,10 +1,11 @@
 """RTF reader: text, destinations, Unicode, code pages, hidden runs, headings, notes, fields, headers, footers,
 tables, lists and pictures.
 
-Ported from MIT sources. The state machine (group state, destinations, paragraphs, notes, fields, the `\\*` rule and
-the special characters) follows anydoc (`rtf/mod.rs`, including its list text and pictures; the HYPERLINK instruction through
-`word_fields`, after `shared/fields.rs`; tables are `rtf_table`); the `\\v` hidden runs, the `\\uc` stack and the end of the `\\u` fallback skip follow xberg
-(`extractors/rtf/parser`). The destination list is anydoc's list of destinations whose content is left out. Stdlib only.
+Ported from MIT sources. The state machine (group state, destinations, paragraphs, notes, fields, the `\\*` rule and the
+special characters) follows anydoc (`rtf/mod.rs`, including its list text and pictures; the HYPERLINK instruction
+through `word_fields`, after `shared/fields.rs`; tables are `rtf_table`); the `\\v` hidden runs, the `\\uc` stack and
+the end of the `\\u` fallback skip follow xberg (`extractors/rtf/parser`). The destination list is anydoc's list of
+destinations whose content is left out. Stdlib only.
 
 The tokens come from `rtf_lex`; this module walks them once, O(input), with an explicit stack of group states: no
 recursion, so group depth never costs the interpreter stack. Work is per token: the bytes of text and hex escapes
@@ -18,23 +19,24 @@ level and style number, and its table and list state (`in_table`, `itap`, `ls`, 
 Output. Text goes to the current story (`_Story`): the body, a note, or a header or footer. A story keeps its own
 paragraph being built and its own open fields, so a note or a header never ends the body's paragraph.
 
-* Tables: `\\trowd`, `\\cellx`, `\\clmgf` `\\clmrg` `\\clvmgf` `\\clvmrg`, `\\trhdr`, `\\cell` and `\\row` (and `\\nestcell` and
-  `\\nestrow`, with `{\\*\\nesttableprops ...}`, at `\\itap` 2 and up) drive one `rtf_table.Tables` per table, kept on the
-  story. A paragraph is in the table when it has `\\intbl` or an `\\itap`; the first paragraph that is not ends the table
-  at its place in the story, as does the end of the story or of the input. A table in a note or header stays there; a
-  header's line holds the text of its cells.
+* Tables: `\\trowd`, `\\cellx`, `\\clmgf` `\\clmrg` `\\clvmgf` `\\clvmrg`, `\\trhdr`, `\\cell` and `\\row` (and
+  `\\nestcell` and `\\nestrow`, with `{\\*\\nesttableprops ...}`, at `\\itap` 2 and up) drive one `rtf_table.Tables` per
+  table, kept on the story. A paragraph is in the table when it has `\\intbl` or an `\\itap`; the first paragraph that
+  is not ends the table at its place in the story, as does the end of the story or of the input. A table in a note or
+  header stays there; a header's line holds the text of its cells.
 * Lists: the text of a `\\listtext` or `\\pntext` group, without tabs, is the marker of the paragraph's ListItem, its
   level `\\ilvlN` clamped to 0..8 (0 first, as every format here). A paragraph with `\\lsN` and no list text has the
   marker `-`. `\\pard` resets `\\ls`, `\\ilvl`, `\\intbl` and `\\itap`. A heading stays a Heading.
-* Pictures: `{\\pict ...}` with `\\pngblip`, `\\jpegblip`, `\\emfblip`, `\\wmetafile`, `\\dibitmap` or `\\macpict` is one Image after the
-  paragraph it is in (a table cell's blocks, in a table). Its hex digits (cleaned in one `re.sub`, an odd last digit
-  dropped) or `\\bin` bytes are charged against `IMAGE_BYTES`, the document's earlier pictures included, as they are
-  collected: past it collection stops, `image` is counted once and nothing is emitted. A DIB becomes a BMP through
-  `officeart.dib_to_bmp`, then a PNG. A `\\macpict` gets the 512-byte zero head of a PICT file before its bytes, as a BLIP PICT does. Any other format is counted under `image`. A group inside `\\pict` is
-  skipped; `{\\*\\shppict{\\pict ...}}` is read and `\\nonshppict` skipped, so the pair is one image; an `\\object` whose
+* Pictures: `{\\pict ...}` with `\\pngblip`, `\\jpegblip`, `\\emfblip`, `\\wmetafile`, `\\dibitmap` or `\\macpict` is
+  one Image after the paragraph it is in (a table cell's blocks, in a table). Its hex digits (cleaned in one `re.sub`,
+  an odd last digit dropped) or `\\bin` bytes are charged against `IMAGE_BYTES`, the document's earlier pictures
+  included, as they are collected: past it collection stops, `image` is counted once and nothing is emitted. A DIB
+  becomes a BMP through `officeart.dib_to_bmp`, then a PNG. A `\\macpict` gets the 512-byte zero head of a PICT file
+  before its bytes, as a BLIP PICT does. Any other format is counted under `image`. A group inside `\\pict` is skipped;
+  `{\\*\\shppict{\\pict ...}}` is read and `\\nonshppict` skipped, so the pair is one image; an `\\object` whose
   `\\objdata` (hex or `\\bin`, EMBED_BYTES at most) holds an embedded OLE1 object is read by embedded.Objects: an
-  equation stands in the line, tables follow the paragraph, and its `\\result` is left out; any other object keeps
-  its `\\result`, and a chart left unread is counted.
+  equation stands in the line, tables follow the paragraph, and its `\\result` is left out; any other object keeps its
+  `\\result`, and a chart left unread is counted.
 * Math: an `\\mmath` group where text is read is an Office Math zone, read as anydoc reads it (`rtf/mod.rs`). Each
   group inside is the OMML element its first math control word names (`\\mf` is m:f, `\\mr` m:r), a later one a
   property of it, its parameter the value; a group that names none is see-through; text goes to the innermost
@@ -48,20 +50,20 @@ paragraph being built and its own open fields, so a note or a header never ends 
   `제목 N`, or based on one, the `\\sbasedon` chain walked iteratively, memoized and cut at 32 steps. A heading's
   bold is dropped.
 * The `\\*` rule: `\\*` counts only as the first token after `{`. That group leaves its text out unless its destination
-  is one this reader handles (fldinst, listtext, pntext, shppict, shptxt, nesttableprops, footnote, annotation).
-  Leaving text out is a flag on the group, not a skip to its close: a handled destination inside (a shape's text inside its instructions, an
-  object's result) switches text on again.
+  is one this reader handles (fldinst, listtext, pntext, shppict, shptxt, nesttableprops, footnote, annotation). Leaving
+  text out is a flag on the group, not a skip to its close: a handled destination inside (a shape's text inside its
+  instructions, an object's result) switches text on again.
 * Unicode: `\\uN` adds 65536 to a negative N; a high and a low surrogate combine, a lone one is U+FFFD. `\\ucN` is
   clamped to 0..10 and kept per group. After `\\u` the next N text bytes or `\\'hh` units are skipped; the skip ends
   at a brace or any other control word.
 * Hidden: `\\v` and `\\v0` runs are Hidden inlines. Their bytes still feed the skip and the pending decoder.
 * Tracked changes: `\\deleted` runs are a Hidden of kind "deleted", `\\revised` runs an Inserted, each with the author
   the `\\revtbl` (entries ended by `;`) has at `\\revauthdelN` (a deletion's, else `\\revauthN`) or `\\revauthN`.
-* Notes: `{\\footnote ...}` is a NoteRef at its place and a block list in `Doc.notes`, the id `fn-N`; `\\ftnalt` makes it
-  an endnote, `en-N`. The note's own `\\chftn` is dropped, so the number shows once at the reference and once at the
-  definition. A note inside a note, or in a header, is read as text of the outer story. Past 10,000 notes the rest
-  are counted under `note`. A comment (`\\annotation`) is a note `cm-N` as `word_fields.comment_note` writes it, its
-  author the `\\atnauthor` before it, else its `\\atnid` initials.
+* Notes: `{\\footnote ...}` is a NoteRef at its place and a block list in `Doc.notes`, the id `fn-N`; `\\ftnalt` makes
+  it an endnote, `en-N`. The note's own `\\chftn` is dropped, so the number shows once at the reference and once at the
+  definition. A note inside a note, or in a header, is read as text of the outer story. Past 10,000 notes the rest are
+  counted under `note`. A comment (`\\annotation`) is a note `cm-N` as `word_fields.comment_note` writes it, its author
+  the `\\atnauthor` before it, else its `\\atnid` initials.
 * Fields: a HYPERLINK instruction wraps the field's result in a Link; any other field gives its result. Fields nest
   32 deep; a field past that keeps its result text and is counted under `depth`.
 * Depth: groups past 1,000 deep are skipped to their matching close, counted once under `depth` for each run.

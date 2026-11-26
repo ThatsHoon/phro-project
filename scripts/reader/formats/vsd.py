@@ -87,26 +87,25 @@ its picture, sorted by (-PinY, PinX) on the page, a shape's PinY and PinX added 
 origin plus its Pin less its LocPin, as vsdx places sub-shapes); shapes without an XForm follow in walk order.
 
 Each page is one `diagram.Diagram` scope, through the document's one `diagram.ConnectionBudget`; the slots above are
-keyed by shape id (a repeated id gets a key no glue names). Every shape with text, a picture, an XForm or connector
-data is registered (a shape with none of these is not, so a glue naming it is no glue); a page without a connector
-skips the diagram, as its flow would come back unchanged. A connector is a shape with an XForm1D (BeginX and EndX) or
-a glued end; its ends are glued to the readMisc ids (v5 has no glue, so its connectors are inferred from position
-only) and lie at (BeginX, BeginY) and (EndX, EndY) plus its group's origin, in Visio's page units as they are. Its
-shown text is the label; hidden text is none and stays in the flow, hidden. Its arrowheads are its own 0x85 markers,
-else its master shape's, else the first found up the line style chain (the shape's line style, else its master
-shape's), walked through at most `limits.MAX_DEPTH` sheets with a seen-set; none found is not known. Any other shape
-is a node: its box is (PinX - LocPinX, PinY - LocPinY) and (Width, Height), mirrored about the pin by FlipX and FlipY,
-bounded after the turn by Angle about the pin, plus its group's origin (no pin or no size: no box), its group its
-parent. A shape naming a master page whose group is not of that master page is named by the stencil page's name
-(libvisio's `_nameFromId` at the stencil page's level + 1, read when the page is entered) less a trailing
-`.<digits>` copy number, and its kind is the stencil page's universal name's (the index record's second name id, else
-its name), as vsdx finds it from NameU; a shape naming its group's master page is a
-part of the group, and of any other shape vsd gives no verdict. vsd has no containers (the User section is not
-read). A connector's route is the end points of its own first geometry section's rows (0x8A MoveTo, 0x8B LineTo, 0x8C
-ArcTo, 0x90 EllipticalArcTo, 0xA5 SplineStart, 0xA6 SplineKnot, 0xC1 PolylineTo, 0xC3 NURBSTo: X at 1, Y at 10; a later
-0x89 Geometry ends it), placed as its box is placed. Diagram data never fails a page: registration and `place` run
-under `ctx.guard("shape")`, a failed `place` leaving the flow as it is. The project in a `_VBA_PROJECT_CUR` storage is read by
-containers.vba, never run.
+keyed by shape id (a repeated id gets a key no glue names). Every shape with text, a picture, an XForm or connector data
+is registered (a shape with none of these is not, so a glue naming it is no glue); a page without a connector skips the
+diagram, as its flow would come back unchanged. A connector is a shape with an XForm1D (BeginX and EndX) or a glued end;
+its ends are glued to the readMisc ids (v5 has no glue, so its connectors are inferred from position only) and lie at
+(BeginX, BeginY) and (EndX, EndY) plus its group's origin, in Visio's page units as they are. Its shown text is the
+label; hidden text is none and stays in the flow, hidden. Its arrowheads are its own 0x85 markers, else its master
+shape's, else the first found up the line style chain (the shape's line style, else its master shape's), walked through
+at most `limits.MAX_DEPTH` sheets with a seen-set; none found is not known. Any other shape is a node: its box is (PinX
+- LocPinX, PinY - LocPinY) and (Width, Height), mirrored about the pin by FlipX and FlipY, bounded after the turn by
+Angle about the pin, plus its group's origin (no pin or no size: no box), its group its parent. A shape naming a master
+page whose group is not of that master page is named by the stencil page's name (libvisio's `_nameFromId` at the stencil
+page's level + 1, read when the page is entered) less a trailing `.<digits>` copy number, and its kind is the stencil
+page's universal name's (the index record's second name id, else its name), as vsdx finds it from NameU; a shape naming
+its group's master page is a part of the group, and of any other shape vsd gives no verdict. vsd has no containers (the
+User section is not read). A connector's route is the end points of its own first geometry section's rows (0x8A MoveTo,
+0x8B LineTo, 0x8C ArcTo, 0x90 EllipticalArcTo, 0xA5 SplineStart, 0xA6 SplineKnot, 0xC1 PolylineTo, 0xC3 NURBSTo: X at 1,
+Y at 10; a later 0x89 Geometry ends it), placed as its box is placed. Diagram data never fails a page: registration and
+`place` run under `ctx.guard("shape")`, a failed `place` leaving the flow as it is. The project in a `_VBA_PROJECT_CUR`
+storage is read by containers.vba, never run.
 
 Shape Data and hyperlinks (libvisio reads neither; the layout as Apache POI's chunks_parse_cmds.tbl at
 47dcff769bb395034dddfd59c4609659b6dbc6a4 gives it, CustomProps 182 and Hyperlink 196, its offsets less the 19-byte

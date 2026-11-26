@@ -2,8 +2,8 @@
 
 The container is `containers/palmdb.py`. The record 0 head, the EXTH records and the refusals (encryption, DRM fields,
 compression, a text encoding other than 1252 and 65001) follow Apache Tika (Apache-2.0) `mobi/MobiHeader.java` and
-`mobi/MobiParser.java` (main commit a40d54f6): the head fields are read at the same offsets, a field the MOBI head is too
-short to hold reads as absent, and the EXTH walk keeps Tika's record and value caps.
+`mobi/MobiParser.java` (main commit a40d54f6): the head fields are read at the same offsets, a field the MOBI head is
+too short to hold reads as absent, and the EXTH walk keeps Tika's record and value caps.
 
 MOBI 6 text is HTML, split into chapters at `<mbp:pagebreak`. `filepos` links and anchors are resolved by inserting
 `<a id="..."></a>` at the target byte before the text is parsed; `<img recindex>` becomes `src="recindex:N"`, so
@@ -18,10 +18,10 @@ copy of a combo, or to the stripped text of flow 0 in a KF8-only book.
 
 Headings come from the NCX index (tag 1 position, tag 4 depth, as foliate-js `getNCX` reads it): a marker, byte 0x1e and
 the depth digit, is inserted at each position in the same pass as the link anchors (both in the coordinates of the text
-before any insert, so neither shifts the other), and after `html.blocks` a paragraph or list item that starts with
-one becomes a heading (`html.promote`). Python counts 0x1e as white space (regex white space, `str.strip`), which html.py would turn into a space, so the parts
-carry byte 0x0e instead from the moment they are parsed. Footnotes follow the sup-link heuristic of `_mark_notes`.
-"""
+before any insert, so neither shifts the other), and after `html.blocks` a paragraph or list item that starts with one
+becomes a heading (`html.promote`). Python counts 0x1e as white space (regex white space, `str.strip`), which html.py
+would turn into a space, so the parts carry byte 0x0e instead from the moment they are parsed. Footnotes follow the
+sup-link heuristic of `_mark_notes`. """
 import bisect
 import html as stdhtml
 import itertools
@@ -237,9 +237,10 @@ def _anchor(text: bytes, targets: dict, utf8: bool = True, marks: dict | None = 
     before that tag's `<`, one inside a UTF-8 sequence back to its lead byte, one past the end is dropped. At most
     MOBI_ANCHORS are inserted.
 
-    marks (position -> depth) inserts the heading marker byte 0x1e + depth digit (0-5) at each position in the same pass, so
-    anchors and markers both count from the text as it was: a position inside a tag moves after that tag's `>` (one
-    with no `>` in reach is dropped), a position at the end of the text is dropped; the first mark at a spot wins."""
+    marks (position -> depth) inserts the heading marker byte 0x1e + depth digit (0-5) at each position in the same
+    pass, so anchors and markers both count from the text as it was: a position inside a tag moves after that tag's `>`
+    (one with no `>` in reach is dropped), a position at the end of the text is dropped; the first mark at a spot
+    wins."""
     n = len(text)
     spots: dict = {}
     for pos in sorted(p for p in targets if 0 <= p <= n)[:MOBI_ANCHORS]:
@@ -328,8 +329,8 @@ def _loader(palm: Palm, head: Head, ctx):
 
 # ---- stripped text
 def _drop_dead(s: str) -> str:
-    """The text without script and style elements; one with no close tag runs to the end. Linear: each close tag is found
-    with a pattern of its own, never by a pattern that could scan to the end from every start."""
+    """The text without script and style elements; one with no close tag runs to the end. Linear: each close tag is
+    found with a pattern of its own, never by a pattern that could scan to the end from every start."""
     out, pos = [], 0
     while True:
         m = _DEAD.search(s, pos)
@@ -668,7 +669,8 @@ def _kindle_pos(parts: list, where: dict, starts: list, utf8: bool, ctx, marks=(
 def _kf8_parts(palm, head: Head, base: int, ctx, text: bytes | None = None, marks=()) -> tuple:
     """(XHTML parts, flows by FDST number) of a KF8 book whose record 0 is `base` (0, or the record after BOUN in a
     combo; the KF8 indexes count from it). A book without FDST is one flow; one without SKEL is flow 0 split at each
-    `<html`. marks are the NCX entries to insert (see _kindle_pos). Raises _Fallback (or ValueError, IndexError) on a structure that cannot be read."""
+    `<html`. marks are the NCX entries to insert (see _kindle_pos). Raises _Fallback (or ValueError, IndexError) on a
+    structure that cannot be read."""
     view = _View(palm, base)
     if text is None:
         text = _text(view, head, len(palm._data), ctx)
@@ -957,10 +959,11 @@ def _scan(root, part: int, anchors: dict, links: list):
 def _mark_notes(roots: list, text_len: int):
     """Marks the notes the sup-link heuristic finds in the trees of a book's parts (None for a part that failed). A link
     to a position in the book is a note reference when its visible text is 1 to 4 characters, it is inside a <sup> or
-    holds one or has `epub:type`/`role` noteref or doc-noteref, and its target lies in the last part that has text or an image, or in the last fifth
-    of the text (the anchor ids `fpN` and `kpN` carry the position N). The note is the nearest block (p, div, li, aside,
-    blockquote) of the target, never body or html, and gets `role="doc-footnote"` and the target's id, so `html.blocks`
-    collects it as for epub; the link gets `epub:type="noteref"`. One walk of each tree and one pass over the links."""
+    holds one or has `epub:type`/`role` noteref or doc-noteref, and its target lies in the last part that has text or an
+    image, or in the last fifth of the text (the anchor ids `fpN` and `kpN` carry the position N). The note is the
+    nearest block (p, div, li, aside, blockquote) of the target, never body or html, and gets `role="doc-footnote"` and
+    the target's id, so `html.blocks` collects it as for epub; the link gets `epub:type="noteref"`. One walk of each
+    tree and one pass over the links."""
     anchors: dict = {}
     links: list = []
     last = -1

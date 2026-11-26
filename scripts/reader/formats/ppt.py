@@ -181,8 +181,8 @@ class Presentation:
 
     def _link(self, click):
         """(URL or "", jump words or "") of a click (exHyperlinkIdRef, action, jump, hyperlinkType, macro name): a jump
-        action its move, a macro "macro" and its name, a hyperlink its URL, file or slide ("Slide 2"; nothing when the slide is not in the
-        deck) or its move. A hyperlink id the ExObjList does not hold is counted under `link`."""
+        action its move, a macro "macro" and its name, a hyperlink its URL, file or slide ("Slide 2"; nothing when the
+        slide is not in the deck) or its move. A hyperlink id the ExObjList does not hold is counted under `link`."""
         ref, action, jump, kind, macro = click
         if action == 3:
             return "", _JUMPS.get(jump, "")
@@ -499,9 +499,9 @@ class Presentation:
 
 def _pp95(cf, current) -> bool:
     """A PowerPoint 95 file: its Current User stream is under 28 bytes, and the file holds a PP40 stream or that stream
-    has PowerPoint 95's shape, a u32 size and then that many bytes. A PP40 stream beside a PowerPoint Document and a full
-    Current User (28 bytes or more) is the 97/95 dual format, which PowerPoint 97 and later read as a 97 file: it is
-    read as ppt here too, and only the two shapes above are unsupported."""
+    has PowerPoint 95's shape, a u32 size and then that many bytes. A PP40 stream beside a PowerPoint Document and a
+    full Current User (28 bytes or more) is the 97/95 dual format, which PowerPoint 97 and later read as a 97 file: it
+    is read as ppt here too, and only the two shapes above are unsupported."""
     if current is None or len(current) >= 28:  # a full Current User: PP40 or not, a PowerPoint 97 file
         return False
     if cf.exists("PP40"):

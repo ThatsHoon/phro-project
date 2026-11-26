@@ -20,8 +20,9 @@ def hyperlink_url(instr: str) -> str:
 
 
 def comment_note(blocks: list, author: str) -> list:
-    """A comment's blocks as its note: "Comment by <author>: " ("Comment: " without an author), the author cut to MAX_NAME, before the first
-    paragraph's text, or as a paragraph of its own when the comment does not start with one. Changes `blocks`."""
+    """A comment's blocks as its note: "Comment by <author>: " ("Comment: " without an author), the author cut to
+    MAX_NAME, before the first paragraph's text, or as a paragraph of its own when the comment does not start with one.
+    Changes `blocks`."""
     lead = Text(f"Comment by {author[:MAX_NAME]}: " if author else "Comment: ")
     if blocks and isinstance(blocks[0], Para):
         blocks[0].inlines.insert(0, lead)
@@ -61,8 +62,8 @@ def page_shell(text: str) -> bool:
 def symbol(font: str, code: int) -> str | None:
     """The character a symbol font's code shows: Symbol through the Adobe Symbol table, Wingdings through WINGDINGS,
     Wingdings 2's check marks through WINGDINGS2, a code in their private-use form (U+F020-U+F0FF) the same; a font
-    whose letters are pictures (_PICTURE_FONTS) has its space and no other character; any other font's code as itself when it is
-    not a private-use one. None when nothing is known."""
+    whose letters are pictures (_PICTURE_FONTS) has its space and no other character; any other font's code as itself
+    when it is not a private-use one. None when nothing is known."""
     face = (font or "").strip().lower()
     low = code - 0xF000 if 0xF020 <= code <= 0xF0FF else code
     if face == "symbol":

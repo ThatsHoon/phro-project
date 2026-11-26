@@ -17,11 +17,12 @@ The walk keeps one str unit a CP: a surrogate pair is two units, so a handler's 
 and the pair is joined only when a Text is built.
 
 Formatting (doc_fib's FKPs, Prms and Styles) is mapped to CPs through the pieces once, then the walk takes a story as
-segments of constant character properties: st.run is the segment's RunProps, so text, breaks and every handler see
-the properties of their own CP. A paragraph's properties are its mark's: the PAPX whose FC range holds the mark's FC.
-Bold text is Bold; vanished and deleted text are Hidden(..., "hidden") and Hidden(..., "deleted"), inserted text
+segments of constant character properties: st.run is the segment's RunProps, so text, breaks and every handler see the
+properties of their own CP. A paragraph's properties are its mark's: the PAPX whose FC range holds the mark's FC. Bold
+text is Bold; vanished and deleted text are Hidden(..., "hidden") and Hidden(..., "deleted"), inserted text
 (sprmCFRMarkIns) an Inserted, the shapes the docx reader gives w:vanish runs, w:del and w:ins; a change's author is
-SttbfRMark's entry sprmCIbstRMark (sprmCIbstRMarkDel for a deletion, when set) names. Damaged formatting is counted under styles and never costs text.
+SttbfRMark's entry sprmCIbstRMark (sprmCIbstRMarkDel for a deletion, when set) names. Damaged formatting is counted
+under styles and never costs text.
 
 A paragraph in a list (sprmPIlfo) is a ListItem with doc_fib.Lists' marker, as the docx reader makes w:numPr ones.
 Paragraphs with a table depth (sprmPFInTable, sprmPItap) are grouped into tables as their marks come (MS-DOC
@@ -1081,12 +1082,12 @@ class _Reader:
 
     # ---- pictures (doc_pictures.py reads them)
     def picture(self, st, cp):
-        """An inline picture: a \\x01 with fSpec, its PICF at its PicLocation in the Data stream (0, the CHP's
-        default, without sprmCPicLocation). In the result of a field that names an object it is that object, the
-        PICF its preview (none with fOle2, which Word sets when the \\x01 shares the separator's run); elsewhere a
-        \\x01 with fOle2 is the object its ObjLocation, else PicLocation, names. The first one in a FORM field's
-        instruction is the form field's data (form), not a picture; one in a header is not read (a header is a line of text, as
-        in the docx reader). An inline drawing object without a picture is no loss."""
+        """An inline picture: a \\x01 with fSpec, its PICF at its PicLocation in the Data stream (0, the CHP's default,
+        without sprmCPicLocation). In the result of a field that names an object it is that object, the PICF its preview
+        (none with fOle2, which Word sets when the \\x01 shares the separator's run); elsewhere a \\x01 with fOle2 is
+        the object its ObjLocation, else PicLocation, names. The first one in a FORM field's instruction is the form
+        field's data (form), not a picture; one in a header is not read (a header is a line of text, as in the docx
+        reader). An inline drawing object without a picture is no loss."""
         run = st.run
         if run.special and st.codes == 1 and not st.over and st.fields and not st.fields[-1].result \
                 and st.fields[-1].form is None:

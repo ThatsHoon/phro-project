@@ -3,12 +3,13 @@
 Ported from docling (MIT) `docling/backend/iwork/cells.py` (`iwa_cell`, `iwa_legacy_cell` with its checks,
 `read_decimal128`, the version 5 cell's `style`), `docling/backend/iwork/archives.py` (`iwa_placements`,
 `iwa_tile_placements`, `iwa_value_list`, `iwa_entry_string`, `iwa_entry_rich_text`, `data_picture`) and
-`docling/backend/iwork/numbers_iwa.py` (`image_fill` and its use in `read_cells`), v2.150.0 (1ae470a1f4580881ed73853f64e0bf178f623c5e),
-and from numbers-parser (MIT) `numbers_parser/cell.py` (`_from_storage`: the version 5 field order and the value
-each cell type takes; `_unpack_decimal128`; `_custom_format`, `_format_decimal`, `_format_currency`),
-`numbers_parser/model.py` (`storage_buffers`, `get_storage_buffers_for_row`, `calculate_merges_using_region_map`,
-`DataLists`) and `numbers_parser/constants.py` (`FormatType`, `DECIMAL_PLACES_AUTO`, `DEFAULT_TILE_SIZE`, `EPOCH`;
-the five currency symbols from `currencies.py`), v4.22.2 (f783064231a796df8ab5ef66daf7078c705df508).
+`docling/backend/iwork/numbers_iwa.py` (`image_fill` and its use in `read_cells`), v2.150.0
+(1ae470a1f4580881ed73853f64e0bf178f623c5e), and from numbers-parser (MIT) `numbers_parser/cell.py` (`_from_storage`: the
+version 5 field order and the value each cell type takes; `_unpack_decimal128`; `_custom_format`, `_format_decimal`,
+`_format_currency`), `numbers_parser/model.py` (`storage_buffers`, `get_storage_buffers_for_row`,
+`calculate_merges_using_region_map`, `DataLists`) and `numbers_parser/constants.py` (`FormatType`,
+`DECIMAL_PLACES_AUTO`, `DEFAULT_TILE_SIZE`, `EPOCH`; the five currency symbols from `currencies.py`), v4.22.2
+(f783064231a796df8ab5ef66daf7078c705df508).
 
 Path: `TST.TableInfoArchive` (6000; in Pages `TST.WPTableInfoArchive`, 6007, whose field 1 is the 6000 message) 2 ->
 model (6001: 4 the data store, 8 the name). The data store embeds 3 `TileStorage` {1 tiles {1 tileid, 2 -> Tile
@@ -22,12 +23,12 @@ values in numbers-parser's order) or version 4, read as docling reads it.
 
 Changes: rows are never allocated from a declared count (the model's 6 and 7 are not read); every value goes to
 `sheet_grid.Grid`, whose caps stop the table, with `SHEET_SCAN` charged per unpacked cell; value lists, rich text
-payloads, tiles and header buckets are read once a document by id, a tileid given twice keeps its last tile, a tile
-is walked once a table and a row's offsets at most SHEET_COLS wide. Display follows the spec's table (decision 10): a number through its
-format's Excel code (`format_code`, then `numfmt.display`), a date as the serial `36892 + s / 86400`, a duration as
-`[h]:mm:ss`, a bool TRUE or FALSE, a formula error `#ERROR`; a format type numbers-parser renders otherwise (fraction,
-scientific, base, rating, custom) shows the raw value. A cell comment becomes a footnote through the text reader's
-`comment_thread`.
+payloads, tiles and header buckets are read once a document by id, a tileid given twice keeps its last tile, a tile is
+walked once a table and a row's offsets at most SHEET_COLS wide. Display follows the spec's table (decision 10): a
+number through its format's Excel code (`format_code`, then `numfmt.display`), a date as the serial `36892 + s / 86400`,
+a duration as `[h]:mm:ss`, a bool TRUE or FALSE, a formula error `#ERROR`; a format type numbers-parser renders
+otherwise (fraction, scientific, base, rating, custom) shows the raw value. A cell comment becomes a footnote through
+the text reader's `comment_thread`.
 
 A cell's picture fill takes docling's route: the version 5 cell's style key (flag 0x20) -> the data store's 5 style
 list (a `TableDataList`, entries {1 key, 4 -> TST.CellStyleArchive 6004}) -> 11 cell properties -> 1 fill -> 3 image
@@ -721,9 +722,10 @@ def _float(x) -> float:
 
 def table_blocks(store, table_id: int, ctx, budget: sheet_grid.Budget, text, notes: dict) -> list:
     """The table drawable `table_id` (6000, or a Pages 6007) as one Table, captioned with its name, through
-    `Grid.blocks()`, then the pictures its cells are filled with; [] for a table with neither. Its model is entered through `Store.follow`, so one placed twice
-    is read once. A table that fails (not a table, no model, a tile size outside 1-65,536, broken bytes) is skipped
-    and counts `table`. `text` is the document's `iwork_text.TextReader`, `notes` its Doc.notes."""
+    `Grid.blocks()`, then the pictures its cells are filled with; [] for a table with neither. Its model is entered
+    through `Store.follow`, so one placed twice is read once. A table that fails (not a table, no model, a tile size
+    outside 1-65,536, broken bytes) is skipped and counts `table`. `text` is the document's `iwork_text.TextReader`,
+    `notes` its Doc.notes."""
     out = []
     with ctx.guard("table"):
         item = store.objects.get(table_id)

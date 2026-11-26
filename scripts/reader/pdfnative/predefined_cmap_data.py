@@ -1,8 +1,7 @@
-"""Adobe predefined Encoding CMaps; generated factual ranges.
-Copied byte for byte from dochan 1.21.0 pdf/predefined_cmap_data.py (commit 29bb52be2cf40750e0dab25b24d87e33d0fcedd7, MIT) apart from this line.
-Source: https://github.com/adobe-type-tools/cmap-resources
-Modified: CMap ranges are parsed and compressed into this module.
-The original CMap files are not distributed with dochan.
+"""Adobe predefined Encoding CMaps; generated factual ranges. Copied byte for byte from dochan 1.21.0
+pdf/predefined_cmap_data.py (commit 29bb52be2cf40750e0dab25b24d87e33d0fcedd7, MIT) apart from this line. Source:
+https://github.com/adobe-type-tools/cmap-resources Modified: CMap ranges are parsed and compressed into this module. The
+original CMap files are not distributed with dochan.
 
 83pv-RKSJ-H: Copyright 1990-2019 Adobe. All rights reserved.
 90ms-RKSJ-H: Copyright 1990-2019 Adobe. All rights reserved.

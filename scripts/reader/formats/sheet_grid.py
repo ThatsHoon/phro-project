@@ -780,10 +780,11 @@ class Grid:
         return self.cells.get((row, col))
 
     def link(self, r1: int, r2: int, c1: int, c2: int, url, place) -> int:
-        """Decision 9: wrap the valued cells of the range in a Link to `url`, `#place` after it (as one fragment, its spaces escaped; a URL that has a
-        fragment keeps its own) when the link names a place in that file, or follow them with `→ place` for a place in this workbook (no URL, or one whose
-        last part is this file's own name); a cell already linked, or holding only note marks, is left. The cost of
-        the walk (`held`) is returned; past the character budget the rest keep their old values."""
+        """Decision 9: wrap the valued cells of the range in a Link to `url`, `#place` after it (as one fragment, its
+        spaces escaped; a URL that has a fragment keeps its own) when the link names a place in that file, or follow
+        them with `→ place` for a place in this workbook (no URL, or one whose last part is this file's own name); a
+        cell already linked, or holding only note marks, is left. The cost of the walk (`held`) is returned; past the
+        character budget the rest keep their old values."""
         if url and place and self.ctx.name and _leaf(url) == self.ctx.name.casefold():
             url = None
         target = f"{url}#{fragment(place)}" if url and place and "#" not in url else url

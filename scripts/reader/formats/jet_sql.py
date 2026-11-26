@@ -8,15 +8,14 @@ attributes, flags, parameter types and join types), `BaseSelectQueryImpl.java`, 
 `MakeTableQueryImpl.java`, `AppendQueryImpl.java`, `UpdateQueryImpl.java`, `DeleteQueryImpl.java`,
 `CrossTabQueryImpl.java`, `DataDefinitionQueryImpl.java`, `PassthroughQueryImpl.java` and `UnionQueryImpl.java`.
 
-`sql(rows, flags=, connect=, urls=)` is Jackcess's `toSQLString`: lines joined with "\\n" (Jackcess's line
-separator), the text of a SELECT (1), make-table (2), append (3), update (4), delete (5), crosstab (6), union (9) ending with ";", a
-DDL (7) or pass-through (8) query its stored text as it is (the NULs that end it dropped). The type is the object
-flag's (`flags & 0xF0`, MSysObjects' Flags) or, when that is 0, the type row's, and the two must agree. Where Java
-appends a null, "null" is written, as Jackcess does. None when Jackcess would throw (an unknown type, a parameter or
-join type it does not know, a second row where one is read, a union part or a target missing, a join naming no table,
-no type or no condition), and also for: no type row; more than `JET_QUERY_ROWS` rows; joins nested past
-`limits.MAX_DEPTH` (Jackcess recurses without a bound); text past `JET_SQL` characters. Both caps are read at call
-time.
+`sql(rows, flags=, connect=, urls=)` is Jackcess's `toSQLString`: lines joined with "\\n" (Jackcess's line separator),
+the text of a SELECT (1), make-table (2), append (3), update (4), delete (5), crosstab (6), union (9) ending with ";", a
+DDL (7) or pass-through (8) query its stored text as it is (the NULs that end it dropped). The type is the object flag's
+(`flags & 0xF0`, MSysObjects' Flags) or, when that is 0, the type row's, and the two must agree. Where Java appends a
+null, "null" is written, as Jackcess does. None when Jackcess would throw (an unknown type, a parameter or join type it
+does not know, a second row where one is read, a union part or a target missing, a join naming no table, no type or no
+condition), and also for: no type row; more than `JET_QUERY_ROWS` rows; joins nested past `limits.MAX_DEPTH` (Jackcess
+recurses without a bound); text past `JET_SQL` characters. Both caps are read at call time.
 
 Credentials, by position. With `connect`, every connect position is passed through it: a remote database's path
 and type (`IN '<path>' [<type>]`) of a source or of a make-table or append target; a source's database qualifier

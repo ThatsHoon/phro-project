@@ -1,10 +1,9 @@
 """OCR words through the pdf layout and table builder: each word becomes a `pdf_layout.Fragment` and each rule a
 `pdf_tables.Segment`, in points, y up, in the frame of the page's turned bitmap (`rotate(g, page.turn)`).
 
-The words of one engine line share a baseline (the median box bottom) and a size: an estimate of the em, since a box holds only
-its word's ink (`_em`). Tables take their words by position. Lines are read from positions in two clean columns, else
-in the engine's order through `pdf_layout.reading_order` (`read`).
-"""
+The words of one engine line share a baseline (the median box bottom) and a size: an estimate of the em, since a box
+holds only its word's ink (`_em`). Tables take their words by position. Lines are read from positions in two clean
+columns, else in the engine's order through `pdf_layout.reading_order` (`read`). """
 import math
 import statistics
 from collections import Counter, defaultdict

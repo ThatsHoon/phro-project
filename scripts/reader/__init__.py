@@ -70,15 +70,15 @@ def _end(default: float) -> float:
 def convert(src, out_dir, hidden=False, backend=None, **opts) -> dict:
     """Convert src into out_dir/out.md, out_dir/assets/ and out_dir/meta.json.
 
-    With an OCR engine here (`backend`, the (id, version) the caller keyed the read with, else
-    `ocr_probe.backend()`), an OCR session (`ocr.opened`) is open while a pdf or a picture file is parsed, and
-    while a document holding a raster picture OCR may read is rendered; no other read loads the OCR modules. Its
-    results are cached per picture under the cache root; its deadline is PHRO_READER_DEADLINE's, none without it.
-    meta.json then holds the OCR counts ("ocr"), and OCR_LATE among the warnings when the time left pages or
-    pictures unread. The convert ends at PHRO_READER_DEADLINE (CONVERT_SECONDS after the process start without it):
-    a format reads no further part past READ_SECONDS in CONVERT_SECONDS of that time (`Context.late`) and the render
-    writes no further block past RENDER_SECONDS in CONVERT_SECONDS of it. The output then holds what was read and says so, with READ_LATE
-    among the warnings and the seconds the read was given as meta "read_budget"."""
+    With an OCR engine here (`backend`, the (id, version) the caller keyed the read with, else `ocr_probe.backend()`),
+    an OCR session (`ocr.opened`) is open while a pdf or a picture file is parsed, and while a document holding a raster
+    picture OCR may read is rendered; no other read loads the OCR modules. Its results are cached per picture under the
+    cache root; its deadline is PHRO_READER_DEADLINE's, none without it. meta.json then holds the OCR counts ("ocr"),
+    and OCR_LATE among the warnings when the time left pages or pictures unread. The convert ends at
+    PHRO_READER_DEADLINE (CONVERT_SECONDS after the process start without it): a format reads no further part past
+    READ_SECONDS in CONVERT_SECONDS of that time (`Context.late`) and the render writes no further block past
+    RENDER_SECONDS in CONVERT_SECONDS of it. The output then holds what was read and says so, with READ_LATE among the
+    warnings and the seconds the read was given as meta "read_budget"."""
     import contextlib
     import json
     import time

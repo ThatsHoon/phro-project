@@ -23,14 +23,14 @@ runs past its FORM, or a one-page file that ends before its FORM) is counted `re
 keeps the text read before the cut and has no section without any. When every page read is textless, the file is
 `unsupported` ("no text layer: ..."), so a scan is not called damaged; a file whose pages are all cut is `damaged`.
 
-BZZ budget. Each BZZ chunk decodes with `min(BZZ_CHUNK, left)`, `left` being what remains of the document's
-`BZZ_TOTAL`. A Limit at BZZ_CHUNK, a Truncated stream or a damaged one counts the chunk `record`, and charges
-`left` the symbols it decoded before failing (bzz.decode's `work`), as a good chunk charges its output. A Limit at
-`left` spends the budget: that page and every later one count `textless` (but never make the file "no text layer"). Shared
-text repeated on a later page charges its size to `left` again, as if decoded again, so output stays bounded when one
-DJVI is included by every page. A shared DJVI's annotations are parsed once, and each repeat charges the size of
-the lines it gives to `left` the same way; a repeat that does not fit drops that page's shared annotation lines only,
-counted `link` once for the page (the budget is not spent, so the page's text is kept).
+BZZ budget. Each BZZ chunk decodes with `min(BZZ_CHUNK, left)`, `left` being what remains of the document's `BZZ_TOTAL`.
+A Limit at BZZ_CHUNK, a Truncated stream or a damaged one counts the chunk `record`, and charges `left` the symbols it
+decoded before failing (bzz.decode's `work`), as a good chunk charges its output. A Limit at `left` spends the budget:
+that page and every later one count `textless` (but never make the file "no text layer"). Shared text repeated on a
+later page charges its size to `left` again, as if decoded again, so output stays bounded when one DJVI is included by
+every page. A shared DJVI's annotations are parsed once, and each repeat charges the size of the lines it gives to
+`left` the same way; a repeat that does not fit drops that page's shared annotation lines only, counted `link` once for
+the page (the budget is not spent, so the page's text is kept).
 
 Annotations. ANTa, or ANTz through BZZ. A page's own annotation chunks are read as one S-expression text, and so
 are a shared DJVI's, once per document (`_sexp`, iterative: at most DJVU_ANT characters, ANT_DEPTH open lists and

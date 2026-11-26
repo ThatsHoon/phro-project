@@ -21,8 +21,8 @@ edge at or past the row's first edge is put just below it.
 
 Merges. `\\clmgf` opens a horizontal set that the `\\clmrg` cells right after it join; `\\clvmgf` starts a vertical set
 that the cell over the same columns (start and span) in each next row with `\\clvmrg` joins. A joined cell is left out
-and its blocks go to the set's first cell. A `\\clmrg` with no `\\clmgf` before it and a `\\clvmrg` with no `\\clvmgf` over
-it stay visible, as cells of their own. `\\trhdr` makes the row's cells header cells.
+and its blocks go to the set's first cell. A `\\clmrg` with no `\\clmgf` before it and a `\\clvmrg` with no `\\clvmgf`
+over it stay visible, as cells of their own. `\\trhdr` makes the row's cells header cells.
 
 Budgets, each counted under `cells` once. A row holds at most `GRID_COLS` cells and edges: the excess is dropped, once
 per row. A table stops taking cells past the document's `TABLE_NODES` (the budget list is shared by every table of one

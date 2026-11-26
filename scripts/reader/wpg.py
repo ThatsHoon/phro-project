@@ -4,20 +4,19 @@
 """WordPerfect Graphics (WPG 1 and WPG 2) for figures: `parse` returns a vector.Drawing, y growing downward.
 
 Ported from libwpg (MPL-2.0; copyright 2004-2007 Ariya Hidayat, Fridrich Strba and Marc Oude Kotte, and the libwpg
-contributors) at 982c77da697b967ffed07fb01206698e7fd679d4, `src/lib/`:
-`WPGHeader.cpp` (`WPGHeader::load`, `isSupported`: the 16-byte WPC head, the file type 0x16, the version, the encryption
-word), `WPGraphics.cpp` (`WPGraphics::parse`: the seek to `startOfDocument()`, the choice of WPG 1 or 2 by the major
-version, and for WPG 1 the nested head libwpg's own dump once wrote, whose document starts at `startOfDocument()+16`),
-`WPGXParser.cpp` (`readVariableLengthInteger`),
-`WPG1Parser.cpp` (`parse`'s record loop, `handleStartWPG`, `handleColormap`, `handleFillAttributes`,
-`handleLineAttributes`, `handleLine`, `handlePolyline`, `handlePolygon`, `handleRectangle`, `handleEllipse`,
-`handleCurvedPolyline`, `handleGraphicsTextAttributes`, `handleGraphicsTextTypeOne`, `handleGraphicsTextTypeTwo`,
-`decodeRLE`, `fillPixels`, `handleBitmapTypeOne`, `handleBitmapTypeTwo`, the default palette), `WPG2Parser.cpp`
-(`parse`'s record loop and subgroup stack, `handleStartWPG`, `handleColorPalette`, `handleDPColorPalette`, the pen, brush
-and pen-size records, `parseCharacterization`, `handlePolyline`, `handlePolycurve`, `handleRectangle`, `handleArc`,
-`handleCompoundPolygon` with `flushCompoundPolygon`, `handleBitmap`, `handleBitmapData`, `handleObjectCapsule`,
-`handleObjectImage`, `handleTextLine`, `handleTextBlock`, `handleTextData`, `transformXY`, the default palette) and
-`WPGBitmap.cpp` (the bitmap as a bottom-up DIB, here 24 bits).
+contributors) at 982c77da697b967ffed07fb01206698e7fd679d4, `src/lib/`: `WPGHeader.cpp` (`WPGHeader::load`,
+`isSupported`: the 16-byte WPC head, the file type 0x16, the version, the encryption word), `WPGraphics.cpp`
+(`WPGraphics::parse`: the seek to `startOfDocument()`, the choice of WPG 1 or 2 by the major version, and for WPG 1 the
+nested head libwpg's own dump once wrote, whose document starts at `startOfDocument()+16`), `WPGXParser.cpp`
+(`readVariableLengthInteger`), `WPG1Parser.cpp` (`parse`'s record loop, `handleStartWPG`, `handleColormap`,
+`handleFillAttributes`, `handleLineAttributes`, `handleLine`, `handlePolyline`, `handlePolygon`, `handleRectangle`,
+`handleEllipse`, `handleCurvedPolyline`, `handleGraphicsTextAttributes`, `handleGraphicsTextTypeOne`,
+`handleGraphicsTextTypeTwo`, `decodeRLE`, `fillPixels`, `handleBitmapTypeOne`, `handleBitmapTypeTwo`, the default
+palette), `WPG2Parser.cpp` (`parse`'s record loop and subgroup stack, `handleStartWPG`, `handleColorPalette`,
+`handleDPColorPalette`, the pen, brush and pen-size records, `parseCharacterization`, `handlePolyline`,
+`handlePolycurve`, `handleRectangle`, `handleArc`, `handleCompoundPolygon` with `flushCompoundPolygon`, `handleBitmap`,
+`handleBitmapData`, `handleObjectCapsule`, `handleObjectImage`, `handleTextLine`, `handleTextBlock`, `handleTextData`,
+`transformXY`, the default palette) and `WPGBitmap.cpp` (the bitmap as a bottom-up DIB, here 24 bits).
 
 The frame is the Start WPG record's size. WPG 1 is 1200 units to the inch; WPG 2 takes the units per inch from Start
 WPG (0 means 1200), with y scaled to the horizontal unit when the two differ, and reads its numbers as 16.16 when the
@@ -365,9 +364,10 @@ _BITS = {1: 1, 2: 2, 3: 4, 4: 8}
 
 def _bgr_body(budget, buf: bytes, w: int, h: int, rb: int, fmt: str, bits: int, pal: list, hflip=False,
               vflip=False) -> bytes:
-    """The pixels of `buf` (rb bytes a row, h rows, at least rb * h bytes) as the body of a bottom-up 24-bit DIB:
-    BGR rows of 3 * w bytes padded to four. One output buffer, filled a row at a time, so memory is the picture's own
-    size; a mirrored picture has its columns (hflip) or rows (vflip) reversed. fmt is "idx" (bits a pixel, through `pal`), "g16", "g8", "555", "4444", "rgb" or "rgba"."""
+    """The pixels of `buf` (rb bytes a row, h rows, at least rb * h bytes) as the body of a bottom-up 24-bit DIB: BGR
+    rows of 3 * w bytes padded to four. One output buffer, filled a row at a time, so memory is the picture's own size;
+    a mirrored picture has its columns (hflip) or rows (vflip) reversed. fmt is "idx" (bits a pixel, through `pal`),
+    "g16", "g8", "555", "4444", "rgb" or "rgba"."""
     stride = 3 * w + (-3 * w) % 4
     body = bytearray(stride * h)
     if fmt == "idx":

@@ -1,16 +1,16 @@
 """Excel binary workbooks (.xlsb): one sheet section per worksheet, with displayed values, merges and hidden parts.
 
-The record layouts were checked against anydoc `sheet/xlsb.rs` (BrtWbProp, BrtBundleSh, the cell XF block of
-styles.bin, BrtSSTItem, the row, cell, column and merge records) and the
-framing in `containers/biff12.py`. Parts are found through the package relationships, with the conventional names
-only when a relationship is absent; a part no relationship reaches is never read. Every handler runs per record:
-the record size gives an exact step, so a bad record is counted under `record` and the walk goes on. Cells go
-through `numfmt.display`; a formula shows its cached value, and its tokens (a shared or array one's from its
-BrtShrFmla or BrtArrFmla) are read by `ptg` into the sheet's formulas paragraph, 3-D references through BrtExternSheet
-and names through BrtName ([MS-XLSB] 2.4.647, 2.4.689, 2.5.173). A sheet that cannot be read, or whose workbook entry
-names no readable part, is counted under `sheet` and the others still come out.
-A sheet's charts and pictures come from `sheet_drawing` and follow the sheet's table in anchor order. A compound file named .xlsb goes to
-`cfb_route`: an encrypted package is `encrypted`, and another format's file is read by its own parser.
+The record layouts were checked against anydoc `sheet/xlsb.rs` (BrtWbProp, BrtBundleSh, the cell XF block of styles.bin,
+BrtSSTItem, the row, cell, column and merge records) and the framing in `containers/biff12.py`. Parts are found through
+the package relationships, with the conventional names only when a relationship is absent; a part no relationship
+reaches is never read. Every handler runs per record: the record size gives an exact step, so a bad record is counted
+under `record` and the walk goes on. Cells go through `numfmt.display`; a formula shows its cached value, and its tokens
+(a shared or array one's from its BrtShrFmla or BrtArrFmla) are read by `ptg` into the sheet's formulas paragraph, 3-D
+references through BrtExternSheet and names through BrtName ([MS-XLSB] 2.4.647, 2.4.689, 2.5.173). A sheet that cannot
+be read, or whose workbook entry names no readable part, is counted under `sheet` and the others still come out. A
+sheet's charts and pictures come from `sheet_drawing` and follow the sheet's table in anchor order. A compound file
+named .xlsb goes to `cfb_route`: an encrypted package is `encrypted`, and another format's file is read by its own
+parser.
 
 The workbook's own facts come before its sheets ([MS-XLSB] 2.4): its names (BrtName, a hidden built-in one left out),
 its external links by number (BrtSupBookSrc, each external link part's BrtBeginSupBook) and its protection
