@@ -399,6 +399,27 @@ def test_tolerant_html():
     assert xhtml.text_of(root).replace("\n", "") == "abcd"
 
 
+def test_implied_end_tags():
+    def shape(data):
+        ctx = Context()
+        root = xhtml.tree(data)
+        bs = xhtml.blocks(root, css=xhtml.Css([]), load=lambda s: None, notes={}, ctx=ctx)
+        return [(type(b).__name__, xhtml.text_of(b) if isinstance(b, xhtml.Node) else markdown.one_line(
+            "".join(getattr(i, "text", "") for i in getattr(b, "inlines", [])))) for b in bs], ctx
+
+    got, _ = shape(b"<HTML><HEAD><TITLE>t</TITLE><META NAME=x><H1>Name</H1><P>one<P><DT>a<DD>b<P></body>")
+    assert ("Heading", "Name") in got and ("Para", "one") in got, got
+    got, _ = shape(b"<html><head><title>t</title>Loose text<p>x</p></html>")
+    assert any("Loose text" in s for _, s in got), got
+    got, ctx = shape(b"<p>a<h3>b</h3>" * 300)
+    assert not ctx.skipped["depth"] and got.count(("Heading", "b")) == 300, (ctx.skipped, got[:4])
+    got, _ = shape(b"<ul><li><a href='#'>x</a><b>bold<li>y</ul>")
+    assert [k for k, _ in got] == ["ListItem", "ListItem"], got
+    root = xhtml.tree(b"<table><tr><td>1<td>2<tr><td>3</table>")
+    rows = [n for n in xhtml.find(root, "table").children if isinstance(n, xhtml.Node)]
+    assert [len(r.children) for r in rows] == [2, 1], rows
+
+
 def test_referenced_linear():
     # 60,000 notes each referenced from the body, and every note naming the next: one pass, in first-use order
     from reader.model import Para, Text
