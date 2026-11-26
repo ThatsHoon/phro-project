@@ -139,14 +139,13 @@ def put(grid, forms: list, anchored: dict, env: Env, ctx) -> None:
     read's time the formulas left are not read, and past an embedded object's they are counted under formula."""
     done = {}
     objs = ctx.embedded
-    for k, (row, col, rgce, extra) in enumerate(forms):
+    shown = [f for f in forms if f[2] and not (grid.cut and (f[0], f[1]) not in grid.cells)]
+    for k, (row, col, rgce, extra) in enumerate(shown):
         if ctx.late():
             break
         if objs is not None and objs.over():
-            ctx.skipped["formula"] += len(forms) - k
+            ctx.skipped["formula"] += len(shown) - k
             break
-        if not rgce or grid.cut and (row, col) not in grid.cells:
-            continue
         at = exp(rgce, extra, env.wide)
         if at is None:
             pat = _pattern(rgce, extra, env, row, col)

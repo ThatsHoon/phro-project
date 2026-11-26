@@ -623,6 +623,13 @@ def test_an_object_stops_inside_itself_at_its_own_time():
         assert objs.over() and list(biff.Stream(data, ctx).records(0)) == []
         ptg.put(Grid(), forms, {}, ptg.Env(False), ctx)
         assert len(Grid.got) == 5 and ctx.skipped == {"record": 1, "formula": 5}, (Grid.got, ctx.skipped)
+
+        class Cut(Grid):
+            cut, cells = True, {(r, 0): 1 for r in range(3)}
+
+        ctx.skipped.clear()
+        ptg.put(Cut(), forms + [(1, 1, b"", b"")], {}, ptg.Env(False), ctx)
+        assert ctx.skipped == {"formula": 3}, ctx.skipped
     assert not objs.over() and len(list(biff.Stream(data, ctx).records(0))) == 9
 
 
