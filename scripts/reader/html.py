@@ -33,8 +33,20 @@ MAX_NODES = 500_000        # elements one document materializes
 
 VOID = frozenset("area base basefont br col command embed frame hr img input isindex keygen link meta param "
                  "source track wbr".split())
-CLOSES = {"p": {"p"}, "li": {"li", "p"}, "dt": {"dt", "dd"}, "dd": {"dt", "dd"}, "td": {"td", "th"},
-          "th": {"td", "th"}, "tr": {"td", "th", "tr"}, "option": {"option"}}
+# the HTML parsing algorithm's implied end tags: a start tag in P_CLOSERS ends the open p, one in CLOSES ends the
+# nearest open element of its first set unless one of its second set (a scope boundary) comes first, one in
+# TOP_CLOSES ends the current element when it is of its set, and a start tag or text that cannot be in the head
+# ends the head (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody)
+SCOPE = frozenset("applet caption html table td th marquee object template button".split())
+P_CLOSERS = frozenset("address article aside blockquote center details dialog dir div dl fieldset figcaption figure "
+                      "footer form h1 h2 h3 h4 h5 h6 header hgroup hr main menu nav ol p pre section summary table ul "
+                      "li dd dt listing plaintext xmp".split())
+CLOSES = {"li": ({"li"}, SCOPE | {"ol", "ul"}), "dt": ({"dt", "dd"}, SCOPE | {"dl"}),
+          "dd": ({"dt", "dd"}, SCOPE | {"dl"}), "td": ({"td", "th"}, {"table"}), "th": ({"td", "th"}, {"table"}),
+          "tr": ({"tr"}, {"table"})}
+HEADINGS = frozenset("h1 h2 h3 h4 h5 h6".split())
+TOP_CLOSES = {"option": {"option"}, **{h: HEADINGS for h in HEADINGS}}
+IN_HEAD = frozenset("base basefont bgsound link meta title noscript noframes style script template".split())
 DROP = frozenset({"head", "script", "style", "template", "epub:case", "title", "meta", "link", "rp"})
 BLOCKS = frozenset("p div section article aside header footer main figure figcaption body html dl dt dd form "
                    "fieldset address details summary hgroup center nav h1 h2 h3 h4 h5 h6 ul ol li table "
@@ -67,6 +79,11 @@ _BOMS = ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe\x00\x00", "utf-32"), (b"\x0
          (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
 _XMLDECL = re.compile(rb"^\s*<\?xml[^>]{0,200}?encoding\s*=\s*[\"']([\w.:\-]+)")
 _META = re.compile(rb"<meta[^>]{0,300}?charset\s*=\s*[\"']?\s*([\w.:\-]+)", re.I)
+
+
+def declared(data: bytes) -> bool:
+    """Whether `decode` finds the encoding in the data itself: a BOM, an XML declaration or a <meta charset>."""
+    return data.startswith(tuple(b for b, _ in _BOMS)) or bool(_XMLDECL.match(data[:300]) or _META.search(data[:2048]))
 
 
 def decode(data: bytes) -> str:
@@ -119,6 +136,9 @@ class _Builder(HTMLParser):
         self._close(tag)
 
     def handle_data(self, data):
+        if self.stack[-1].tag == "head" and data.strip():
+            self.flush()
+            self.stack.pop()
         self.buf.append(data)
 
     def flush(self):
@@ -135,12 +155,26 @@ class _Builder(HTMLParser):
             self.over += 1
             self.root.deep += 1
             return
-        closes = CLOSES.get(tag)
-        while closes and len(self.stack) > 1 and self.stack[-1].tag in closes:
+        if self.stack[-1].tag == "head" and tag not in IN_HEAD:
+            self.stack.pop()
+        if tag in P_CLOSERS:
+            self._end({"p"}, SCOPE)
+        if tag in CLOSES:
+            self._end(*CLOSES[tag])
+        if len(self.stack) > 1 and self.stack[-1].tag in TOP_CLOSES.get(tag, ()):
             self.stack.pop()
         node = Node(tag, {k: (v or "") for k, v in attrs})
         self.stack[-1].children.append(node)
         self.stack.append(node)
+
+    def _end(self, tags, bounds):
+        for i in range(len(self.stack) - 1, 0, -1):
+            t = self.stack[i].tag
+            if t in tags:
+                del self.stack[i:]
+                return
+            if t in bounds:
+                return
 
     def _close(self, tag):
         self.flush()
