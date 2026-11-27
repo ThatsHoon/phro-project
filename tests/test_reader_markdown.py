@@ -129,6 +129,13 @@ def test_escape_line_start():
     assert R(Doc(blocks=[Para([Text("> q")])])) == "\\> q\n"
     assert R(Doc(blocks=[Para([Text("1. x")])])) == "1\\. x\n"
     assert R(Doc(blocks=[Para([Text("a - b")])])) == "a - b\n"
+    # a line that would underline the one before as a heading, or be a rule
+    for rule in ("---", "-", "===", "***", "_ _ _", " ---"):
+        assert R(Doc(blocks=[Para([Text("a"), Break(), Text(rule)])])) == f"a\n{rule[:-len(rule.lstrip())]}\\{rule.lstrip()}\n"
+    assert R(Doc(blocks=[Para([Text("---")])])) == "\\---\n"
+    dashes = "-" * limits.LINE_CHARS
+    assert R(Doc(blocks=[Para([Text("a = " + dashes)])])) == "a =\n\\" + dashes + "\n"
+    assert R(Doc(blocks=[Para([Text("a"), Break(), Text("--- b")])])) == "a\n--- b\n"
 
 
 def test_list_items_consecutive():
