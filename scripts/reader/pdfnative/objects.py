@@ -339,6 +339,26 @@ def parse_indirect_object(
     recovered: gets the count of skipped unbalanced ")" appended when there are any.
     cuts: a Counter; `collection` grows by 1 when the object dropped items or nesting.
     """
+    return _indirect(data, offset, resolve, recovered, cuts)[:3]
+
+
+def object_end(data: bytes, offset: int) -> Optional[int]:
+    """Where the well-formed object at offset ends: just past its `endobj`. None when it does not parse
+    or no `endobj` closes it."""
+    try:
+        _, _, obj, end = _indirect(data, offset)
+    except PDFSyntaxError:
+        return None
+    lexer = PDFLexer(data, end)
+    if isinstance(obj, PDFStream):
+        lexer.skip_whitespace()
+        if lexer.read_token() != b"endstream":
+            return None
+    lexer.skip_whitespace()
+    return lexer.pos if lexer.read_token() == b"endobj" else None
+
+
+def _indirect(data, offset, resolve=None, recovered=None, cuts=None) -> Tuple[int, int, Any, int]:
     lexer = PDFLexer(data, offset)
     lexer.skip_whitespace()
     num_tok = lexer.read_token()
@@ -368,9 +388,8 @@ def parse_indirect_object(
         if resolve is not None and isinstance(length, PDFRef):
             length = resolve(length)
         raw = _stream_bytes(data, start, length)
-        return int(num_tok), int(gen_tok), PDFStream(obj, raw)
-    lexer.pos = keyword_pos
-    return int(num_tok), int(gen_tok), obj
+        return int(num_tok), int(gen_tok), PDFStream(obj, raw), start + len(raw)
+    return int(num_tok), int(gen_tok), obj, keyword_pos
 
 
 def parse_object_stream(data: bytes, n: int, first: int,
