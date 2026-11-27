@@ -59,6 +59,16 @@ def test_native_images():
     assert data[:4] == b"\x89PNG" and not flat
 
 
+def test_an_image_drawn_again_is_decoded_once():
+    draws = b"q 100 0 0 50 72 600 cm /Im1 Do Q q 100 0 0 50 72 400 cm /Im1 Do Q"
+    data = bytes(range(256)) * 7
+    pdf = simple_pdf([draws, draws], resources={"XObject": {"Im1": Ref(30)}},
+                     extra_objects={30: image_xobject(40, 40, data=data[:1600])})
+    doc = dm.NativeDoc(pdf)
+    got = [im.picture()[0] for i in (0, 1) for im in doc.page(i).images]
+    assert len(got) == 4 and got[0][:4] == b"\x89PNG" and all(g is got[0] for g in got), [id(g) for g in got]
+
+
 def test_native_image_cap():
     draws = b"q 10 0 0 10 20 20 cm /Im1 Do Q " * 70
     pdf = simple_pdf([draws], resources={"XObject": {"Im1": Ref(30)}},
