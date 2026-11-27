@@ -136,6 +136,23 @@ def test_a_late_convert_says_so_and_is_filed_partial():
     assert " Some parts could not be read: XFA form." in said and "the rest past" not in said, said
 
 
+def test_a_pdf_whose_pages_all_passed_the_time_limit_is_a_timeout():
+    import time
+    from pdf_fix import simple_pdf, text_ops
+    from reader import limits
+    src = tmp() / "a.pdf"
+    src.write_bytes(simple_pdf([text_ops("One"), text_ops("Two")]))
+    saved = reader.STARTED
+    reader.STARTED = time.monotonic() - 2 * limits.READ_SECONDS
+    try:
+        reader.convert(src, tmp() / "out", backend=("", ""))
+        raise AssertionError("a pdf with no page read gave a result")
+    except ReadError as e:
+        assert (e.kind, e.detail) == ("timeout", ""), e
+    finally:
+        reader.STARTED = saved
+
+
 def test_notes_the_time_left_unread_have_no_definition():
     """A footnote the time cut before its text was read gives no empty definition; one read in full is kept, and an
     empty note whose mark is shown keeps its definition."""
