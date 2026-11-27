@@ -701,8 +701,8 @@ def test_book_stream_routes_to_xls():
 def test_biff5_codepages():
     """CODEPAGE 1200 is UTF-16 (the bytes of a BIFF5 string are still its count), 32768 Mac Roman, and one Python
     has no codec for is read as cp1252."""
-    assert biff._codec(1200) == "utf-16-le" and biff._codec(32768) == "mac_roman", biff._codec(1200)
-    assert biff._codec(1251) == "cp1251" and biff._codec(54321) == "cp1252", biff._codec(54321)
+    assert biff.codec(1200) == "utf-16-le" and biff.codec(32768) == "mac_roman", biff.codec(1200)
+    assert biff.codec(1251) == "cp1251" and biff.codec(54321) == "cp1252", biff.codec(54321)
     doc, _ = book5(biff5_book([label5(0, 0, "café", "cp1252")], name="Hoja", codepage=54321, enc="cp1252"))
     assert doc.blocks[0].title == "Hoja" and texts(doc.blocks[0].blocks) == ["A1: café"], doc.blocks
 
@@ -1063,6 +1063,65 @@ def test_hidden_sheet_text_box():
     assert "note" not in md, md
     md, _ = run([sheet, {"name": "T", "cells": {(0, 0): "shown"}}], hidden=True)
     assert "note" in md, md
+
+
+def old_xls(*records):
+    """A raw BIFF2-4 stream (no compound file) converted as .xls: (out.md text, meta)."""
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.xls"
+        src.write_bytes(b"".join(records))
+        meta = reader.convert(src, Path(d) / "out")
+        return (Path(d) / "out" / "out.md").read_text(encoding="utf-8"), meta
+
+
+def b4_sheet(name_cells):
+    fmt = [rec(0x041E, b"\0\0" + bytes([len(c)]) + c.encode()) for c in ("General", "0.00", "yyyy-mm-dd")]
+    xfs = [rec(0x0443, bytes([0, k]) + bytes(10)) for k in range(3)]
+    return [rec(0x0409, struct.pack("<HHH", 0, 0x10, 0)), rec(0x0042, struct.pack("<H", 1251)), *fmt, *xfs,
+            *name_cells, rec(0x000A)]
+
+
+def b4_label(row, col, text, xf=0):
+    raw = text.encode("cp1251")
+    return rec(0x0204, struct.pack("<HHHH", row, col, xf, len(raw)) + raw)
+
+
+def test_an_excel_4_worksheet_reads_its_cells_formats_and_notes():
+    string_result = bytes([0, 0, 0, 0, 0, 0, 0xFF, 0xFF])
+    md, meta = old_xls(*b4_sheet([
+        b4_label(0, 0, "Привет"),
+        rec(0x0203, struct.pack("<HHHd", 0, 1, 1, 1.5)),
+        rec(0x027E, struct.pack("<HHHI", 1, 0, 2, (45000 << 2) | 2)),
+        rec(0x0406, struct.pack("<HHH", 1, 1, 0) + string_result + struct.pack("<HH", 0, 3) + b"\x17\x00\x00"),
+        rec(0x0207, struct.pack("<H", 2) + b"ok"),
+        rec(0x0208, struct.pack("<7H", 2, 0, 1, 255, 0, 0, 0x20) + bytes(2)),
+        b4_label(2, 0, "secret"),
+        b4_label(3, 0, "Пока"),
+        rec(0x001C, struct.pack("<HHH", 3, 0, 6) + b"a note")]))
+    assert "## Sheet: Sheet1" in md and "Привет|1.50" in md and "2023-03-15|ok" in md and "Пока" in md, md
+    assert "secret" not in md and "a note" in md, md
+    assert "1 formula not shown" in meta["unread"], meta
+
+
+def test_an_excel_2_worksheet_reads_its_cells():
+    attr = bytes(3)
+    md, _ = old_xls(
+        rec(0x0009, struct.pack("<HH", 2, 0x10)),
+        rec(0x001E, b"\x07General"), rec(0x001E, b"\x030.0"),
+        rec(0x0004, struct.pack("<HH", 0, 0) + attr + b"\x04Name"),
+        rec(0x0003, struct.pack("<HH", 0, 1) + bytes([0, 1, 0]) + struct.pack("<d", 3.14159)),
+        rec(0x0002, struct.pack("<HH", 1, 0) + attr + struct.pack("<H", 7)),
+        rec(0x000A))
+    assert "Name|3.1\n-|-\n|7||" in md, md
+
+
+def test_an_excel_4_workbook_reads_each_named_sheet():
+    def bundle(name):
+        return rec(0x008F, struct.pack("<IH", 0, 0) + bytes([len(name)]) + name.encode())
+
+    md, _ = old_xls(rec(0x0409, struct.pack("<HHH", 0, 0x0100, 0)), bundle("First"), bundle("Second"), rec(0x000A),
+                    *b4_sheet([b4_label(0, 0, "one")]), *b4_sheet([b4_label(0, 0, "two")]))
+    assert md.index("## Sheet: First") < md.index("one") < md.index("## Sheet: Second") < md.index("two"), md
 
 
 def main():
