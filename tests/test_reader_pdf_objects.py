@@ -99,6 +99,12 @@ def test_no_catalog_damaged():
         assert (e.kind, e.detail) == ("damaged", "no catalog")
     else:
         raise AssertionError("expected ReadError")
+    try:
+        PDFFile(bytes(random.Random(7).randrange(256) for _ in range(80)))
+    except ReadError as e:
+        assert (e.kind, e.detail) == ("damaged", "not a PDF file"), e
+    else:
+        raise AssertionError("expected ReadError")
 
 
 def test_encrypted_refused():
@@ -132,6 +138,36 @@ def test_xref_prev_loop():
     pf = PDFFile(data)
     assert len(pf.pages()) == 1
     assert time.process_time() - start < 1
+
+
+def _updated(data, times):
+    """`data` with `times` incremental updates, each adding one object; the catalog stays in the first revision."""
+    for k in range(times):
+        prev = int(data[data.rfind(b"startxref") + 10:].split()[0])
+        num = 500 + k
+        at = len(data) + 1
+        data += b"\n%d 0 obj\n<< /Rev %d >>\nendobj\n" % (num, k)
+        xref = len(data)
+        data += (b"xref\n0 1\n0000000000 65535 f \n%d 1\n%010d 00000 n \ntrailer\n<< /Size %d /Root 1 0 R /Prev %d >>\n"
+                 b"startxref\n%d\n%%%%EOF\n" % (num, at, num + 1, prev, xref))
+    return data
+
+
+def test_many_incremental_updates_keep_the_first_catalog():
+    pf = PDFFile(_updated(simple_pdf([text_ops("Hi")]), 40))
+    assert pf.catalog["Type"] == "Catalog" and len(pf.pages()) == 1 and not pf.recovered, pf.warnings
+    assert not pf.cuts and page_text(pf) == text_ops("Hi"), (pf.cuts, pf.warnings)
+
+
+def test_a_chain_past_the_section_cap_finds_older_objects_by_scan():
+    old = structure.MAX_XREF_SECTIONS
+    structure.MAX_XREF_SECTIONS = 8
+    try:
+        pf = PDFFile(_updated(simple_pdf([text_ops("Hi")]), 10))
+        assert pf.catalog["Type"] == "Catalog" and len(pf.pages()) == 1, pf.warnings
+        assert pf.cuts["xref_sections"] == 1 and page_text(pf) == text_ops("Hi"), (pf.cuts, pf.warnings)
+    finally:
+        structure.MAX_XREF_SECTIONS = old
 
 
 def test_resolve_depth():
