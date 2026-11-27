@@ -18,7 +18,7 @@ from ..charts import caption, chart_table, series_table
 from ..containers.cfb import Compound, is_cfb
 from ..containers.zipx import parse_xml
 from ..limits import ReadError
-from ..model import Equation, Table
+from ..model import Equation, Image, Table
 from ..numfmt import display
 from . import sheet_grid, xls_embedded
 
@@ -89,7 +89,8 @@ def ole_blocks(data: bytes, ctx, *, sheets: sheet_grid.Budget | None = None) -> 
 class Items:
     """A document's OLE items (an hwp BinData item, an hwpx BinData member), keyed by their bytes: each is read once by
     ole_blocks, with the document's sheet budget, and at most EMBED_OBJECTS of them are (the rest are counted under
-    object, unread). What an item's read counted (an item not read, an equation converted in part) is counted again at
+    object, unread). One that shows nothing and was counted shows the picture it keeps for display
+    (embedded.presentation), as Word's does. What an item's read counted (an item not read, an equation converted in part) is counted again at
     every later placement, under the kind its first read counted it as."""
 
     def __init__(self, ctx):
@@ -105,6 +106,8 @@ class Items:
             before = {k: ctx.skipped[k] for k in _LOSSES}
             blocks = ole_blocks(data, ctx, sheets=self.sheets)
             lost = next((k for k in _LOSSES if ctx.skipped[k] > before[k]), None)
+            if not blocks and lost and (pic := embedded.presentation(data[4:])) is not None:
+                blocks = [Image(pic)]
             self.read[data] = blocks, sum(len(r) for b in blocks if isinstance(b, Table) for r in b.rows), lost
         elif self.read[data][2]:
             ctx.skipped[self.read[data][2]] += 1

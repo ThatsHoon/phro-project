@@ -691,6 +691,19 @@ def test_vsd_object_not_read_shows_the_picture_it_keeps_for_display():
     assert ctx.skipped == {"chart": 1, "object": 3}, ctx.skipped
 
 
+def test_hwp_ole_item_not_read_shows_the_picture_it_keeps_for_display():
+    def item(streams):
+        blob, _ = cfb_bytes(streams)
+        return struct.pack("<I", len(blob)) + blob
+
+    items = hwp_chart.Items(ctx := Context())
+    shown = [items.show(item({"Workbook": b"\x09\x08" + bytes(30), "\x02OlePres000": presentation(3, WMF)}))[0],
+             items.show(item({"CONTENTS": b"%PDF-1.4", "\x02OlePres000": presentation(3, WMF)}))[0],
+             items.show(item({"CONTENTS": b"%PDF-1.4", "\x02OlePres000": presentation(3, BLANK)}))[0]]
+    assert [[images.sniff(b.data) for b in s] for s in shown] == [["wmf"], ["wmf"], []], shown
+    assert ctx.skipped == {"chart": 1, "object": 2}, ctx.skipped
+
+
 def test_hwp_ole_item_that_is_no_chart():
     def item(streams):
         blob, _ = cfb_bytes(streams)
