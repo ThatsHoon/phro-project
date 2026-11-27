@@ -12,7 +12,7 @@ from ..containers.zipx import Package, attr, first, kids, local
 from ..limits import IMAGE_BYTES, ReadError
 from ..model import (Bold, Break, Cell, Doc, Equation, Heading, Hidden, Image, Inserted, Link, ListItem, Math, NoteRef,
                      Para, Table, Text)
-from . import omml, ooxml_base, rtf, smartart
+from . import mail, omml, ooxml_base, rtf, smartart
 from .drawingml import Xf, arrows, glue, kid, kind, rule, xfrm
 from .ooxml_base import int_of as _int, is_on as _on, val as _val
 from .ooxml_styles import Numbering, Styles, numpr
@@ -296,8 +296,8 @@ class _Reader:
     def alt_chunk(self, rid) -> list:
         """An imported part (w:altChunk, its aFChunk relationship) read by the reader's own parser for its kind, by
         its bytes, then its name: a Word package as a docx body (its counters shared with this one, so the document's
-        budgets hold), RTF (its pictures charged to IMAGE_BYTES with this document's), HTML, plain text. Its note ids
-        are renamed (_renamed). A part is read once in its package, and every part the document reads, at any level,
+        budgets hold), RTF and a saved web page (MHTML) (their pictures charged to IMAGE_BYTES with this document's),
+        HTML, plain text. Its note ids are renamed (_renamed). A part is read once in its package, and every part the document reads, at any level,
         is charged to ALT_CHUNKS and its size to ALT_CHUNK_BYTES before it is read; one read again, one past either
         budget or past ALT_CHUNK_DEPTH levels, missing, unreadable or of another kind is counted under chunk and the
         text around it goes on."""
@@ -338,10 +338,10 @@ class _Reader:
                     raise
                 self.ctx.skipped["chunk"] += 1
                 return []
-        elif head.startswith(b"{\\rtf"):
+        elif head.startswith((b"{\\rtf", b"mime-version:")) or name.endswith((".mht", ".mhtml")):
             spent = {"images": self.image_bytes}
             try:
-                doc = rtf.parse_bytes(data, self.ctx, spent)
+                doc = (rtf.parse_bytes if head.startswith(b"{\\rtf") else mail.parse_bytes)(data, self.ctx, spent)
             except ReadError as e:
                 if e.kind == "timeout":
                     raise
