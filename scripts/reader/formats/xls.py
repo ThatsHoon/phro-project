@@ -66,9 +66,9 @@ class Workbook:
     """One BIFF8 workbook stream. `g` holds its globals; `cells[i]` the displayed values of sheet i (BOUNDSHEET order).
 
     A BIFF5 one (`g.ansi` set) reads its cells, its cached formula results and its NOTEs (rw, col, the text's length,
-    then its bytes; a NOTE with row 0xFFFF continues the one before it); its formula tokens are BIFF5's and are
-    counted under formula, its OBJs under shape (image for a picture), its charts under chart, and a FILEPASS is
-    encrypted."""
+    then its bytes; a NOTE with row 0xFFFF continues the one before it) and its formulas, whose tokens are BIFF5's
+    (`ptg`, the sheets by index); its OBJs are counted under shape (image for a picture), its charts under chart, and
+    a FILEPASS is encrypted."""
 
     def __init__(self, data: bytes, ctx, budget: sheet_grid.Budget, pictures: bool = True):
         self.data, self.ctx, self.budget, self.pictures = data, ctx, budget, pictures
@@ -374,9 +374,7 @@ class Workbook:
                     pending = self._cell(rec, grid)
                 except (ValueError, struct.error):
                     self.ctx.skipped["record"] += 1
-                if rid == _FORMULA and ansi:
-                    self.ctx.skipped["formula"] += 1
-                elif rid == _FORMULA:
+                if rid == _FORMULA:
                     last = self._formula(rec, forms[0])
             elif rid in _ANCHORED:
                 body = _body(data, rec)
@@ -581,7 +579,11 @@ class Workbook:
 
     def _env(self) -> ptg.Env:
         """The workbook's formula tables: a sheet name (a range of them `First:Last`) per XTI, None for one outside
-        the workbook, and the defined names in NAME order."""
+        the workbook, and the defined names in NAME order; BIFF5's, each sheet's name by index (None for a damaged
+        BOUNDSHEET's) in the code page."""
+        if self.g.ansi:
+            return ptg.Env(False, sheets=[s.name or None for s in self.g.sheets], biff=5, codec=self.g.ansi,
+                           names=[n.name for n in self.g.names])
         sheets = []
         for first, last in zip(self.g.externs, self.g.externs_last):
             if 0 <= first <= last < len(self.g.sheets):

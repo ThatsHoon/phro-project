@@ -82,9 +82,79 @@ def test_shared_formula_offsets():
     assert text(struct.pack("<BHH", 0x2C, 0xFFFF, 0xC000), env8(row=0, col=0)) == "#REF!"
     wide = struct.pack("<BIH", 0x2C, 0xFFFFFFFF, 0xC000 | 0x3FFE)
     assert text(wide, env12(row=4, col=3)) == "B4"
-    assert ptg.exp(struct.pack("<BHH", 0x01, 1, 3), b"", False) == (1, 3)
-    assert ptg.exp(struct.pack("<BI", 0x01, 7), struct.pack("<I", 3), True) == (7, 3)
-    assert ptg.exp(struct.pack("<BI", 0x01, 7), b"", True) is None and ptg.exp(num(1), b"", False) is None
+    assert ptg.exp(struct.pack("<BHH", 0x01, 1, 3), b"", env8()) == (1, 3)
+    assert ptg.exp(struct.pack("<BI", 0x01, 7), struct.pack("<I", 3), env12()) == (7, 3)
+    assert ptg.exp(struct.pack("<BI", 0x01, 7), b"", env12()) is None and ptg.exp(num(1), b"", env8()) is None
+    assert ptg.exp(struct.pack("<BHB", 0x01, 1, 3), b"", old(2)) == (1, 3)
+    assert ptg.exp(struct.pack("<BHH", 0x01, 1, 3), b"", old(4)) == (1, 3)
+
+
+def old(biff, **kw):
+    return ptg.Env(False, biff=biff, codec="cp1251", **kw)
+
+
+def ref5(row, col, row_rel=True, col_rel=True, ptg_id=0x24):
+    """A BIFF2-5 cell address: the row's bits 15 and 14 say a relative row and column; the column is one byte."""
+    return struct.pack("<BHB", ptg_id, row | (0x8000 if row_rel else 0) | (0x4000 if col_rel else 0), col)
+
+
+def test_biff2_to_5_references_strings_and_constants():
+    assert text(ref5(4, 2, False, False), old(5)) == "$C$5"
+    assert text(ref5(0, 1, False, True), old(5)) == "B$1"
+    assert text(struct.pack("<BHHBB", 0x25, 0xC000, 0xC009, 1, 1), old(4)) == "B1:B10"
+    refn = struct.pack("<BHB", 0x2C, 0xFFFF, 0xFF) + struct.pack("<BHB", 0x2C, 0xC000, 1) + b"\x05"
+    assert text(refn, old(5, row=5, col=5)) == "E5*G6"
+    assert text(struct.pack("<BB", 0x17, 3) + "щ\"ы".encode("cp1251"), old(5)) == '"щ""ы"'
+    assert text(struct.pack("<B3x", 0x2A), old(5)) == "#REF!" and text(struct.pack("<B6x", 0x2B), old(3)) == "#REF!"
+    extra = struct.pack("<BH", 2, 1) + struct.pack("<Bd", 1, 1.0) + struct.pack("<BB", 2, 1) + "ж".encode("cp1251")
+    assert text(b"\x60" + bytes(7), old(5), extra) == '{1,"ж"}'
+    assert text(b"\x60" + bytes(6), old(2), extra) == '{1,"ж"}'
+    mem = struct.pack("<B3xB", 0x26, 7) + ref5(0, 0) + ref5(1, 1) + b"\x11"
+    assert text(mem, old(2), struct.pack("<H", 1) + bytes(6)) == "A1:B2"
+    assert text(struct.pack("<BB", 0x29, 7) + ref5(0, 0) + ref5(1, 1) + b"\x11", old(2)) == "A1:B2"
+    assert text(struct.pack("<BH", 0x29, 7) + ref5(0, 0) + ref5(1, 1) + b"\x11", old(3)) == "A1:B2"
+
+
+def test_biff2_to_5_functions():
+    assert text(num(4) + struct.pack("<BB", 0x41, 20), old(3)) == "SQRT(4)"
+    assert text(ref5(0, 0) + ref5(0, 1) + struct.pack("<BBB", 0x42, 2, 4), old(2)) == "SUM(A1,B1)"
+    assert text(ref5(0, 0) + ref5(0, 1) + struct.pack("<BBH", 0x42, 2, 4), old(4)) == "SUM(A1,B1)"
+    assert text(ref5(0, 0) + struct.pack("<BBB", 0x19, 0x10, 0), old(2)) == "SUM(A1)"
+    cond = (ref5(0, 0) + num(0) + b"\x0D" + struct.pack("<BBB", 0x19, 0x02, 9) + num(1)
+            + struct.pack("<BBB", 0x19, 0x08, 2) + num(2) + struct.pack("<BBB", 0x19, 0x08, 2)
+            + struct.pack("<BBB", 0x42, 3, 1))
+    assert text(cond, old(2)) == "IF(A1>0,1,2)"
+    choose = (num(1) + struct.pack("<BBB", 0x19, 0x04, 2) + bytes(3) + num(5) + num(6)
+              + struct.pack("<BBB", 0x42, 3, 100))
+    assert text(choose, old(2)) == "CHOOSE(1,5,6)"
+    # a function whose argument count changed: fixed (tFunc) before the version that made it variable
+    weekday = num(1) + struct.pack("<BH", 0x41, 70)
+    assert text(weekday, old(4)) == "WEEKDAY(1)" and text(weekday, env8()) is None
+    look = ref5(0, 0) + struct.pack("<BHHBB", 0x25, 0, 9, 1, 2) + num(2) + struct.pack("<BH", 0x41, 102)
+    assert text(look, old(4)) == "VLOOKUP(A1,$B$1:$C$10,2)"
+    assert text(num(1) + num(2) + struct.pack("<BB", 0x41, 14), old(3)) == "FIXED(1,2)"
+    assert text(num(1) + num(2) + struct.pack("<BH", 0x41, 14), old(4)) is None
+    assert text(num(1) + struct.pack("<BB", 0x41, 197), old(2)) == "TRUNC(1)"
+    assert text(num(1) + struct.pack("<BBB", 0x42, 1, 204), old(3)) == "YEN(1)"
+    assert text(num(1) + struct.pack("<BBH", 0x42, 1, 204), old(4)) == "USDOLLAR(1)"
+
+
+def test_biff2_to_5_names_and_three_d_references():
+    assert text(struct.pack("<BH5x", 0x23, 1), old(2, names=["Rate"])) == "Rate"
+    assert text(struct.pack("<BH8x", 0x23, 1), old(4, names=["Rate"])) == "Rate"
+    assert text(struct.pack("<BH12x", 0x23, 1), old(5, names=["Rate"])) == "Rate"
+    assert text(struct.pack("<BH12x", 0x23, 1), old(5)) is None
+    sheets = ["Один", "Two"]
+    three_d = struct.pack("<Bh8xHH", 0x3A, -1, 1, 1) + ref5(2, 3, False, False)[1:]
+    assert text(three_d, old(5, sheets=sheets)) == "Two!$D$3"
+    span = struct.pack("<Bh8xHH", 0x3B, -1, 0, 1) + struct.pack("<HHBB", 0, 1, 0, 0)
+    assert text(span, old(5, sheets=sheets)) == "'Один:Two'!$A$1:$A$2"
+    outside = struct.pack("<Bh12x", 0x3A, 1) + ref5(0, 0)[1:]
+    assert text(outside, old(5, sheets=sheets)) is None
+    gone = struct.pack("<Bh8xHH", 0x3A, -1, 0xFFFF, 0xFFFF) + ref5(0, 0)[1:]
+    assert text(gone, old(5, sheets=sheets)) is None
+    assert text(struct.pack("<Bh8xHH3x", 0x3C, -1, 1, 1), old(5, sheets=sheets)) == "Two!#REF!"
+    assert text(struct.pack("<Bh8xHH6x", 0x3D, -1, 0, 0), old(5, sheets=sheets)) == "'Один'!#REF!"
 
 
 def test_three_d_references_and_names():

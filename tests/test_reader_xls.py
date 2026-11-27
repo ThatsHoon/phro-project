@@ -670,13 +670,15 @@ def book5(stream):
 
 def test_biff5_book_read_in_its_code_page():
     """An Excel 5.0/95 Book: its sheet name, cell text and format code in the CODEPAGE's code page, a formula's
-    cached value (its tokens are BIFF5's, counted under formula), a NOTE split over a continuation NOTE (row
-    0xFFFF), and a NAME counted under fact."""
+    cached value and its BIFF5 tokens (a string in the code page), a NOTE split over a continuation NOTE (row
+    0xFFFF), and a NAME local to the sheet (a byte-string name, a 3-D reference by sheet index)."""
     first, rest = "Заметка ".encode("cp1251"), "вторая часть".encode("cp1251")
     cells = [label5(0, 0, "Привет"), rec(0x0203, struct.pack("<HHHd", 0, 1, 1, 1.5)),
-             rec(0x0006, struct.pack("<HHHdHIH", 0, 2, 0, 3.0, 0, 0, 3) + b"\x1e\x03\x00"),
+             rec(0x0006, struct.pack("<HHHdHIH", 0, 2, 0, 3.0, 0, 0, 4) + b"\x17\x02" + "да".encode("cp1251")),
              note5(0, 0, first, total=len(first) + len(rest)), note5(0xFFFF, 0, rest)]
-    name = rec(0x0018, struct.pack("<HBBHHHHBBBB", 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0) + b"Rate")
+    to_b1 = struct.pack("<Bh8xHHHB", 0x3A, -1, 0, 0, 0, 1)
+    name = rec(0x0018, struct.pack("<HBBHHH4B", 0, 0, 4, len(to_b1), 1, 1, 0, 0, 0, 0) + "Ставка".encode("cp1251")[:4]
+               + to_b1)
     doc, ctx = book5(biff5_book(cells, globals_extra=name))
     sec = doc.blocks[0]
     assert sec.title == "Лист1", sec
@@ -686,7 +688,8 @@ def test_biff5_book_read_in_its_code_page():
     assert cell_inlines(t, 0, 0) == [Text("Привет"), NoteRef(key)], cell_inlines(t, 0, 0)
     assert [cell_inlines(t, 0, c) for c in (1, 2)] == [[Text("1.50")], [Text("3")]], t.rows
     assert texts(doc.notes[key]) == ["Comment: Заметка вторая часть"], doc.notes
-    assert dict(ctx.skipped) == {"formula": 1, "fact": 1}, ctx.skipped
+    assert texts(sec.blocks)[-2:] == ['Formulas: C1 ="да"', "Names: Став = 'Лист1'!$B$1"], sec.blocks
+    assert not ctx.skipped, ctx.skipped
 
 
 def test_book_stream_routes_to_xls():
@@ -1092,7 +1095,7 @@ def test_an_excel_4_worksheet_reads_its_cells_formats_and_notes():
         b4_label(0, 0, "Привет"),
         rec(0x0203, struct.pack("<HHHd", 0, 1, 1, 1.5)),
         rec(0x027E, struct.pack("<HHHI", 1, 0, 2, (45000 << 2) | 2)),
-        rec(0x0406, struct.pack("<HHH", 1, 1, 0) + string_result + struct.pack("<HH", 0, 3) + b"\x17\x00\x00"),
+        rec(0x0406, struct.pack("<HHH", 1, 1, 0) + string_result + struct.pack("<HH", 0, 4) + b"\x17\x02ok"),
         rec(0x0207, struct.pack("<H", 2) + b"ok"),
         rec(0x0208, struct.pack("<7H", 2, 0, 1, 255, 0, 0, 0x20) + bytes(2)),
         b4_label(2, 0, "secret"),
@@ -1100,7 +1103,48 @@ def test_an_excel_4_worksheet_reads_its_cells_formats_and_notes():
         rec(0x001C, struct.pack("<HHH", 3, 0, 6) + b"a note")]))
     assert "## Sheet: Sheet1" in md and "Привет|1.50" in md and "2023-03-15|ok" in md and "Пока" in md, md
     assert "secret" not in md and "a note" in md, md
-    assert "1 formula not shown" in meta["unread"], meta
+    assert 'Formulas: B2 ="ok"' in md and "formula" not in str(meta["unread"]), (md, meta)
+
+
+def test_excel_2_and_3_formulas_read_their_tokens():
+    """A BIFF2 FORMULA (three attribute bytes, the result, a recalc byte, an 8-bit token count), and a BIFF3 array
+    formula: its FORMULA's tExp names the cell whose ARRAY (the range, flags, a 16-bit count) holds the tokens."""
+    times_two = struct.pack("<BHB", 0x44, 0xC001, 0) + b"\x1e\x02\x00\x05"
+    md, meta = old_xls(
+        rec(0x0009, struct.pack("<HH", 2, 0x10)),
+        rec(0x0006, struct.pack("<HH", 1, 1) + bytes(3) + struct.pack("<dBB", 14.0, 0, len(times_two)) + times_two),
+        rec(0x000A))
+    assert "Formulas: B2 =A2*2" in md and "formula" not in str(meta["unread"]), (md, meta)
+    exp = struct.pack("<BHH", 0x01, 0, 1)
+    md, meta = old_xls(
+        rec(0x0209, struct.pack("<HHH", 0, 0x10, 0)),
+        rec(0x0206, struct.pack("<HHHdHH", 0, 1, 0, 6.0, 0, len(exp)) + exp),
+        rec(0x0221, struct.pack("<HHBBHH", 0, 1, 1, 1, 0, len(times_two)) + times_two),
+        rec(0x0206, struct.pack("<HHHdHH", 1, 1, 0, 8.0, 0, len(exp)) + exp),
+        rec(0x0206, struct.pack("<HHHdHH", 2, 1, 0, 1.0, 0, 3) + b"\x18\x00\x00"),
+        rec(0x000A))
+    assert "Formulas: B1:B2 =A2*2; B3 =?" in md and "1 formula not shown" in meta["unread"], (md, meta)
+
+
+def test_excel_2_to_4_names_are_read_and_named_in_formulas():
+    """A BIFF3/4 NAME (option flags, shortcut, the name's length, a 16-bit token count, the name, the tokens) and a
+    BIFF2 one (8-bit flags and count): the sheet's Names fact, and the tName a formula holds. With an EXTERNNAME in
+    the stream the tName index could name either, so it is not read."""
+    data = struct.pack("<BHHBB", 0x25, 0, 2, 0, 0)
+    use = struct.pack("<BH8x", 0x23, 1) + struct.pack("<BBH", 0x42, 1, 4)
+    name4 = rec(0x0218, struct.pack("<HBBH", 0, 0, 4, len(data)) + b"Data" + data)
+    formula = rec(0x0406, struct.pack("<HHHdHH", 0, 1, 0, 6.0, 0, len(use)) + use)
+    md, meta = old_xls(*b4_sheet([name4, formula]))
+    assert "Formulas: B1 =SUM(Data)" in md and "Names: Data = $A$1:$A$3" in md, md
+    md, meta = old_xls(*b4_sheet([name4, rec(0x0223, struct.pack("<HI", 0, 0) + b"\x01x"), formula]))
+    assert "Formulas: B1 =?" in md, md
+    use2 = struct.pack("<BH5x", 0x23, 1) + struct.pack("<BBB", 0x42, 1, 4)
+    md, _ = old_xls(
+        rec(0x0009, struct.pack("<HH", 2, 0x10)),
+        rec(0x0018, struct.pack("<BBBBB", 0, 0, 0, 2, len(data)) + b"Up" + data + bytes([len(data)])),
+        rec(0x0006, struct.pack("<HH", 0, 1) + bytes(3) + struct.pack("<dBB", 6.0, 0, len(use2)) + use2),
+        rec(0x000A))
+    assert "Formulas: B1 =SUM(Up)" in md and "Names: Up = $A$1:$A$3" in md, md
 
 
 def test_an_excel_2_worksheet_reads_its_cells():
