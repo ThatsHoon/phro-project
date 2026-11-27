@@ -369,7 +369,9 @@ def test_a_picture_or_a_program_under_a_document_extension_is_unsupported():
                              ("a.odf", program, "a Windows program (an MZ executable)"),
                              ("a.doc", program, "a Windows program (an MZ executable)"),
                              ("a.rtf", b"DCS\x01\x01\x00\x00\x00" + bytes(16),
-                              "a file compressed in the Windows component store (WinSxS)")):
+                              "a file compressed in the Windows component store (WinSxS)"),
+                             ("a.wmz", b"\x28\x9c\xd0\xbbPA31" + bytes(40),
+                              "a Windows update delta (a patch against another file)")):
         p = tmp() / name
         p.write_bytes(data)
         try:
