@@ -77,7 +77,7 @@ def test_a_body_cut_short_keeps_what_was_read():
     cut = data[:data.find(fix.hchars("세부")) + 2]
     out, ctx = read(cut)
     assert "# I. 개요" in out and "보통 **굵게** 글" in out and "세부" not in out, out
-    assert ctx.skipped == {"paragraph": 1}, ctx.skipped
+    assert ctx.skipped == {"document": 1} and "(could not read: 1 document part)" in out, (ctx.skipped, out)
 
 
 def test_damaged_and_encrypted_files():

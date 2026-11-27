@@ -466,7 +466,7 @@ def parse(path, ctx) -> Doc:
             cur.skip(31 + 187)
     except _Short:
         raise ReadError("damaged", "hwp 3.x body cut short in its fonts or styles") from None
-    with ctx.guard("paragraph"):
+    with ctx.guard("document"):
         r.plist(cur, 0, doc.blocks, nohead=False)
         r.images(cur)
     for name, img, holder in r.pictures:
