@@ -16,7 +16,7 @@ from .filters import DecodeBudget, decode_stream
 from .objects import (PDFLexer, PDFRef, PDFStream, PDFSyntaxError,
                       parse_indirect_object, parse_object_stream)
 
-MAX_XREF_SECTIONS = 32
+MAX_XREF_SECTIONS = 4096
 MAX_OBJECTS = 500_000
 MAX_PAGES = 10_000
 MAX_RESOLVE_DEPTH = 32
@@ -89,7 +89,7 @@ class PDFFile:
         self._parse_structure()
         self._open_encryption()
         if not self.catalog:
-            raise ReadError("damaged", "no catalog")
+            raise ReadError("damaged", "no catalog" if header >= 0 else "not a PDF file")
 
     # -- structure --
 
@@ -436,6 +436,11 @@ class PDFFile:
         if offset is None:
             if ref.num in self._compressed:
                 return self._load_compressed(ref.num)
+            if self.cuts["xref_sections"] and not self._rescanned and ref.num not in self.xref:
+                self._rescanned = True
+                self.warnings.append(f"WARN: object {ref.num} is in no xref section read; rebuilding by scan")
+                self._rescan_keeping_compressed()
+                return self.get_object(ref)
             return None
         if offset >= len(self.data):
             return None
