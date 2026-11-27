@@ -362,6 +362,22 @@ def test_an_sqlite_database_under_a_document_extension_is_unsupported():
             raise AssertionError(name)
 
 
+def test_a_picture_or_a_program_under_a_document_extension_is_unsupported():
+    jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + bytes(80)
+    program = b"MZ\x90\x00\x03\x00\x00\x00\x04\x00" + bytes(80)
+    for name, data, what in (("a.pdf", jpeg, "a JPEG picture"), ("a.docx", jpeg, "a JPEG picture"),
+                             ("a.odf", program, "a Windows program (an MZ executable)"),
+                             ("a.doc", program, "a Windows program (an MZ executable)")):
+        p = tmp() / name
+        p.write_bytes(data)
+        try:
+            read(p)
+        except ReadError as e:
+            assert (e.kind, e.detail) == ("unsupported", what + ", not a document"), (name, e)
+        else:
+            raise AssertionError(name)
+
+
 def test_an_office_lock_file_is_unsupported():
     name = "user"
     word = bytes([len(name)]) + name.encode().ljust(53, b"\0") + bytes([len(name), 0]) + name.encode("utf-16-le")
