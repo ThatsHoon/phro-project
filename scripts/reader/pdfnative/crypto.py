@@ -44,8 +44,8 @@ class StandardSecurityHandler:
             self.length_bits = self._v4_filter_key_bits(encrypt)
         self.o = _as_bytes(encrypt.get("O"))
         self.u = _as_bytes(encrypt.get("U"))
-        self.oe = _as_bytes(encrypt.get("OE"))
-        self.ue = _as_bytes(encrypt.get("UE"))
+        self.oe = _as_bytes(encrypt.get("OE"))[:32]  # a longer key field keeps its first 32 bytes, as qpdf reads it
+        self.ue = _as_bytes(encrypt.get("UE"))[:32]
         p = encrypt.get("P", 0)
         self.p = (p if isinstance(p, int) else 0) & 0xFFFFFFFF
         self.encrypt_metadata = encrypt.get("EncryptMetadata", True) is not False
@@ -87,7 +87,7 @@ class StandardSecurityHandler:
     def _validate(self) -> None:
         if self.r >= 5:
             if (self.v != 5 or len(self.o) < 48 or len(self.u) < 48
-                    or len(self.oe) != 32 or len(self.ue) != 32):
+                    or len(self.oe) < 32 or len(self.ue) < 32):
                 raise ReadError("damaged", "AES-256 encryption dictionary")
         elif (not isinstance(self.length_bits, int) or not 40 <= self.length_bits <= 128
               or self.length_bits % 8 or len(self.o) < 32 or len(self.u) < 32):

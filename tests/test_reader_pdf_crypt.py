@@ -60,6 +60,12 @@ def test_r6_aes256():
     check_text(EncryptSpec(6))
 
 
+def test_r6_key_fields_with_bytes_after_them():
+    check_text(EncryptSpec(6, padded=16))
+    refused(simple_pdf([text_ops("Hi")], encrypt=EncryptSpec(6, user=b"secret", padded=16)),
+            "encrypted", "user password")
+
+
 def test_strings_decrypted():
     pf = check_text(EncryptSpec(4), catalog={"Lang": "en"})
     assert pf.catalog["Lang"] == b"en"
