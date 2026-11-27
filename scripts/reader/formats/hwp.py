@@ -966,6 +966,11 @@ def _script_parts(data) -> tuple:
     return texts, False
 
 
+def binary(head: bytes) -> bool:
+    """Whether a file's first 32 bytes are an HWP file this module reads: a compound file, hwp 3.x or DRM."""
+    return any(mark in head for mark in _DRM) or head.startswith(_V3) or is_cfb(head)
+
+
 def parse(path, ctx) -> Doc:
     with open(path, "rb") as f:
         head = f.read(32)

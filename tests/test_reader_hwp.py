@@ -916,6 +916,12 @@ def test_hwp_zip_is_hwpx():
     assert (out / "out.md").read_text(encoding="utf-8") == "하나\n"
 
 
+def test_a_binary_hwp_named_hwpx_is_read_as_hwp():
+    p = hwp_file(hwp_para("가나다") + hwp_para("abc"), name="a.hwpx")
+    doc = reader.parse(p, Context())
+    assert markdown.render(doc, tmp() / "assets", False) == "가나다\n\nabc\n"
+
+
 def test_hwp3_cut_short():
     p = tmp() / "old.hwp"
     p.write_bytes(b"HWP Document File V3.00 \x1a\x01\x02\x03\x04\x05" + bytes(200))
