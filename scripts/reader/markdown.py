@@ -20,6 +20,7 @@ from .model import (
 _PAGE_ONLY = re.compile(r"^[\s\-–—]*(page\s*)?\d+(\s*(of|/)\s*\d+)?\s*(쪽)?[\s\-–—]*$", re.I)
 _LINE_START = re.compile(r"^( {0,3})(#|>|[-*+] |\d+\. )")  # up to three spaces may come before a block's mark
 _MARK = re.compile(r" {0,3}(?:#|>|[-*+] |\d+\. )")  # _LINE_START where a broken line would start
+_RULE_LINE = re.compile(r"^( {0,3})([-=*_][-=*_ \t]*)$")  # a setext underline or a rule (CommonMark 4.1, 4.3)
 _NEWLINE = re.compile(r"\r\n?|\n")  # what ends a markdown line (_normalize turns a CR into LF)
 _TITLE_BREAK = re.compile(r"[\r\n\t]")  # a heading title's line breaks (and tabs) become spaces...
 _TITLE_DROP = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")  # ...and its other controls go
@@ -466,12 +467,12 @@ def _broken(line: str, width: int) -> str:
 
 
 def _esc_lines(s: str, skip_first: bool = False) -> str:
-    """s with a backslash before the mark of each line that would start a markdown block (_LINE_START), a CR ending a
-    line as LF does; `skip_first` leaves the first line as it is, when it follows the block's own mark (a list
-    item's marker, "> Notes: ", a footnote's "[^n]: ")."""
+    """s with a backslash before the mark of each line that would start a markdown block (_LINE_START) or be a rule or a
+    heading's underline (_RULE_LINE), a CR ending a line as LF does; `skip_first` leaves the first line as it is, when
+    it follows the block's own mark (a list item's marker, "> Notes: ", a footnote's "[^n]: ")."""
     lines = _NEWLINE.split(s)
     for i in range(1 if skip_first else 0, len(lines)):
-        lines[i] = _LINE_START.sub(_esc_start, lines[i])
+        lines[i] = _RULE_LINE.sub(r"\1\\\2", _LINE_START.sub(_esc_start, lines[i]))
     return "\n".join(lines)
 
 
