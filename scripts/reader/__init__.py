@@ -10,6 +10,7 @@ VERSION = "0.10.0"
 # when the reader was imported: the CLI child passes it to the pdf and djvu page loops' deadlines
 STARTED = time.monotonic()
 SQLITE = b"SQLite format 3\x00"  # the database header (sqlite.org/fileformat.html 1.3.1)
+NOT_DOCUMENTS = ((SQLITE, "an SQLite database"), (b"\xff\xd8\xff", "a JPEG picture"))
 LOCK_NAME = 53  # an Office lock file: the user name's length, the name padded to 53 (Word) or 54 bytes, the length
 # again and the name in UTF-16
 
@@ -43,16 +44,19 @@ def precheck(path) -> None:
 
 def parse(path, ctx, **opts):
     """Dispatch to the format module for path's extension; opts (engine, pages, ...) go to its parse when given. An
-    SQLite database (an app's cache saved under a document's extension) and an Office lock file (~$name) are
-    refused as unsupported by their heads."""
+    SQLite database (an app's cache saved under a document's extension), a JPEG picture, a Windows program and an
+    Office lock file (~$name) are refused as unsupported by their heads."""
     import importlib
     from .limits import ReadError
     path = Path(path)
     precheck(path)
     with open(path, "rb") as f:
         head = f.read(LOCK_NAME + 6)
-    if head.startswith(SQLITE):
-        raise ReadError("unsupported", "an SQLite database, not a document")
+    for magic, what in NOT_DOCUMENTS:
+        if head.startswith(magic):
+            raise ReadError("unsupported", what + ", not a document")
+    if head.startswith(b"MZ") and b"\x00" in head:
+        raise ReadError("unsupported", "a Windows program (an MZ executable), not a document")
     if path.name.startswith("~$") and len(head) == LOCK_NAME + 6 and 0 < head[0] <= LOCK_NAME and any(
             head[at:at + 4] == bytes([head[0], 0, head[1], 0]) for at in (LOCK_NAME + 1, LOCK_NAME + 2)):
         raise ReadError("unsupported", "an Office lock file (who has the document open)")
