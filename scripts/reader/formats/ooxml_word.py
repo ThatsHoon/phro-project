@@ -8,7 +8,7 @@ place among the blocks that follow the paragraph. A group in a header or footer,
 import re
 
 from .. import diagram, embedded, html as xhtml, limits
-from ..containers.zipx import Package, attr, first, kids, local
+from ..containers.zipx import Package, attr, first, kids, local, parse_xml
 from ..limits import IMAGE_BYTES, ReadError
 from ..model import (Bold, Break, Cell, Doc, Equation, Heading, Hidden, Image, Inserted, Link, ListItem, Math, NoteRef,
                      Para, Table, Text)
@@ -110,6 +110,7 @@ class _Scope:
 class _Reader:
     def __init__(self, pkg, part, ctx, chunk=0):
         self.pkg, self.part, self.ctx, self.chunk = pkg, part, ctx, chunk
+        self.template = _template(pkg, part)
         self.chunks = set()
         self.chunk_parts = self.chunk_bytes = 0
         self.paged = False
@@ -379,10 +380,10 @@ class _Reader:
             self.ctx.skipped["alternate"] += 1
         return chosen
 
-    @staticmethod
-    def sdt_content(sdt):
-        """The sdtContent element, or an empty tuple for a placeholder that is still showing."""
-        if any(local(e.tag) == "showingPlcHdr" for pr in kids(sdt, "sdtPr") for e in pr):
+    def sdt_content(self, sdt):
+        """The sdtContent element, or an empty tuple for a placeholder that is still showing in a document; a
+        template's placeholders are what it holds, and are read."""
+        if not self.template and any(local(e.tag) == "showingPlcHdr" for pr in kids(sdt, "sdtPr") for e in pr):
             return ()
         return next(iter(kids(sdt, "sdtContent")), ())
 
@@ -850,6 +851,18 @@ class _Reader:
             open_ = new_open
             out.append(row)
         return [Table(out, hidden_rows=frozenset(hidden))] if out else []
+
+
+def _template(pkg, part) -> bool:
+    """Whether [Content_Types].xml gives the main part a template's content type (dotx, dotm)."""
+    if not pkg.has("[Content_Types].xml"):
+        return False
+    try:
+        root = parse_xml(pkg.read("[Content_Types].xml"))
+    except ReadError:
+        return False
+    return any(local(o.tag) == "Override" and attr(o, "PartName").lstrip("/") == part
+               and ".template" in attr(o, "ContentType") for o in root)
 
 
 def parse_word(pkg, part, ctx) -> Doc:
