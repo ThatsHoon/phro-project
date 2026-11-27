@@ -75,6 +75,23 @@ def test_lzx_round_trip_over_reset_intervals():
             assert out == data, (kind, filesize, len(out))
 
 
+def test_a_match_may_run_past_the_end_of_its_frame():
+    data = (b"0123456789abcdef" * 3000)[:2 * lzx.FRAME + 777]
+    for kind in (chm_fix.VERBATIM, chm_fix.ALIGNED):
+        packed, offsets = chm_fix.lzx(data, kind=kind, frames=3, cross=True)
+        assert lzx.decode(packed, 0, 16, len(data)) == data, kind
+        assert lzx.decode(packed, 0, 16, len(data) - 1) == data[:-1], kind  # its block goes on past the interval
+
+
+def test_a_match_copies_a_call_from_a_frame_already_translated_back():
+    data = bytearray()
+    while len(data) < 2 * lzx.FRAME:  # calls to one target: the same bytes once translated, so matches copy them
+        data += b"\xe8" + (5000 - len(data)).to_bytes(4, "little", signed=True) + b"abcdefghijk"
+    data = bytes(data[:2 * lzx.FRAME])
+    packed, _ = chm_fix.lzx(data, filesize=12_000_000)
+    assert lzx.decode(packed, 0, 16, len(data)) == data
+
+
 def test_lzx_damage_is_reported():
     packed, offsets = chm_fix.lzx(sample(5000))
     for cut in (packed[:40], packed[:-30]):
