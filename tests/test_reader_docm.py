@@ -2,6 +2,7 @@
 
 Run: python -I -X utf8 tests/test_reader_docm.py
 """
+import base64
 import sys
 import tempfile
 import time
@@ -918,24 +919,33 @@ def chunk_docx():
     return inner.read_bytes()
 
 
+MHT = (b'MIME-Version: 1.0\r\nContent-Type: multipart/related; type="text/html"; boundary="B"\r\n\r\n'
+       b"--B\r\nContent-Type: text/html\r\nContent-Location: file:///a.html\r\n\r\n"
+       b'<html><body><p>CHUNK-<strong>MHT</strong></p><img src="file:///dot.png" alt="dot"></body></html>\r\n'
+       b"--B\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///dot.png\r\n\r\n"
+       + base64.b64encode(PNG) + b"\r\n--B--\r\n")
+
+
 def test_alt_chunk_reads_its_part():
     """An altChunk part is read by the reader's parser for its kind: HTML, RTF, plain text, a Word package (its note
-    kept apart from the document's own); a missing one is counted."""
+    kept apart from the document's own), a saved web page (MHTML) with its picture; a missing one is counted."""
     body = (P("before") + '<w:altChunk r:id="rH"/><w:altChunk r:id="rR"/><w:altChunk r:id="rT"/>'
-            '<w:altChunk r:id="rD"/><w:altChunk r:id="rX"/>'
+            '<w:altChunk r:id="rD"/><w:altChunk r:id="rM"/><w:altChunk r:id="rX"/>'
             '<w:p><w:r><w:t>own</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>')
     parts = {"word/a.html": b"<html><body><p>ALTCHUNK-<b>HTML</b></p></body></html>",
              "word/b.rtf": rb"{\rtf1\ansi CHUNK-RTF\par}",
              "word/c.txt": "CHUNK-TEXT line 1\r\nline 2\r\n".encode("utf-8"),
              "word/d.docx": chunk_docx(),
+             "word/e.mht": MHT,
              "word/footnotes.xml": '<w:footnotes {NS}><w:footnote w:id="1">' + P("outer note") + '</w:footnote></w:footnotes>'}
     rels = (("rH", "aFChunk", "a.html", False), ("rR", "aFChunk", "b.rtf", False), ("rT", "aFChunk", "c.txt", False),
-            ("rD", "aFChunk", "d.docx", False), ("rX", "aFChunk", "gone.html", False),
+            ("rD", "aFChunk", "d.docx", False), ("rM", "aFChunk", "/word/e.mht", False),
+            ("rX", "aFChunk", "gone.html", False),
             ("rF", "footnotes", "footnotes.xml", False))
     doc, ctx = parse(docm(body, parts, rels))
     out = markdown.render(doc, tmp() / "a")
     assert out == ("before\n\nALTCHUNK-**HTML**\n\nCHUNK-RTF\n\nCHUNK-TEXT line 1\n\nline 2\n\nCHUNK-DOCX\n\nn[^1]\n\n"
-                   "own[^2]\n\n[^1]: inner note\n[^2]: outer note\n"), out
+                   "CHUNK-**MHT**\n\n![dot](assets/img-001.png)\n\nown[^2]\n\n[^1]: inner note\n[^2]: outer note\n"), out
     assert ctx.skipped["chunk"] == 1, ctx.skipped
 
 

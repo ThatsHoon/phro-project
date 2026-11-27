@@ -361,10 +361,24 @@ def parse(path, ctx) -> Doc:
     if is_cfb(data[:8]):
         from . import msg
         return msg.parse(path, ctx)
+    return parse_bytes(data, ctx)
+
+
+def parse_bytes(data, ctx, spent=None) -> Doc:
+    """Read a message held in memory. `spent`, when given, is {"images": the picture bytes the document reading this
+    message inside it (a docx altChunk) has placed}: they count against IMAGE_BYTES with this message's, and the total
+    is written back."""
     if not starts(data[:256]):
         raise ReadError("damaged", "not a mail message")
     try:
         msg = email.message_from_bytes(data, policy=email.policy.default)
     except Exception as e:  # the email package's parser is lenient; anything it still raises is a damaged file
         raise ReadError("damaged", f"not a mail message: {type(e).__name__}") from None
-    return Mail(ctx).doc(msg)
+    m = Mail(ctx)
+    if spent is not None:
+        m.image_bytes = spent["images"]
+    try:
+        return m.doc(msg)
+    finally:
+        if spent is not None:
+            spent["images"] = m.image_bytes
