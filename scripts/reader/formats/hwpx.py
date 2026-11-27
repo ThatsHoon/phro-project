@@ -609,5 +609,11 @@ class _Reader(Scopes):
 
 
 def parse(path, ctx) -> Doc:
+    """A binary HWP saved as .hwpx goes to hwp (imported here, as hwp imports this module)."""
+    with open(path, "rb") as f:
+        head = f.read(32)
+    from . import hwp
+    if hwp.binary(head):
+        return hwp.parse(path, ctx)
     with Package(path) as pkg:
         return _Reader(pkg, ctx).run()
