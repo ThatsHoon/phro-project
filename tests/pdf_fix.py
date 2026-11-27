@@ -131,16 +131,16 @@ class EncryptSpec:
     `user` and `owner` are the passwords; metadata=False writes /EncryptMetadata false and
     leaves /Type /Metadata streams clear; `stream_filter="Identity"` (revision 4 or 6) leaves
     every stream clear; `filter` is the /Filter name, and a handler other than Standard
-    encrypts nothing.
+    encrypts nothing; `padded` bytes follow each of O, U, OE and UE (revision 6).
     """
 
     def __init__(self, revision, user=b"", owner=b"owner", aes=True, metadata=True,
-                 filter="Standard", stream_filter="StdCF"):
+                 filter="Standard", stream_filter="StdCF", padded=0):
         if revision not in (2, 3, 4, 6):
             raise ValueError("revision must be 2, 3, 4 or 6")
         self.revision, self.user, self.owner = revision, bytes(user), bytes(owner)
         self.aes, self.metadata, self.filter = aes, metadata, filter
-        self.stream_filter = stream_filter
+        self.stream_filter, self.padded = stream_filter, padded
         self.id0 = _ID0
         self.cipher = "aesv3" if revision == 6 else "aesv2" if revision == 4 and aes else "rc4"
         self.stream_cipher = "identity" if stream_filter == "Identity" else self.cipher
@@ -222,10 +222,11 @@ class EncryptSpec:
             d.update(V=5, Length=256, StmF=Name(self.stream_filter), StrF=Name("StdCF"),
                      CF={"StdCF": {"CFM": Name("AESV3"), "AuthEvent": Name("DocOpen"),
                                    "Length": 32}},
-                     OE=self.oe, UE=self.ue, Perms=self.perms)
+                     OE=self.oe + bytes(self.padded), UE=self.ue + bytes(self.padded), Perms=self.perms)
         if not self.metadata:
             d["EncryptMetadata"] = False
-        d.update(O=self.o, U=self.u)
+        pad = bytes(self.padded if self.revision == 6 else 0)
+        d.update(O=self.o + pad, U=self.u + pad)
         return d
 
     # -- encrypting objects (algorithm 1) --
