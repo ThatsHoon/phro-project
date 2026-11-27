@@ -9,6 +9,7 @@ VERSION = "0.10.0"
 
 # when the reader was imported: the CLI child passes it to the pdf and djvu page loops' deadlines
 STARTED = time.monotonic()
+SQLITE = b"SQLite format 3\x00"  # the database header (sqlite.org/fileformat.html 1.3.1)
 
 
 # extensions with a working parser; each format task adds its own
@@ -39,10 +40,15 @@ def precheck(path) -> None:
 
 
 def parse(path, ctx, **opts):
-    """Dispatch to the format module for path's extension; opts (engine, pages, ...) go to its parse when given."""
+    """Dispatch to the format module for path's extension; opts (engine, pages, ...) go to its parse when given. An
+    SQLite database (an app's cache saved under a document's extension) is refused as unsupported by its header."""
     import importlib
+    from .limits import ReadError
     path = Path(path)
     precheck(path)
+    with open(path, "rb") as f:
+        if f.read(len(SQLITE)) == SQLITE:
+            raise ReadError("unsupported", "an SQLite database, not a document")
     ext = ext_of(path)
     mod = importlib.import_module("reader.formats." + FORMATS[ext])
     from .containers import zipx

@@ -25,6 +25,7 @@ from ocr_fix import ocr_stub  # noqa: E402
 from reader import emf_write, fonts, images, limits, metafile, raster, svg_write  # noqa: E402
 from reader import pict as pictmod, wpg as wpgmod  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
+from reader_fix import make_zip  # noqa: E402
 from reader.vector import Bitmap, Brush, Clip, Drawing, Path as VPath, Pen, Run, text_lines  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
@@ -998,6 +999,17 @@ def test_lone_wmz_inflates():
             raise AssertionError(bad)
         except ReadError as e:
             assert e.kind == "damaged", (e.kind, e.detail)
+
+
+def test_a_zip_named_wmz_is_a_skin_not_a_damaged_picture():
+    from reader.formats import picture
+    skin = make_zip(None, {"skin.wms": b"<theme/>", "a.bmp": b"BM" + bytes(40)})
+    for ext in ("wmz", "emz"):
+        try:
+            picture.unpack(skin, ext)
+            raise AssertionError(ext)
+        except ReadError as e:
+            assert e.kind == "unsupported" and "Windows Media Player skin" in e.detail, (e.kind, e.detail)
 
 
 def test_wmz_ratio_cap():

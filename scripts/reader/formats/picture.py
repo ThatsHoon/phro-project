@@ -37,9 +37,12 @@ def _pict(data: bytes) -> bytes:
 def unpack(data: bytes, ext: str) -> bytes:
     """The picture bytes of a file with extension `ext` (lower case, no dot): inflated for wmz and emz, a PICT given
     its head. ReadError("too_large", "part: …") past the inflate caps; ReadError("damaged", "not a <kind> file") when
-    the bytes are not that kind."""
+    the bytes are not that kind; ReadError("unsupported") for a zip under wmz or emz, which is a Windows Media Player
+    skin (its layout and bitmaps), not a compressed picture."""
     kind = KIND[ext]
     if ext in GZIPPED:
+        if data[:4] == b"PK\x03\x04":
+            raise ReadError("unsupported", "a Windows Media Player skin (a zip), not a compressed picture")
         try:
             data = flate.gunzip(data, flate.Budget(), limits.IMAGE_BYTES)  # IMAGE_BYTES read at call time
         except ValueError:  # a corrupt stream, or flate.Truncated (a cut one)
