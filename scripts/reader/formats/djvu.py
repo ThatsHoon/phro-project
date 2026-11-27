@@ -8,11 +8,15 @@ Container. `AT&T`, then one FORM: `DJVU` is one page, `DJVM` a bundled document 
 must fit inside its parent; one that does not is dropped and counted `record`, and the walk of that parent stops
 there. Only one level is followed: a DJVM's components are reached through the DIRM offsets, never by nesting.
 
-DIRM. Byte 0 bit 7 clear is an indirect document (its pages are other files): `unsupported`, as DjVu 2's NDIR is. The
-packed part gives each component's size, flags (type 1 a page, 2 thumbnails, 0 and 3 a shared DJVI) and its id, name
-and title. A component whose offset does not hold a FORM of its type that fits the DJVM, or whose FORM overlaps or
-repeats an earlier one, is dropped and counted `record`; so every byte is walked at most once. Pages are numbered
-by their place among DIRM's page components, so a dropped page does not renumber the pages after it.
+DIRM. Byte 0 bit 7 clear is an indirect document: no offsets, each component the file its id names in the folder of
+the file read (`parse`; from bytes alone it is `unsupported`, as DjVu 2's NDIR is). An id that is not a plain file
+name is never opened; a component file that is missing or not one whole DjVu file is dropped and counted `record`; the
+files read are appended after the document's bytes, at most MAX_INPUT bytes in all (`too_large` past them); with no
+page file there it is `unsupported`. The packed part gives each component's size, flags (type 1 a page, 2 thumbnails,
+0 and 3 a shared DJVI) and its id, name and title. A component whose offset does not hold a FORM of its type that fits
+the DJVM, or whose FORM overlaps or repeats an earlier one, is dropped and counted `record`; so every byte is walked at
+most once. Pages are numbered by their place among DIRM's page components, so a dropped page does not renumber the
+pages after it.
 
 Page text. TXTa, or TXTz through BZZ: a BE24 length, then UTF-8 (decoded with errors="replace"); the zone tree after
 it is never read. GS, VT and US end a paragraph, LF a line (`_text`). INCL brings in a shared DJVI's chunks, read once
@@ -57,11 +61,11 @@ page the deadline stops part way is dropped whole (what it had read is not shown
 import re
 import struct
 import time
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PureWindowsPath
 
 from ..containers import bzz
-from ..limits import ReadError
+from ..limits import BIG_INPUT, MAX_INPUT, ReadError
 from ..model import Doc, Heading, Link, Para, Section, Text
 
 DJVU_PAGES = 5_000       # pages read per conversion; the rest count page_cut
@@ -147,19 +151,18 @@ def _zstr(data: bytes, pos: int) -> tuple[str, int]:
 
 
 def _dirm(body: bytes, decode=None) -> list[Component]:
-    """The components a bundled DIRM lists, in its order. `decode(packed) -> bytes` unpacks the BZZ part (by default
-    bzz.decode at BZZ_CHUNK); it raises ReadError for a part it cannot read. Indirect: `unsupported`."""
+    """The components a DIRM lists, in its order (an indirect one's offsets -1). `decode(packed) -> bytes` unpacks the
+    BZZ part (by default bzz.decode at BZZ_CHUNK); it raises ReadError for a part it cannot read."""
     if not body:
         raise ReadError("damaged", "empty DIRM")
-    if not body[0] & 0x80:
-        raise ReadError("unsupported", "indirect DjVu (its pages are separate files; bundle it first)")
     if len(body) < 3:
         raise ReadError("damaged", "DIRM too short for its component count")
     count = struct.unpack_from(">H", body, 1)[0]
-    head = 3 + 4 * count
+    bundled = body[0] & 0x80
+    head = 3 + 4 * count if bundled else 3
     if len(body) < head:
         raise ReadError("damaged", f"DIRM too short for {count} offsets")
-    offsets = struct.unpack_from(f">{count}I", body, 3)
+    offsets = struct.unpack_from(f">{count}I", body, 3) if bundled else (-1,) * count
     meta = (decode or _decode_dirm)(body[head:])
     if len(meta) < 4 * count:
         raise ReadError("damaged", f"DIRM directory too short for {count} components")
@@ -368,8 +371,9 @@ def _target(url: str, ids: dict, count: int):
 
 
 class _Reader:
-    def __init__(self, data: bytes, ctx, started, clock):
+    def __init__(self, data: bytes, ctx, started, clock, folder=None):
         self.data, self.ctx, self.started, self.clock = data, ctx, started, clock
+        self.folder = folder       # where an indirect document's component files are; None reading bytes alone
         self.left = bzz.BZZ_TOTAL  # BZZ output the document may still decode
         self.spent = False         # a chunk hit `left`: the remaining pages are textless
         self.late = False          # a chunk found the deadline past: this page and the rest count page_cut
@@ -459,9 +463,19 @@ class _Reader:
             raise ReadError("unsupported", "DjVu 2 directory (NDIR)")
         if cid != b"DIRM":
             raise ReadError("damaged", f"DJVM starts with {cid!r}, not DIRM")
+        bundled = stop > body and self.data[body] & 0x80
+        if not bundled and stop > body and self.folder is None:
+            raise ReadError("unsupported", "indirect DjVu (its pages are separate files; bundle it first)")
         comps = _dirm(self.data[body:stop], self._decode)
         navm = self._navm_chunk(stop + ((stop - body) & 1), end)
-        placed = self._place(comps, stop, end)
+        if bundled:
+            placed = self._place(comps, stop, end)
+        else:
+            start = len(self.data)
+            comps = self._gather(comps)
+            placed = self._place(comps, start, len(self.data))
+            if not any(comps[i].kind == "page" for i in placed):
+                raise ReadError("unsupported", "indirect DjVu whose page files are not beside it")
         pages = []
         ids = {}
         number = 0  # page components in DIRM order, dropped ones included, so later pages keep their numbers
@@ -481,6 +495,38 @@ class _Reader:
             with self.ctx.guard("record"):
                 self._bookmarks(navm, ids, number)
         return pages
+
+    def _gather(self, comps: list[Component]) -> list[Component]:
+        """An indirect DJVM's components with offsets into self.data, to which each component file read is appended:
+        the place of its FORM, or -1 for one whose id is not a plain file name, whose file is missing or unreadable,
+        or that is not one whole DjVu file (`AT&T`, then a FORM that fits it). Past MAX_INPUT bytes in all:
+        `too_large`."""
+        data = bytearray(self.data)
+        out = []
+        for comp in comps:
+            raw = self._component_file(comp.id, len(data))
+            at = -1
+            if raw is not None and raw[:8] == b"AT&TFORM" and 12 <= 12 + int.from_bytes(raw[8:12], "big") <= len(raw):
+                at = len(data) + 4
+                data += raw
+            out.append(replace(comp, offset=at))
+        self.data = bytes(data)
+        return out
+
+    def _component_file(self, cid: str, held: int):
+        """The bytes of the file `cid` names beside the document, or None."""
+        if cid in ("", ".", "..") or "/" in cid or "\\" in cid or PureWindowsPath(cid).name != cid:
+            return None
+        path = self.folder / cid
+        try:
+            if not path.is_file():
+                return None
+            size = path.stat().st_size
+            if held + size > MAX_INPUT:
+                raise ReadError("too_large", f"{BIG_INPUT}: an indirect DjVu's files pass {MAX_INPUT} bytes")
+            return path.read_bytes()
+        except OSError:
+            return None
 
     def _navm_chunk(self, pos: int, end: int):
         """The body of the NAVM chunk at pos (the one after DIRM), or None; one that does not fit counts `record`."""
@@ -762,9 +808,10 @@ class _Reader:
         return Doc(title=self.title, blocks=sections)
 
 
-def parse_bytes(data, ctx, *, started=None, clock=time.monotonic) -> Doc:
+def parse_bytes(data, ctx, *, started=None, clock=time.monotonic, folder=None) -> Doc:
     """A DjVu file's text layer as one page section per page, with its annotations and bookmarks. `started` and
-    `clock` are for the page loop's deadline, DJVU_DEADLINE (`started` is clock() at entry unless given)."""
+    `clock` are for the page loop's deadline, DJVU_DEADLINE (`started` is clock() at entry unless given); `folder`
+    holds an indirect document's component files."""
     data = bytes(data)
     if started is None:
         started = clock()
@@ -775,7 +822,7 @@ def parse_bytes(data, ctx, *, started=None, clock=time.monotonic) -> Doc:
         raise ReadError("damaged", "DjVu FORM too short")
     end = min(12 + size, len(data))  # a cut file is read as far as it goes; what does not fit counts record
     kind = data[12:16]
-    reader = _Reader(data, ctx, started, clock)
+    reader = _Reader(data, ctx, started, clock, folder)
     if kind == b"DJVU":
         pages = [(1, "", 16, end)]
     elif kind == b"DJVM":
@@ -787,4 +834,4 @@ def parse_bytes(data, ctx, *, started=None, clock=time.monotonic) -> Doc:
 
 
 def parse(path, ctx, *, started=None) -> Doc:
-    return parse_bytes(Path(path).read_bytes(), ctx, started=started)
+    return parse_bytes(Path(path).read_bytes(), ctx, started=started, folder=Path(path).parent)
