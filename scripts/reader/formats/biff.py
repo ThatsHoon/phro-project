@@ -6,8 +6,8 @@ A record body stays an offset into the one stream `bytes`; only a string split b
 
 A BIFF5 (Excel 5.0/95) workbook has the same records with byte strings in the CODEPAGE's code page: a sheet name
 and a format code take a one-byte length, a cell's text a two-byte one, and no string has a flags byte. Its globals
-keep that code page in `ansi` (None for BIFF8); its names, external sheets and drawing records differ and are not
-read, each NAME counted under `fact`.
+keep that code page in `ansi` (None for BIFF8); its NAMEs are read (`_name`), its external sheets and drawing records
+differ and are not read.
 """
 import codecs
 import struct
@@ -345,9 +345,7 @@ def codec(n: int) -> str:
 def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
     data = st.data
     rid, off, size = rec.id, rec.off, rec.size
-    if g.ansi and rid in (SST, SUPBOOK, EXTERNSHEET, NAME, MSODRAWINGGROUP):
-        if rid == NAME:
-            st.ctx.skipped["fact"] += 1
+    if g.ansi and rid in (SST, SUPBOOK, EXTERNSHEET, MSODRAWINGGROUP):
         return
     if rid == CODEPAGE and g.ansi and size >= 2:
         g.ansi = codec(struct.unpack_from("<H", data, off)[0])
@@ -402,7 +400,7 @@ def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
             g.externs.append(first if internal and first >= 0 else -1)
             g.externs_last.append(last if internal and last >= first >= 0 else -1)
     elif rid == NAME:
-        g.names.append(_name(data[off:off + size] + b"".join(data[o:o + n] for o, n in rec.conts)))
+        g.names.append(_name(data[off:off + size] + b"".join(data[o:o + n] for o, n in rec.conts), g.ansi))
     elif rid == MSODRAWINGGROUP:
         drawing.append(data[off:off + size])
         drawing.extend(data[o:o + n] for o, n in rec.conts)
@@ -429,23 +427,29 @@ def virtual_path(s: str) -> str:
     return "".join(out)
 
 
-def _name(body: bytes) -> DefinedName:
+def _name(body: bytes, ansi: str | None = None) -> DefinedName:
     """A Lbl record ([MS-XLS] 2.4.150): grbit, chKey, cch, cce, two reserved bytes, itab, four reserved bytes, the
-    name (a flag byte, then cch characters; a built-in name is one code) and cce bytes of formula. A damaged one keeps
-    its place with an empty name, so a PtgName index after it stays right."""
-    if len(body) < 15:
+    name (a flag byte, then cch characters; a built-in name is one code) and cce bytes of formula. BIFF5's (code page
+    `ansi`) has the EXTERNSHEET index in the reserved bytes and its name is cch bytes with no flag byte. A damaged one
+    keeps its place with an empty name, so a PtgName index after it stays right."""
+    start = 14 if ansi else 15
+    if len(body) < start:
         return DefinedName("", 0, 0, b"", b"")
     flags, cch, cce, itab = struct.unpack_from("<HxBH2xH", body)
-    wide = body[14] & 1
-    end = 15 + cch * (2 if wide else 1)
-    raw = body[15:end]
-    if len(raw) != end - 15 or len(body) < end + cce:
+    wide = not ansi and body[14] & 1
+    end = start + cch * (2 if wide else 1)
+    raw = body[start:end]
+    if len(raw) != end - start or len(body) < end + cce:
         return DefinedName("", 0, 0, b"", b"")
-    name = raw.decode("utf-16-le" if wide else "latin-1")
-    if flags & 0x20 and len(name) == 1:
-        code = ord(name)
-        name = _BUILTIN[code] if code < len(_BUILTIN) else name
-    return DefinedName(name, flags, itab, body[end:end + cce], body[end + cce:])
+    name = raw.decode(ansi, "replace") if ansi else raw.decode("utf-16-le" if wide else "latin-1")
+    return DefinedName(builtin(name, flags), flags, itab, body[end:end + cce], body[end + cce:])
+
+
+def builtin(name: str, flags: int) -> str:
+    """A defined name as shown: a built-in one (flag 0x20) is one character, the code of Excel's name for it."""
+    if flags & 0x20 and len(name) == 1 and ord(name) < len(_BUILTIN):
+        return _BUILTIN[ord(name)]
+    return name
 
 
 def fmt_code(g: Globals, ixfe: int) -> str:

@@ -1,10 +1,17 @@
-"""Parsed-formula tokens (Ptg) of BIFF8 (.xls, [MS-XLS] 2.5.198) and BIFF12 (.xlsb, [MS-XLSB] 2.5.97) as A1 text.
+"""Parsed-formula tokens (Ptg) of BIFF8 (.xls, [MS-XLS] 2.5.198), BIFF12 (.xlsb, [MS-XLSB] 2.5.97) and BIFF2-BIFF5
+(Excel 2.x to 95, OpenOffice.org's description of the Excel file format, chapter 3) as A1 text.
 
 `text(rgce, extra, env)` turns one parsed formula (its token bytes and the extra data after them) into the text Excel
 shows after `=`. The formats share the token set; they differ in the width of a row, a string length and an array
-header, which `Env.wide` picks. A reference gives an address: a relative token of a shared formula (RefN, AreaN) an
-offset from the cell at `env.row`, `env.col`. A 3-D reference names its sheet through `env.sheets` (one entry per
-XTI); a defined name through `env.names`. A token outside the set read here, a built-in function outside the table
+header, which `Env.wide` picks, and before BIFF8 in the token layouts `Env.biff` picks: a cell address of a 14-bit row
+holding the relative flags (bit 15 the row's, 14 the column's) and an 8-bit column, a byte string in `Env.codec`
+behind an 8-bit length, a function index of one byte in BIFF2 and BIFF3, BIFF2's one-byte tAttr data and sizes, an
+array of the real column and row counts, and BIFF5's 3-D references, whose sheets are indexes into `env.sheets` with a
+negative EXTERNSHEET index (one outside the workbook is not read). A function whose argument count later became
+variable has its earlier fixed count. A reference gives an address: a relative token of a shared formula (RefN,
+AreaN) an offset from the cell at `env.row`, `env.col`. A BIFF8 or BIFF12 3-D reference names its sheet through
+`env.sheets` (one entry per XTI); a defined name through `env.names`. A token outside the set read here, a built-in
+function outside the table
 or with an arity the table does not give, a sheet or name the tables do not hold, or bytes that end inside a token
 make the result None: the caller shows `=?` and counts it, so a wrong formula is never given. `put` does that for
 the xls and xlsb readers: it gives each held cell's formula to the sheet's `Grid`, a shared or array one read once at
@@ -77,6 +84,9 @@ _ARITY = {
     300: 3, 301: 3, 302: 4, 303: 2, 304: 2, 305: 2, 306: 2, 307: 2, 308: 2, 309: 3, 310: 2, 311: 2, 312: 2,
     313: 2, 314: 2, 315: 2, 316: 4, 325: 2, 326: 2, 327: 2, 328: 2, 331: 2, 332: 2, 337: 2, 342: 1, 343: 1,
     346: 2, 347: 1, 350: 4, 351: 3, 352: 1, 353: 2, 360: 1, 368: 1, 480: 2}
+# OpenOffice.org's Excel file format 3.11: a count fixed up to a version (id: (last version, count)), and a name
+_OLD_ARITY = {14: (3, 2), 70: (4, 1), 101: (4, 3), 102: (4, 3), 197: (2, 1)}
+_OLD_NAMES = {204: (3, "YEN")}
 
 
 class _Unknown(Exception):
@@ -85,25 +95,29 @@ class _Unknown(Exception):
 
 @dataclass
 class Env:
-    """What a formula's tokens refer to: the format, the cell it sits in, the sheets by XTI (None for one outside
-    the workbook) and the defined names by index - 1."""
+    """What a formula's tokens refer to: the format (BIFF12 when `wide`, else the BIFF version `biff` and the code
+    page `codec` of a version before 8), the cell it sits in, the sheets by XTI (by index in BIFF5; None for one
+    outside the workbook) and the defined names by index - 1."""
     wide: bool
     row: int = 0
     col: int = 0
     sheets: list = field(default_factory=list)
     names: list = field(default_factory=list)
+    biff: int = 8
+    codec: str = "cp1252"
 
 
-def exp(rgce: bytes, extra: bytes, wide: bool):
+def exp(rgce: bytes, extra: bytes, env: Env):
     """The (row, col) of the cell holding the shared or array formula a formula that is only a PtgExp belongs to, or
-    None for any other formula. BIFF12 keeps the column in the PtgExtraCol of the extra data."""
-    if len(rgce) != 5 or rgce[0] != 0x01:
+    None for any other formula. BIFF12 keeps the column in the PtgExtraCol of the extra data; BIFF2's is one byte."""
+    if not rgce or rgce[0] != 0x01:
         return None
-    if not wide:
-        return struct.unpack_from("<HH", rgce, 1)
-    if len(extra) < 4:
-        return None
-    return struct.unpack_from("<I", rgce, 1)[0], struct.unpack_from("<I", extra)[0]
+    if env.wide:
+        if len(rgce) != 5 or len(extra) < 4:
+            return None
+        return struct.unpack_from("<I", rgce, 1)[0], struct.unpack_from("<I", extra)[0]
+    fmt = "<HB" if env.biff == 2 else "<HH"
+    return struct.unpack_from(fmt, rgce, 1) if len(rgce) == 1 + struct.calcsize(fmt) else None
 
 
 def text(rgce: bytes, extra: bytes, env: Env):
@@ -146,7 +160,7 @@ def put(grid, forms: list, anchored: dict, env: Env, ctx) -> None:
         if objs is not None and objs.over():
             ctx.skipped["formula"] += len(shown) - k
             break
-        at = exp(rgce, extra, env.wide)
+        at = exp(rgce, extra, env)
         if at is None:
             pat = _pattern(rgce, extra, env, row, col)
         else:
@@ -181,7 +195,9 @@ def _number(v: float) -> str:
 class _Formula:
     def __init__(self, rgce, extra, env):
         self.b, self.at, self.extra, self.xat, self.env = rgce, 0, extra, 0, env
-        self.wide = env.wide
+        self.wide, self.v = env.wide, (12 if env.wide else env.biff)
+        self.old = self.v < 8
+        self.ref, self.span = (6, 12) if self.wide else (3, 6) if self.old else (4, 8)
 
     def take(self, fmt: str):
         out = struct.unpack_from(fmt, self.b, self.at)
@@ -231,6 +247,13 @@ class _Formula:
         return stack[0]
 
     def string(self) -> str:
+        if self.old:
+            n = self.take("<B")[0]
+            s = self.b[self.at:self.at + n]
+            self.at += n
+            if len(s) != n:
+                raise _Unknown("string")
+            return s.decode(self.env.codec, "replace")
         if self.wide:
             n = self.take("<H")[0]
             s = self.b[self.at:self.at + 2 * n]
@@ -248,34 +271,37 @@ class _Formula:
 
     def attr(self, stack):
         kind = self.take("<B")[0]
+        unit = 1 if self.v == 2 else 2
         if kind == 0x04:
-            n = self.take("<H")[0]
-            self.at += 2 * (n + 1)
+            n = self.take("<B" if unit == 1 else "<H")[0]
+            self.at += unit * (n + 1)
         elif kind == 0x10:
             stack.append("SUM(" + stack.pop() + ")")
-            self.at += 2
+            self.at += unit
         elif kind in (0x01, 0x02, 0x08, 0x20, 0x40, 0x41):
-            self.at += 2
+            self.at += unit
         else:
             raise _Unknown("attr")
 
     def loc(self, relative: bool):
         """A RgceLoc (or RgceLocRel when `relative`): (row part, col part), each ("$", n) or an offset."""
+        if self.old:
+            row, col = self.take("<HB")
+            return self.coords(row & 0x3FFF, col, row & 0x8000, row & 0x4000, relative)
         row, col = self.take("<IH" if self.wide else "<HH")
-        return self.coords(row, col, relative)
+        return self.coords(row, col & 0x3FFF, col & 0x8000, col & 0x4000, relative)
 
-    def coords(self, row, col, relative):
-        row_rel, col_rel, c = col & 0x8000, col & 0x4000, col & 0x3FFF
+    def coords(self, row, col, row_rel, col_rel, relative):
         if not relative:
-            return (row - self.env.row if row_rel else ("$", row)), (c - self.env.col if col_rel else ("$", c))
+            return (row - self.env.row if row_rel else ("$", row)), (col - self.env.col if col_rel else ("$", col))
         if row_rel:
-            top = 1 << (32 if self.wide else 16)
-            row = row - top if row >= top >> 1 else row
-        if col_rel and self.wide:
-            c = c - 0x4000 if c & 0x2000 else c
-        elif col_rel:
-            c = (c & 0xFF) - 0x100 if c & 0x80 else c & 0xFF
-        return (row if row_rel else ("$", row)), (c if col_rel else ("$", c))
+            bits = 14 if self.old else 32 if self.wide else 16
+            row = row - (1 << bits) if row >= 1 << (bits - 1) else row
+        if col_rel:
+            bits = 14 if self.wide else 8
+            col &= (1 << bits) - 1
+            col = col - (1 << bits) if col >= 1 << (bits - 1) else col
+        return (row if row_rel else ("$", row)), (col if col_rel else ("$", col))
 
     def cell(self, row, col) -> str:
         out = []
@@ -291,39 +317,53 @@ class _Formula:
         return "".join(out)
 
     def area(self, relative: bool) -> str:
-        if self.wide:
-            r1, r2, c1, c2 = self.take("<IIHH")
+        if self.old:
+            r1, r2, c1, c2 = self.take("<HHBB")
+            a = self.cell(*self.coords(r1 & 0x3FFF, c1, r1 & 0x8000, r1 & 0x4000, relative))
+            b = self.cell(*self.coords(r2 & 0x3FFF, c2, r2 & 0x8000, r2 & 0x4000, relative))
         else:
-            r1, r2, c1, c2 = self.take("<HHHH")
-        a = self.cell(*self.coords(r1, c1, relative))
-        b = self.cell(*self.coords(r2, c2, relative))
+            r1, r2, c1, c2 = self.take("<IIHH" if self.wide else "<HHHH")
+            a = self.cell(*self.coords(r1, c1 & 0x3FFF, c1 & 0x8000, c1 & 0x4000, relative))
+            b = self.cell(*self.coords(r2, c2 & 0x3FFF, c2 & 0x8000, c2 & 0x4000, relative))
         return "#REF!" if "#REF!" in (a, b) else f"{a}:{b}"
 
     def sheet(self) -> str:
-        xti = self.take("<H")[0]
+        """A 3-D reference's sheets: an XTI, or BIFF5's EXTERNSHEET index (negative for this workbook), 8 unused
+        bytes and the first and last sheet indexes."""
         sheets = self.env.sheets
+        if self.old:
+            if self.v < 5:
+                raise _Unknown("sheet")
+            ext, first, last = self.take("<h8xHH")
+            if ext >= 0 or not first <= last < len(sheets) or None in sheets[first:last + 1]:
+                raise _Unknown("sheet")
+            return _sheet(sheets[first] if first == last else f"{sheets[first]}:{sheets[last]}")
+        xti = self.take("<H")[0]
         if xti >= len(sheets) or sheets[xti] is None:
             raise _Unknown("sheet")
         return _sheet(sheets[xti])
 
     def operand(self, base: int, stack):
-        wide = self.wide
+        wide, v = self.wide, self.v
+        unit = 1 if v == 2 else 2
         if base == 0x20:
-            self.at += 14 if wide else 7
+            self.at += 14 if wide else 6 if v == 2 else 7
             stack.append(self.array())
         elif base == 0x21:
-            tab = self.take("<H")[0]
-            if tab not in _ARITY:
+            tab = self.take("<B" if v <= 3 else "<H")[0]
+            fixed = _OLD_ARITY.get(tab)
+            n = fixed[1] if fixed and v <= fixed[0] else _ARITY.get(tab)
+            if n is None:
                 raise _Unknown("function")
-            self.call(tab, _ARITY[tab], stack)
+            self.call(tab, n, stack)
         elif base == 0x22:
-            n, tab = self.take("<BH")
+            n, tab = self.take("<BB" if v <= 3 else "<BH")
             if tab & 0x8000 or tab == 255:
                 raise _Unknown("function")
             self.call(tab, n & 0x7F, stack)
         elif base == 0x23:
             i = self.take("<I" if wide else "<H")[0]
-            self.at += 0 if wide else 2
+            self.at += {2: 5, 3: 8, 4: 8, 5: 12, 8: 2}.get(v, 0)
             if not 1 <= i <= len(self.env.names) or not self.env.names[i - 1]:
                 raise _Unknown("name")
             stack.append(self.env.names[i - 1])
@@ -332,18 +372,18 @@ class _Formula:
         elif base == 0x25:
             stack.append(self.area(False))
         elif base == 0x26:
-            self.at += 6
+            self.at += 2 + 2 * unit
             if not wide:
-                self.xat += 2 + 8 * struct.unpack_from("<H", self.extra, self.xat)[0]
+                self.xat += 2 + (6 if self.old else 8) * struct.unpack_from("<H", self.extra, self.xat)[0]
         elif base in (0x27, 0x28):
-            self.at += 6
-        elif base == 0x29:
-            self.at += 2
+            self.at += 2 + 2 * unit
+        elif base == 0x29 or base in (0x2E, 0x2F) and not wide:
+            self.at += unit
         elif base == 0x2A:
-            self.at += 6 if wide else 4
+            self.at += self.ref
             stack.append("#REF!")
         elif base == 0x2B:
-            self.at += 12 if wide else 8
+            self.at += self.span
             stack.append("#REF!")
         elif base == 0x2C:
             stack.append(self.cell(*self.loc(True)))
@@ -357,17 +397,20 @@ class _Formula:
             stack.append(sheet + self.area(False))
         elif base == 0x3C:
             sheet = self.sheet()
-            self.at += 6 if wide else 4
+            self.at += self.ref
             stack.append(sheet + "#REF!")
         elif base == 0x3D:
             sheet = self.sheet()
-            self.at += 12 if wide else 8
+            self.at += self.span
             stack.append(sheet + "#REF!")
         else:
             raise _Unknown(base)
 
     def call(self, tab: int, n: int, stack):
         name = FUNCTIONS.get(tab)
+        renamed = _OLD_NAMES.get(tab)
+        if renamed and self.v <= renamed[0]:
+            name = renamed[1]
         if name is None or n > len(stack):
             raise _Unknown("function")
         args = stack[len(stack) - n:] if n else []
@@ -375,30 +418,37 @@ class _Formula:
         stack.append(f"{name}({','.join(args)})")
 
     def array(self) -> str:
-        """An array constant from the extra data: BIFF8's PtgExtraArray (BIFF12's is not read)."""
+        """An array constant from the extra data: BIFF8's PtgExtraArray (columns and rows less one), or BIFF2-BIFF5's
+        (the counts, 0 columns meaning 256, and byte strings); BIFF12's is not read."""
         if self.wide:
             raise _Unknown("array")
         e = self.extra
         cols, rows = struct.unpack_from("<BH", e, self.xat)
         self.xat += 3
+        cols, rows = (cols or 256, rows) if self.old else (cols + 1, rows + 1)
         out = []
-        for _ in range(rows + 1):
+        for _ in range(rows):
             row = []
-            for _ in range(cols + 1):
+            for _ in range(cols):
                 kind = e[self.xat]
                 self.xat += 1
                 if kind == 0x01:
                     row.append(_number(struct.unpack_from("<d", e, self.xat)[0]))
                     self.xat += 8
                 elif kind == 0x02:
-                    n, flags = struct.unpack_from("<HB", e, self.xat)
-                    self.xat += 3
+                    if self.old:
+                        n, flags = e[self.xat], 0
+                        self.xat += 1
+                    else:
+                        n, flags = struct.unpack_from("<HB", e, self.xat)
+                        self.xat += 3
                     size = n * (2 if flags & 1 else 1)
                     raw = e[self.xat:self.xat + size]
                     if len(raw) != size:
                         raise _Unknown("array")
                     self.xat += size
-                    s = raw.decode("utf-16-le") if flags & 1 else raw.decode("latin-1")
+                    s = raw.decode(self.env.codec, "replace") if self.old else (
+                        raw.decode("utf-16-le") if flags & 1 else raw.decode("latin-1"))
                     row.append('"' + s.replace('"', '""') + '"')
                 elif kind == 0x04:
                     row.append("TRUE" if e[self.xat] else "FALSE")
