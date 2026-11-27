@@ -13,8 +13,9 @@ counts an unmapped font once per document: a font is an unmapped entry of the sh
 cache (keyed by its object reference), counted the first time a page whose text operators
 met an unmapped font finds it there.
 """
+import functools
 import math
-from collections import Counter
+from collections import Counter, OrderedDict
 from typing import Dict, List, Tuple
 
 from ..formats import pdf as caps
@@ -25,7 +26,7 @@ from .content import interpret
 from .fonts import font_infos
 from .objects import PDFStream
 from .ocg import OCState
-from .structure import PDFFile
+from .structure import MAX_IMAGE_CACHE_ENTRIES, PDFFile
 
 MAX_CONTENT_PARTS = 256
 MAX_PAGE_CONTENT_BYTES = 64 * 2**20
@@ -103,6 +104,20 @@ class NativeDoc:
         self._unmapped_seen: set = set()
         self._direct_fonts: list = []  # keeps direct font dicts alive, so their ids stay theirs
         self._read: set = set()
+        self._images: OrderedDict = OrderedDict()
+
+    def _image(self, stream: PDFStream) -> PageImage:
+        held = self._images.get(id(stream))
+        if held is not None and held[0] is stream:
+            self._images.move_to_end(id(stream))
+            return held[1]
+        got = images.image(self._pdf, stream)
+        if got.load is not None:
+            got.load = functools.cache(got.load)
+        self._images[id(stream)] = (stream, got)
+        if len(self._images) > MAX_IMAGE_CACHE_ENTRIES:
+            self._images.popitem(last=False)
+        return got
 
     @property
     def pdf(self) -> PDFFile:
@@ -192,7 +207,7 @@ class NativeDoc:
         under = {id(stream) for _box, stream, at, _tag in drawn if at}
         shown: List[PageImage] = []
         for draw_box, stream, _at, (mcid, artifact) in drawn:
-            got = images.image(pdf, stream)
+            got = self._image(stream)
             if id(stream) in under:
                 shown.append(PageImage(draw_box, None, got.px, got.kind, True, mcid=mcid, artifact=artifact))
             else:
