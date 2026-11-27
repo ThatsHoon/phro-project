@@ -350,6 +350,18 @@ def test_broken_flat_files_are_damaged():
             raise AssertionError(data)
 
 
+def test_an_sqlite_database_under_a_document_extension_is_unsupported():
+    for name in ("a.otc", "a.docx", "a.one"):
+        p = tmp() / name
+        p.write_bytes(b"SQLite format 3\x00" + bytes(84))
+        try:
+            read(p)
+        except ReadError as e:
+            assert (e.kind, e.detail) == ("unsupported", "an SQLite database, not a document"), (name, e)
+        else:
+            raise AssertionError(name)
+
+
 def test_flat_file_with_a_doctype_is_refused():
     p = tmp() / "a.fodt"
     p.write_bytes(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><office:document/>')
