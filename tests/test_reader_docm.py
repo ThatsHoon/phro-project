@@ -332,6 +332,13 @@ def test_sdt_placeholder_dropped():
            '<w:sdt><w:sdtContent><w:r><w:t>인라인</w:t></w:r></w:sdtContent></w:sdt></w:p>')
     out = md(docm(sdt))
     assert "여기에 입력" not in out and "자리" not in out and "채움" in out and "인라인" in out
+    kinds = ("application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+             "application/vnd.ms-word.template.macroEnabledTemplate.main+xml")
+    for kind in kinds:  # a template's placeholders are what it holds
+        types = ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                 f'<Override PartName="/word/document.xml" ContentType="{kind}"/></Types>')
+        out = md(docm(sdt, {"[Content_Types].xml": types}))
+        assert all(w in out for w in ("여기에 입력", "자리", "채움", "인라인")), out
 
 
 def test_sdt_row_level():
