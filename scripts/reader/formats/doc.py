@@ -351,15 +351,15 @@ class _Reader:
                 return self.stream(n)
         return None
 
-    def main_only(self):
-        """A WordDocument without a table stream, as anydoc reads one: the bytes fcMin..fcMac (FibBase 0x18 and
+    def main_only(self, why):
+        """A WordDocument without a table stream or a Clx, as anydoc reads one: the bytes fcMin..fcMac (FibBase 0x18 and
         0x1C) are the main story: UTF-16 when a unit's high byte is zero (8-bit text holds no zero byte), else 8-bit
         text in the code page of the document's language, decoded whole (a double-byte code page too); either way
         held as one UTF-16 piece after the stream's bytes. The FIB's entries point into
-        the missing table, so none is read. A range that is empty or outside the stream is damaged."""
+        the missing table, so none is read. A range that is empty or outside the stream is damaged (`why`)."""
         lo, hi = struct.unpack_from("<II", self.word, 0x18)
         if not lo < hi <= len(self.word):
-            raise ReadError("damaged", "no table stream")
+            raise ReadError("damaged", why)
         raw = self.word[lo:hi]
         wide = not len(raw) % 2 and 0 in raw[1::2]
         units = raw if wide else decode_8bit(raw, self.lid).encode("utf-16-le")
@@ -398,7 +398,9 @@ class _Reader:
         self.codec = doc_fib.old_codec(f) if f.old else doc_fib.compressed_codepage(self.lid)
         self.table = self.word if f.old else self.table_stream(f.table)
         if self.table is None:
-            self.main_only()
+            self.main_only("no table stream")
+        elif not f.old and not f.pair(doc_fib.CLX)[1]:
+            self.main_only("no piece table")
         else:
             pcs = (doc_fib.pieces(self.table, *f.pair(doc_fib.CLX), old=f.old) if f.complex or not f.old
                    else doc_fib.old_text(f))
