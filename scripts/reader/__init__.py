@@ -56,6 +56,8 @@ def parse(path, ctx, **opts):
     for magic, what in NOT_DOCUMENTS:
         if head.startswith(magic):
             raise ReadError("unsupported", what + ", not a document")
+    if any(head[at:at + 4] in (b"PA30", b"PA31") for at in (0, 4)):  # MSDelta, after WinSxS's 4-byte hash
+        raise ReadError("unsupported", "a Windows update delta (a patch against another file), not a document")
     if head.startswith(b"MZ") and b"\x00" in head:
         raise ReadError("unsupported", "a Windows program (an MZ executable), not a document")
     if path.name.startswith("~$") and len(head) == LOCK_NAME + 6 and 0 < head[0] <= LOCK_NAME and any(
