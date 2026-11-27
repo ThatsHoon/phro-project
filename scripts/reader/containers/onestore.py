@@ -5,10 +5,11 @@ property set (MS-ONESTORE 2.6.1: {property id: value}, an object, object space o
 extended GUID) and, for a file data object, the file's bytes and extension.
 
 The revision store file (MS-ONESTORE 2.3 to 2.6) is a header, a transaction log that says how many file nodes of each
-list are committed, and file node lists chained in fragments. The alternative packaging (2.7, 2.8) carries the same
-revisions as FSSHTTPB data elements: a storage index maps cells (object spaces) to cell manifests and revisions to
-revision manifests, and an object group's objects come as declarations paired with their data, partition 4 the JCID
-and partition 1 the property set."""
+list are committed, and file node lists chained in fragments. A OneNote 2007 section declares its objects in the
+revision itself, as a .onetoc2 does (RevisionManifestStart4FND), where 2010 puts them in object groups. The
+alternative packaging (2.7, 2.8) carries the same revisions as FSSHTTPB data elements: a storage index maps cells
+(object spaces) to cell manifests and revisions to revision manifests, and an object group's objects come as
+declarations paired with their data, partition 4 the JCID and partition 1 the property set."""
 import struct
 import uuid
 
@@ -23,6 +24,7 @@ DATA_ROOT = (DEFAULT_CONTEXT[0], 2)
 ROOT_ROLE = uuid.UUID("4A3717F8-1C14-49E7-9526-81D942DE1741").bytes_le
 NIL = (bytes(16), 0)
 NIL_REF = 0xFFFFFFFFFFFFFFFF
+JCID_GRAPH = 0x60000  # JCID.IsPropertySet | JCID.IsGraphNode (MS-ONESTORE 2.6.14)
 LIST_MAGIC = 0xA4567AB1F5F7F4C4
 MAX_NODES = 4_000_000
 MAX_ITEMS = 4_000_000
@@ -254,11 +256,11 @@ class _Native:
         revs, current, table, prev = {}, {}, None, {}
         last = None
         for fid, r, body in self.nodes_of(lists[-1]):
-            if fid in (0x01E, 0x01F) and len(body) >= 46:
+            if fid in (0x01B, 0x01E, 0x01F) and len(body) >= 46 + 8 * (fid == 0x01B):
                 rid, dep = _xg(body), _xg(body[20:])
-                role = struct.unpack_from("<I", body, 40)[0]
+                role = struct.unpack_from("<I", body, 48 if fid == 0x01B else 40)[0]
                 ctx = _xg(body[46:]) if fid == 0x01F and len(body) >= 66 else NIL
-                last = revs[rid] = {"dep": dep, "roots": {}, "groups": []}
+                last = revs[rid] = {"dep": dep, "roots": {}, "groups": [], "objects": []}
                 current[(ctx, role)] = rid
             elif fid == 0x01C:
                 last = None
@@ -292,6 +294,8 @@ class _Native:
             elif fid == 0x059 and len(body) >= 8:
                 oid, role = struct.unpack_from("<II", body)
                 last["roots"][role] = _compact(oid, prev)
+            elif fid in (0x02D, 0x02E, 0x041, 0x042):
+                last["objects"].append((fid, r, body, prev))
         out = Space()
         chain, rid, seen = [], current.get((NIL, 1)), set()
         while rid in revs and rid not in seen:
@@ -301,6 +305,8 @@ class _Native:
         for rev in reversed(chain):
             for g in rev["groups"]:
                 self.group(g, stores, out.objects)
+            for fid, r, body, table in rev["objects"]:
+                self.declare(fid, r, body, table, stores, out.objects)
             out.roots.update(rev["roots"])
         return out
 
@@ -309,28 +315,38 @@ class _Native:
         for fid, r, body in self.nodes_of(ref):
             if fid == 0x024 and len(body) >= 20:
                 table[struct.unpack_from("<I", body)[0]] = bytes(body[4:20])
-            elif fid in (0x0A4, 0x0A5, 0x0C4, 0x0C5) and len(body) >= 8:
-                oid, jcid = struct.unpack_from("<II", body)
-                objects[_compact(oid, table)] = Obj(jcid, self.props(r, table))
-            elif fid in (0x041, 0x042) and len(body) >= 4:
-                oid = _compact(struct.unpack_from("<I", body)[0], table)
-                if oid in objects:
-                    objects[oid].props = self.props(r, table)
-            elif fid in (0x072, 0x073) and len(body) >= 13:
-                oid, jcid = struct.unpack_from("<II", body)
-                at = 9 if fid == 0x072 else 12
-                ref_name, at = _string(body, at)
-                ext, _ = _string(body, at)
-                data = None
-                if ref_name.startswith("<ifndf>"):
-                    key = ref_name[7:].strip("{}")
-                    try:
-                        found = stores.get(uuid.UUID(key).bytes_le)
-                    except ValueError:
-                        found = None
-                    if found is not None:
-                        data = self.file_data(found)
-                objects[_compact(oid, table)] = Obj(jcid, {}, data, ext)
+            else:
+                self.declare(fid, r, body, table, stores, objects)
+
+    def declare(self, fid, r, body, table, stores, objects):
+        """An object declared or revised by the file node `fid`, in an object group (OneNote 2010) or in the revision
+        itself (OneNote 2007, as .onetoc2 does). A 2007 declaration (2.5.23) holds the JCID's index alone; it is read
+        as a property set and graph node, as every MS-ONE node a section is read from is."""
+        if fid in (0x0A4, 0x0A5, 0x0C4, 0x0C5) and len(body) >= 8:
+            oid, jcid = struct.unpack_from("<II", body)
+            objects[_compact(oid, table)] = Obj(jcid, self.props(r, table))
+        elif fid in (0x02D, 0x02E) and len(body) >= 6:
+            oid, jci = struct.unpack_from("<IH", body)
+            objects[_compact(oid, table)] = Obj(JCID_GRAPH | jci & 0x3FF, self.props(r, table))
+        elif fid in (0x041, 0x042) and len(body) >= 4:
+            oid = _compact(struct.unpack_from("<I", body)[0], table)
+            if oid in objects:
+                objects[oid].props = self.props(r, table)
+        elif fid in (0x072, 0x073) and len(body) >= 13:
+            oid, jcid = struct.unpack_from("<II", body)
+            at = 9 if fid == 0x072 else 12
+            ref_name, at = _string(body, at)
+            ext, _ = _string(body, at)
+            data = None
+            if ref_name.startswith("<ifndf>"):
+                key = ref_name[7:].strip("{}")
+                try:
+                    found = stores.get(uuid.UUID(key).bytes_le)
+                except ValueError:
+                    found = None
+                if found is not None:
+                    data = self.file_data(found)
+            objects[_compact(oid, table)] = Obj(jcid, {}, data, ext)
 
     def props(self, ref, table) -> dict:
         buf = self.chunk(ref)
