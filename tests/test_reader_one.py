@@ -148,6 +148,13 @@ def test_both_encodings_read_the_same():
     assert "HYPERLINK" not in out and "﷟" not in out and not ctx.skipped, (out, ctx.skipped)
 
 
+def test_a_transaction_log_in_fragments_with_room_left_over_reads_the_same():
+    spaces, root = section()
+    _, out, _ = read(fix.native(spaces, root))
+    _, out2, _ = read(fix.native(spaces, root, office_log=True))
+    assert out2 == out, (out, out2)
+
+
 def test_damaged_encrypted_and_older_files():
     spaces, root = section()
     data = fix.native(spaces, root)
