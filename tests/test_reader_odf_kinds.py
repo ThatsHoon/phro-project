@@ -362,6 +362,22 @@ def test_an_sqlite_database_under_a_document_extension_is_unsupported():
             raise AssertionError(name)
 
 
+def test_an_office_lock_file_is_unsupported():
+    name = "user"
+    word = bytes([len(name)]) + name.encode().ljust(53, b"\0") + bytes([len(name), 0]) + name.encode("utf-16-le")
+    excel = bytes([len(name)]) + name.encode().ljust(54, b" ") + bytes([len(name), 0]) + name.encode("utf-16-le")
+    for ext, lock in (("docx", word.ljust(162, b"\0")), ("xlsx", excel.ljust(165, b" ")), ("pptx", excel),
+                      ("dotm", word)):
+        p = tmp() / f"~$report.{ext}"
+        p.write_bytes(lock)
+        try:
+            read(p)
+        except ReadError as e:
+            assert (e.kind, e.detail) == ("unsupported", "an Office lock file (who has the document open)"), (ext, e)
+        else:
+            raise AssertionError(ext)
+
+
 def test_flat_file_with_a_doctype_is_refused():
     p = tmp() / "a.fodt"
     p.write_bytes(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><office:document/>')
