@@ -512,16 +512,16 @@ def test_convert_end_to_end():
 
 
 
-def handmade(text, lid, flags=0, lid_fe=0):
+def handmade(text, lid, flags=0, lid_fe=0, table=None):
     """A WordDocument with no table stream, as anydoc's handmade files are: a FibBase whose fcMin..fcMac hold the
-    text, lidFE at its Word 97 place, csw, cslw and cbRgFcLcb all 0."""
+    text, lidFE at its Word 97 place, csw, cslw and cbRgFcLcb all 0; `table` is a 0Table stream to add."""
     word = bytearray(1024)
     struct.pack_into("<6H", word, 0, 0xA5EC, 0x00C1, 0, lid, 0, flags)
     struct.pack_into("<II", word, 0x18, 1024, 1024 + len(text))
     struct.pack_into("<H", word, 0x3C, lid_fe)
     struct.pack_into("<I", word, 0x4C, len(text))
     p = tmp() / "h.doc"
-    make_cfb(p, {"WordDocument": bytes(word) + text})
+    make_cfb(p, {"WordDocument": bytes(word) + text, **({"0Table": table} if table else {})})
     return p
 
 
@@ -536,6 +536,8 @@ def test_no_table_stream_reads_the_main_stream():
     assert md(p) == "Привет, мир!\n\nВторой абзац.\n", md(p)
     p = handmade("Hello, world.\rSecond.\r".encode("utf-16-le"), 0x0409)
     assert md(p) == "Hello, world.\n\nSecond.\n", md(p)
+    p = handmade(b"Body before.\rA quotation.\r", 0x0409, table=bytes(64))
+    assert md(p) == "Body before.\n\nA quotation.\n", md(p)
     q = tmp() / "empty.doc"
     word = bytearray(1024)
     struct.pack_into("<6H", word, 0, 0xA5EC, 0x00C1, 0, 0x0409, 0, 0)
