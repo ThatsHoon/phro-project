@@ -148,6 +148,28 @@ def test_both_encodings_read_the_same():
     assert "HYPERLINK" not in out and "﷟" not in out and not ctx.skipped, (out, ctx.skipped)
 
 
+def test_a_onenote_2007_section_reads_as_the_2010_one():
+    spaces, root = section()
+    for sp in spaces:
+        sp.objects = [o for o in sp.objects if o.data is None]
+    _, out, _ = read(fix.native(spaces, root))
+    _, out2, _ = read(fix.native(spaces, root, v2007=True))
+    assert "# First page" in out and "- Apple" in out and "Привет" in out, out
+    assert out2 == out, (out, out2)
+
+
+def test_a_onenote_2007_paragraph_keeps_its_8bit_text_in_its_language_code_page():
+    spaces, root = section()
+    for sp in spaces:
+        sp.objects = [o for o in sp.objects if o.data is None]
+        for o in sp.objects:
+            if any(p == 0x1C003498 for p, _ in o.props):
+                o.props = [(0x1C001C40, "한글 문단\v둘째 줄\r\0\0".encode("cp949")), (0x10001CFE, 0x412)]
+    _, out, _ = read(fix.native(spaces, root, v2007=True))
+    at = out.find("한글 문단")
+    assert at >= 0 and "둘째 줄" in out[at:] and "\n" in out[at:out.find("둘째 줄")] and "\r" not in out, out
+
+
 def test_a_transaction_log_in_fragments_with_room_left_over_reads_the_same():
     spaces, root = section()
     _, out, _ = read(fix.native(spaces, root))

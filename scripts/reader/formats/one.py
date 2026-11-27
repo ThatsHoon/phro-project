@@ -26,6 +26,7 @@ CHILDREN, CONTENT, LIST_NODES, STRUCTURE = 0x24001C20, 0x24001C1F, 0x24001C26, 0
 PAGE_SPACES, NAMES = 0x2C001D63, (0x1C00349B, 0x1C001D69)
 PAGE_LEVEL, CACHED_TITLE = 0x14001DFF, 0x1C001CF3
 UNICODE, ASCII, LANGUAGE = 0x1C001C22, 0x1C003498, 0x10001CFE
+TEXT_2007 = 0x1C001C40  # OneNote 2007's 8-bit paragraph text, in its language's code page as ASCII is
 RUN_INDEX, RUN_FORMAT, STYLE, STYLE_ID = 0x1C001E12, 0x24001E13, 0x2000342C, 0x1C00345A
 BOLD, HYPERLINK, HIDDEN = 0x08001C04, 0x08001E14, 0x08001E16
 IS_TITLE_TEXT = 0x08001CB4
@@ -267,8 +268,8 @@ class Section:
                 raw = raw[:-2]
             cut = lambda a, b: raw[2 * a:2 * b].decode("utf-16-le", "replace")
             size = len(raw) // 2
-        elif isinstance(t.props.get(ASCII), bytes):
-            s = text.decode_8bit(t.props[ASCII], lid if isinstance(lid, int) else 0x409)
+        elif isinstance(eight := t.props.get(ASCII, t.props.get(TEXT_2007)), bytes):
+            s = text.decode_8bit(eight, lid if isinstance(lid, int) else 0x409)
             cut, size = (lambda a, b: s[a:b]), len(s)
         else:
             return []

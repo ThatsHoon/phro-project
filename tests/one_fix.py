@@ -108,7 +108,7 @@ def _xg(x) -> bytes:
     return x[0] + struct.pack("<I", x[1])
 
 
-def native(spaces, root, encrypted=False, office_log=False) -> bytes:
+def native(spaces, root, encrypted=False, office_log=False, v2007=False) -> bytes:
     f = _File()
     stores, store_nodes = {}, []
     for sp in spaces:
@@ -138,6 +138,17 @@ def native(spaces, root, encrypted=False, office_log=False) -> bytes:
                 group.append(f.node(0x0A4, struct.pack("<IIBB", code(o.xg), o.jcid, 0, 1), f.chunk(buf)))
         group.append(f.node(0x0B8))
         rid = (guid(900 + len(top)), 1)
+        if v2007:  # OneNote 2007: no object groups; the revision declares its objects by JCID index
+            rev = [f.node(0x01B, _xg(rid) + bytes(20) + bytes(8) + struct.pack("<IH", 1, 0)), f.node(0x021, b"\0")]
+            rev += [f.node(0x024, struct.pack("<I", i) + g) for i, g in enumerate(guids)] + [f.node(0x028)]
+            for o in sp.objects:
+                buf, _, _ = object_bytes(o.props, code, code)
+                rev.append(f.node(0x02D, struct.pack("<IHIB", code(o.xg), o.jcid & 0x3FF, 1, 1), f.chunk(buf)))
+            rev += [f.node(0x059, struct.pack("<II", code(o), role)) for role, o in sp.roots.items()]
+            rev.append(f.node(0x01C))
+            manifest = f.nodes([f.node(0x00C, _xg(sp.osid)), f.node(0x010, b"", f.nodes(rev))])
+            top.append(f.node(0x008, _xg(sp.osid), manifest))
+            continue
         rev = [f.node(0x01E, _xg(rid) + bytes(20) + struct.pack("<IH", 1, 0))]
         if encrypted:
             rev.append(f.node(0x07C, bytes(8)))
@@ -155,6 +166,7 @@ def native(spaces, root, encrypted=False, office_log=False) -> bytes:
         log_ref = f.chunk(struct.pack("<II", 1, 0) + struct.pack("<QI", *log_ref) + bytes(4))
     out = f.out
     out[0:16], out[48:64] = FILE_TYPE, NATIVE
+    struct.pack_into("<4I", out, 64, *[0x1B if v2007 else 0x2A] * 4)
     struct.pack_into("<I", out, 96, 2 if office_log else 1)
     struct.pack_into("<QI", out, 160, *log_ref)
     struct.pack_into("<QI", out, 172, *root_list)
