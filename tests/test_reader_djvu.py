@@ -354,6 +354,41 @@ def test_not_djvu_damaged():
     assert e.kind == "damaged", e.kind
 
 
+def test_indirect_reads_the_page_files_beside_it():
+    """An indirect document's components are the files its DIRM ids name in its folder, each a whole DjVu file: one
+    missing, cut or not of its type is dropped (counted record); none there is unsupported; an id that is not a plain
+    file name is never opened."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d) / "book"
+        root.mkdir()
+        index = root / "index.djvu"
+        shared = form(b"DJVI", [chunk(b"TXTa", _text("Shared"))])
+        index.write_bytes(djvm([page("A", incl="s.iff"), page("B"), page("C")], indirect=True,
+                               ids=["a.djvu", "b.djvu", "../c.djvu"], shared=[("s.iff", shared)]))
+        (root / "a.djvu").write_bytes(iff(page("A", incl="s.iff")))
+        (root / "s.iff").write_bytes(iff(shared))
+        (Path(d) / "c.djvu").write_bytes(iff(page("C")))
+        ctx = Context()
+        doc = djvu.parse(index, ctx)
+        assert [s.number for s in doc.blocks] == [1] and texts(doc.blocks[0]) == ["Shared", "A"], doc.blocks
+        assert ctx.skipped["record"] == 2, ctx.skipped
+        (root / "b.djvu").write_bytes(iff(page("B"))[:-3])
+        ctx = Context()
+        djvu.parse(index, ctx)
+        assert ctx.skipped["record"] == 2, ctx.skipped
+        (root / "b.djvu").write_bytes(iff(page("B")))
+        doc = djvu.parse(index, Context())
+        assert [texts(s) for s in doc.blocks] == [["Shared", "A"], ["B"]], doc.blocks
+        for name in ("a.djvu", "b.djvu", "s.iff"):
+            (root / name).unlink()
+        try:
+            djvu.parse(index, Context())
+        except ReadError as e:
+            assert e.kind == "unsupported" and e.detail == "indirect DjVu whose page files are not beside it", e
+        else:
+            raise AssertionError("ReadError not raised")
+
+
 def test_parse_path_and_started():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "one.djvu"
