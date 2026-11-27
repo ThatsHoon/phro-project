@@ -130,10 +130,11 @@ def decode(data: bytes, pos: int, window_bits: int, size: int, start: int = 0, l
     filesize = (bits.read(16) << 16 | bits.read(16)) if intel else 0
     started = False
     out = bytearray()
+    calls = []
     kind, left, odd = 0, 0, False
     frame = 0
     while len(out) < size:
-        frame_start = len(out)
+        frame_start = frame * FRAME
         frame_end = min(frame_start + FRAME, size)
         while len(out) < frame_end:
             if left == 0:
@@ -175,22 +176,26 @@ def decode(data: bytes, pos: int, window_bits: int, size: int, start: int = 0, l
                 bits.pos = p + take
                 left -= take
                 continue
-            stop = min(frame_end, len(out) + left)
             before = len(out)
-            r0, r1, r2 = _run(bits, out, stop, main_tbl, len_tbl, aligned_tbl if kind == ALIGNED_OFFSET else None,
-                              r0, r1, r2, window)
+            r0, r1, r2 = _run(bits, out, min(frame_end, before + left), before + left, main_tbl, len_tbl,
+                              aligned_tbl if kind == ALIGNED_OFFSET else None, r0, r1, r2, window)
             left -= len(out) - before
         if intel and started and start // FRAME + frame < 32768 and frame_end - frame_start > 10:
-            _e8(out, frame_start, frame_end, start + frame_start, filesize)
+            calls.append((frame_start, frame_end))
         bits.align()
         frame += 1
         if late is not None and late():
             break
-    return bytes(out)
+    res = out[:size]  # the window keeps the translated calls; only the output is translated back
+    for a, b in calls:
+        _e8(res, a, b, start + a, filesize)
+    return bytes(res)
 
 
-def _run(bits, out, stop, main_tbl, len_tbl, aligned_tbl, r0, r1, r2, window):
-    """Decode a compressed block's elements into `out` until it holds `stop` bytes; the repeated offsets after."""
+def _run(bits, out, stop, limit, main_tbl, len_tbl, aligned_tbl, r0, r1, r2, window):
+    """Decode a compressed block's elements into `out` until it holds `stop` bytes (its frame's end); the last
+    match may run on past it, into the next frame or past the interval's end, as far as `limit` (its block's
+    end). The repeated offsets after."""
     data, end = bits.data, bits.end
     size = len(data)
     buf, n, pos = bits.buf, bits.n, bits.pos
@@ -244,8 +249,8 @@ def _run(bits, out, stop, main_tbl, len_tbl, aligned_tbl, r0, r1, r2, window):
                 off, r1, r0 = r1, r0, r1
             else:
                 off, r2, r0 = r2, r0, r2
-            if have + length > stop:
-                raise damaged("a match runs past its block or frame")
+            if have + length > limit:
+                raise damaged("a match runs past its block")
             if off > have or off > window or off <= 0:
                 raise damaged("a match reaches before the window")
             at = have - off

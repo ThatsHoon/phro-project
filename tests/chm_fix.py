@@ -88,7 +88,7 @@ def _match(data, at, end, heads):
     return best if best[1] >= 3 else (0, 0)
 
 
-def _coded_group(data, bits, window_bits, kind):
+def _coded_group(data, bits, window_bits, kind, cross=False):
     mains = 256 + 8 * SLOTS[window_bits]
     bits.put(kind, 3)
     bits.put(len(data) >> 8, 16)
@@ -102,9 +102,9 @@ def _coded_group(data, bits, window_bits, kind):
     for _ in range(256, mains):
         bits.put((0 - 9) % 17, 5)
     _lengths(bits, 249, [0] * 249, [8] * 249)
-    r0, at, heads = 1, 0, {}
+    r0, at, heads, boundary = 1, 0, {}, FRAME
     while at < len(data):
-        frame_end = min((at // FRAME + 1) * FRAME, len(data))
+        frame_end = len(data) if cross else min((at // FRAME + 1) * FRAME, len(data))
         off, n = _match(data, at, frame_end, heads)
         for i in range(at, at + max(n, 1)):
             heads.setdefault(data[i:i + 3], []).append(i)
@@ -129,8 +129,9 @@ def _coded_group(data, bits, window_bits, kind):
         else:
             bits.put(data[at], 9)
             at += 1
-        if at % FRAME == 0 or at == len(data):
+        if at >= boundary or at == len(data):  # a frame ends where its last element ends, past its 32 KiB or not
             bits.align()
+            boundary += FRAME
 
 
 def e8(data, filesize):
@@ -151,9 +152,9 @@ def e8(data, filesize):
     return bytes(out)
 
 
-def lzx(data, window_bits=16, frames=2, kind=VERBATIM, filesize=0):
+def lzx(data, window_bits=16, frames=2, kind=VERBATIM, filesize=0, cross=False):
     """(compressed stream, [compressed offset of each frame]) of `data`, reset every `frames` frames; with a
-    `filesize` the E8 translation is on."""
+    `filesize` the E8 translation is on; with `cross` a match may run on past the end of its frame."""
     bits, offsets = Bits(), []
     span = frames * FRAME
     if filesize:
@@ -164,7 +165,7 @@ def lzx(data, window_bits=16, frames=2, kind=VERBATIM, filesize=0):
         here = len(bits.out)
         offsets += [here] * ((len(piece) + FRAME - 1) // FRAME)
         _header(bits, filesize)
-        (_stored_group(piece, bits) if kind == STORED else _coded_group(piece, bits, window_bits, kind))
+        (_stored_group(piece, bits) if kind == STORED else _coded_group(piece, bits, window_bits, kind, cross))
         bits.align()
     return bytes(bits.out), offsets
 
