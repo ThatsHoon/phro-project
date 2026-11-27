@@ -155,7 +155,8 @@ class _Native:
         return struct.unpack_from(fmt, self.data, at)
 
     def _log(self) -> dict:
-        """{file node list id: committed node count} from the transaction log (2.3.3)."""
+        """{file node list id: committed node count} from the transaction log (2.3.3). A fragment's next reference
+        follows its last whole entry, so it sits before the fragment's end when the entries leave bytes over."""
         transactions = self.u("<I", 96)[0]
         stp, cb = self.u("<QI", 160)
         counts, done, seen = {}, 0, set()
@@ -163,7 +164,8 @@ class _Native:
             seen.add(stp)
             if cb < 12:
                 raise damaged("transaction log fragment")
-            for i in range((cb - 12) // 8):
+            n = (cb - 12) // 8
+            for i in range(n):
                 src, value = self.u("<II", stp + 8 * i)
                 if src == 1:
                     done += 1
@@ -171,7 +173,7 @@ class _Native:
                         break
                 elif src:
                     counts[src] = value
-            stp, cb = self.u("<QI", stp + cb - 12)
+            stp, cb = self.u("<QI", stp + 8 * n)
         return counts
 
     def ref(self, at, stp_form, cb_form):

@@ -108,7 +108,7 @@ def _xg(x) -> bytes:
     return x[0] + struct.pack("<I", x[1])
 
 
-def native(spaces, root, encrypted=False) -> bytes:
+def native(spaces, root, encrypted=False, office_log=False) -> bytes:
     f = _File()
     stores, store_nodes = {}, []
     for sp in spaces:
@@ -151,9 +151,11 @@ def native(spaces, root, encrypted=False) -> bytes:
     root_list = f.nodes(top)
     log = b"".join(struct.pack("<II", lid, n) for lid, n in f.counts.items()) + struct.pack("<II", 1, 0)
     log_ref = f.chunk(log + struct.pack("<QI", NIL_REF, 0))
+    if office_log:  # OneNote's fragments are 1024 bytes: 126 entries, the next reference, 4 bytes over
+        log_ref = f.chunk(struct.pack("<II", 1, 0) + struct.pack("<QI", *log_ref) + bytes(4))
     out = f.out
     out[0:16], out[48:64] = FILE_TYPE, NATIVE
-    struct.pack_into("<I", out, 96, 1)
+    struct.pack_into("<I", out, 96, 2 if office_log else 1)
     struct.pack_into("<QI", out, 160, *log_ref)
     struct.pack_into("<QI", out, 172, *root_list)
     return bytes(out)
