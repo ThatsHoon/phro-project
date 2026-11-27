@@ -1,6 +1,7 @@
 """Excel 2.x, 3.0 and 4.0 files (BIFF2, BIFF3, BIFF4): one raw record stream, not a compound file. A file is one
-worksheet, or a BIFF4 workbook (BOF type 0x0100) whose BUNDLESHEET records name the worksheet substreams after it, in
-order. Layouts follow the OpenOffice.org description of the Excel file format, its BIFF2-BIFF4 parts.
+worksheet, or a BIFF4 workbook (BOF type 0x0100, Excel 4.0's .xlw) whose sheet substreams sit inside its own BOF and
+EOF, after its globals, each behind a SHEETHDR (0x008F: the substream's length, then its name). Layouts follow the
+OpenOffice.org description of the Excel file format, its BIFF2-BIFF4 parts.
 
 A record is an id and a length as in BIFF8, CONTINUE included (`biff.Stream`). Strings are bytes in the CODEPAGE's code
 page (cp1252 without one) behind a length: one byte in BIFF2 cells and in every FORMAT, two in BIFF3 and BIFF4 cells and
@@ -25,7 +26,7 @@ from . import biff, ptg, sheet_grid
 BOFS = {0x0009: 2, 0x0209: 3, 0x0409: 4}
 _WORKSHEET, _CHART, _WORKBOOK = 0x0010, 0x0020, 0x0100
 _EOF, _CODEPAGE, _DATEMODE, _NOTE, _OBJ, _ROW, _COLINFO = 0x000A, 0x0042, 0x0022, 0x001C, 0x005D, 0x0208, 0x007D
-_BUNDLESHEET = 0x008F
+_SHEETHDR = 0x008F
 _FORMAT = {2: 0x001E, 3: 0x001E, 4: 0x041E}
 _XF = {2: 0x0043, 3: 0x0243, 4: 0x0443}
 _FORMULA = {2: 0x0006, 3: 0x0206, 4: 0x0406}
@@ -61,37 +62,30 @@ class _Book:
         self.budget = sheet_grid.Budget()
 
     def read(self) -> Doc:
-        out, depth, grid, kind, own, notes, forms, defs, pending = [], 0, None, None, None, [], ([], {}), [], None
+        out, kinds, home, grid, own, notes, forms, defs, pending = [], [], 0, None, self.book, [], ([], {}), [], None
         data = self.data
         for rec in biff.Stream(data, self.ctx).records(0):
             rid, off, size = rec.id, rec.off, rec.size
             body = data[off:off + size]
             if rid in BOFS:
-                depth += 1
-                if depth == 1:
-                    kind = struct.unpack_from("<H", body, 2)[0] if size >= 4 else None
-                    own = ([], []) if kind == _WORKSHEET else self.book
-                    if kind == _WORKSHEET:
-                        name = self.names[len(out)] if len(out) < len(self.names) else f"Sheet{len(out) + 1}"
-                        grid, notes, forms, defs = sheet_grid.Grid(name, self.budget, self.ctx), [], ([], {}), []
-                    elif kind == _CHART:
-                        self.ctx.skipped["chart"] += 1
-                elif kind == _WORKSHEET:
+                kind = struct.unpack_from("<H", body, 2)[0] if size >= 4 else None
+                if grid is not None or kind == _CHART:
                     self.ctx.skipped["chart"] += 1
+                elif kind == _WORKSHEET and kinds in ([], [_WORKBOOK]):
+                    name = self.names[len(out)] if len(out) < len(self.names) else f"Sheet{len(out) + 1}"
+                    grid, own = sheet_grid.Grid(name, self.budget, self.ctx), ([], [])
+                    notes, forms, defs = [], ([], {}), []
+                    home, pending = len(kinds) + 1, None
+                kinds.append(kind)
                 continue
             if rid == _EOF:
-                depth = max(depth - 1, 0)
-                if depth == 0 and grid is not None:
-                    own_names = [] if None in defs else [d.name for d in defs]
-                    env = ptg.Env(False, biff=self.v, codec=self.codec, names=own_names)
-                    ptg.put(grid, *forms, env, self.ctx)
-                    grid.fact("Names", *ptg.names((d for d in defs if d), env, self.ctx))
-                    if notes:
-                        grid.fact("Notes", [(f"{sheet_grid.address(r, c)}: {t}", False) for r, c, t in notes])
-                    out.append(Section("sheet", grid.name, blocks=grid.sheet_blocks()))
-                    grid = None
+                if grid is not None and len(kinds) == home:
+                    self._finish(grid, notes, forms, defs, out)
+                    grid, own = None, self.book
+                if kinds:
+                    kinds.pop()
                 continue
-            if depth != 1 or kind not in (_WORKSHEET, _WORKBOOK):
+            if (len(kinds) != home) if grid is not None else (kinds != [_WORKBOOK]):
                 continue
             try:
                 pending = self._record(rid, body, own, grid, notes, forms, defs, pending)
@@ -100,6 +94,16 @@ class _Book:
         if not out:
             raise ReadError("damaged", "no readable sheets")
         return Doc(blocks=out)
+
+    def _finish(self, grid, notes, forms, defs, out):
+        """A worksheet's formulas, names and notes into its grid, and the grid as a sheet section into `out`."""
+        own_names = [] if None in defs else [d.name for d in defs]
+        env = ptg.Env(False, biff=self.v, codec=self.codec, names=own_names)
+        ptg.put(grid, *forms, env, self.ctx)
+        grid.fact("Names", *ptg.names((d for d in defs if d), env, self.ctx))
+        if notes:
+            grid.fact("Notes", [(f"{sheet_grid.address(r, c)}: {t}", False) for r, c, t in notes])
+        out.append(Section("sheet", grid.name, blocks=grid.sheet_blocks()))
 
     def _record(self, rid, body, own, grid, notes, forms, defs, pending):
         """One record of a workbook's globals or a worksheet; the (row, col, format) of a formula waiting for its
@@ -116,8 +120,8 @@ class _Book:
             own[0].append(self._text(body, at, 1))
         elif rid == _XF[v]:
             own[1].append(body[2] & 0x3F if v == 2 else body[1])
-        elif rid == _BUNDLESHEET:
-            self.names.append(self._bundled(body))
+        elif rid == _SHEETHDR:
+            self.names.append(self._text(body, 4, 1))
         elif grid is None:
             return None
         elif rid == _STRING[v]:
@@ -225,14 +229,6 @@ class _Book:
         if len(raw) < n:
             raise ValueError("string past its record")
         return raw.decode(self.codec, "replace")
-
-    def _bundled(self, body: bytes) -> str:
-        """A BUNDLESHEET's name: the 8-bit string that ends the record, after the stream position (and BIFF4W's two
-        option bytes)."""
-        for at in (6, 4):
-            if at < len(body) and at + 1 + body[at] == len(body):
-                return self._text(body, at, 1)
-        raise ValueError("BUNDLESHEET name")
 
     def _show(self, value, fmt: int, own) -> str:
         formats = own[0] or self.book[0]

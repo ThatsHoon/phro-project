@@ -1068,10 +1068,10 @@ def test_hidden_sheet_text_box():
     assert "note" in md, md
 
 
-def old_xls(*records):
-    """A raw BIFF2-4 stream (no compound file) converted as .xls: (out.md text, meta)."""
+def old_xls(*records, ext="xls"):
+    """A raw BIFF2-4 stream (no compound file) converted as .xls, or as `ext`: (out.md text, meta)."""
     with tempfile.TemporaryDirectory() as d:
-        src = Path(d) / "a.xls"
+        src = Path(d) / f"a.{ext}"
         src.write_bytes(b"".join(records))
         meta = reader.convert(src, Path(d) / "out")
         return (Path(d) / "out" / "out.md").read_text(encoding="utf-8"), meta
@@ -1159,13 +1159,24 @@ def test_an_excel_2_worksheet_reads_its_cells():
     assert "Name|3.1\n-|-\n|7||" in md, md
 
 
-def test_an_excel_4_workbook_reads_each_named_sheet():
-    def bundle(name):
-        return rec(0x008F, struct.pack("<IH", 0, 0) + bytes([len(name)]) + name.encode())
+def b4_book(*sheets, ext="xls"):
+    """A BIFF4W workbook as Excel 4.0 writes it: its globals, then each (name, records) sheet behind its SHEETHDR
+    (the sheet's length and name), inside the workbook's BOF and EOF."""
+    body = [rec(0x0409, struct.pack("<HHH", 0, 0x0100, 0)), rec(0x0042, struct.pack("<H", 1251))]
+    for name, records in sheets:
+        sub = b"".join(b4_sheet(records))
+        body += [rec(0x008F, struct.pack("<I", len(sub)) + bytes([len(name)]) + name.encode()), sub]
+    return old_xls(*body, rec(0x000A), ext=ext)
 
-    md, _ = old_xls(rec(0x0409, struct.pack("<HHH", 0, 0x0100, 0)), bundle("First"), bundle("Second"), rec(0x000A),
-                    *b4_sheet([b4_label(0, 0, "one")]), *b4_sheet([b4_label(0, 0, "two")]))
+
+def test_an_excel_4_workbook_reads_each_named_sheet():
+    md, _ = b4_book(("First", [b4_label(0, 0, "one")]), ("Second", [b4_label(0, 0, "two")]))
     assert md.index("## Sheet: First") < md.index("one") < md.index("## Sheet: Second") < md.index("two"), md
+
+
+def test_an_excel_4_workbook_file_reads_as_one():
+    md, _ = b4_book(("Tab1", [b4_label(0, 0, "one")]), ext="xlw")
+    assert "## Sheet: Tab1" in md and "one" in md, md
 
 
 def main():
