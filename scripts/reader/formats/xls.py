@@ -7,7 +7,8 @@ dochan `office_binary/xls.py` and anydoc `sheet/xls.rs`. Cells go through `numfm
 Every count from the file is bounded by the record it sits in: MULRK uses its own length, nested BOF and EOF pairs are
 skipped by depth, and BOUNDSHEET offsets are checked against the stream. A FILEPASS workbook is decrypted by `xls_crypt`
 when its default password verifies, else it is `encrypted`. A compound file with no Workbook stream goes to
-`cfb_route`: another format's file named .xls is read by its own parser. A sheet that cannot be read is counted under
+`cfb_route`: another format's file named .xls is read by its own parser; a bare Excel 2.x-4.0 stream by `xls_old`.
+A sheet that cannot be read is counted under
 `sheet` and the others still come out. Charts (a chart sheet, or a substream nested in a worksheet) are read by
 `biff_chart` after every worksheet, so a reference to a later sheet resolves; each table goes back into its sheet's
 section after its pictures, charged against `CHART_TOTAL` like the other formats' charts. A sheet's pictures
@@ -37,7 +38,7 @@ from ..containers import flate, vba
 from ..containers.zipx import Package
 from ..limits import ReadError
 from ..model import Doc, Para, Section, Text
-from . import biff, biff_chart, cfb_route, ptg, sheet_grid, xls_alike, xls_crypt, xls_drawing, zip_route
+from . import biff, biff_chart, cfb_route, ptg, sheet_grid, xls_alike, xls_crypt, xls_drawing, xls_old, zip_route
 from .word_fields import MAX_URL, comment_note
 
 _ROW, _COLINFO, _MERGED, _DIMENSIONS = 0x0208, 0x007D, 0x00E5, 0x0200
@@ -796,6 +797,8 @@ def parse(path, ctx) -> Doc:
             from . import xlsb
             return xlsb.parse_package(path, ctx)
         return zip_route.parse(path, ctx)
+    if what == "other" and xls_old.is_old(head):
+        return xls_old.parse(path, ctx)
     if what != "cfb":
         raise ReadError("damaged", "not an Excel workbook")
     got = parse_compound(path, ctx)

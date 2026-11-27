@@ -332,7 +332,7 @@ def read_globals(st: Stream) -> Globals:
     return g
 
 
-def _codec(n: int) -> str:
+def codec(n: int) -> str:
     """The Python codec of a CODEPAGE value; cp1252 for one Python does not know."""
     name = _CODECS.get(n, f"cp{n}")
     try:
@@ -350,7 +350,7 @@ def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
             st.ctx.skipped["fact"] += 1
         return
     if rid == CODEPAGE and g.ansi and size >= 2:
-        g.ansi = _codec(struct.unpack_from("<H", data, off)[0])
+        g.ansi = codec(struct.unpack_from("<H", data, off)[0])
     elif rid == BOUNDSHEET:
         try:
             if size < 8:
