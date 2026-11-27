@@ -367,7 +367,9 @@ def test_a_picture_or_a_program_under_a_document_extension_is_unsupported():
     program = b"MZ\x90\x00\x03\x00\x00\x00\x04\x00" + bytes(80)
     for name, data, what in (("a.pdf", jpeg, "a JPEG picture"), ("a.docx", jpeg, "a JPEG picture"),
                              ("a.odf", program, "a Windows program (an MZ executable)"),
-                             ("a.doc", program, "a Windows program (an MZ executable)")):
+                             ("a.doc", program, "a Windows program (an MZ executable)"),
+                             ("a.rtf", b"DCS\x01\x01\x00\x00\x00" + bytes(16),
+                              "a file compressed in the Windows component store (WinSxS)")):
         p = tmp() / name
         p.write_bytes(data)
         try:

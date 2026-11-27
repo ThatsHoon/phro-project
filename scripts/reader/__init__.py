@@ -10,7 +10,8 @@ VERSION = "0.10.0"
 # when the reader was imported: the CLI child passes it to the pdf and djvu page loops' deadlines
 STARTED = time.monotonic()
 SQLITE = b"SQLite format 3\x00"  # the database header (sqlite.org/fileformat.html 1.3.1)
-NOT_DOCUMENTS = ((SQLITE, "an SQLite database"), (b"\xff\xd8\xff", "a JPEG picture"))
+NOT_DOCUMENTS = ((SQLITE, "an SQLite database"), (b"\xff\xd8\xff", "a JPEG picture")) + tuple(
+    (b"DC" + kind + b"\x01", "a file compressed in the Windows component store (WinSxS)") for kind in (b"N", b"S", b"M"))
 LOCK_NAME = 53  # an Office lock file: the user name's length, the name padded to 53 (Word) or 54 bytes, the length
 # again and the name in UTF-16
 
