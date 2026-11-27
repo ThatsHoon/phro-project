@@ -14,7 +14,7 @@ from ..limits import ReadError
 from .crypto import StandardSecurityHandler, open_handler
 from .filters import DecodeBudget, decode_stream
 from .objects import (PDFLexer, PDFRef, PDFStream, PDFSyntaxError,
-                      parse_indirect_object, parse_object_stream)
+                      object_end, parse_indirect_object, parse_object_stream)
 
 MAX_XREF_SECTIONS = 4096
 MAX_OBJECTS = 500_000
@@ -268,10 +268,13 @@ class PDFFile:
         self._cache = {}
         self._compressed = {}
         self._objstm_cache = {}
-        count = 0
+        count = resume = 0
         for match in _OBJ_RE.finditer(self.data):
+            if match.start() < resume:  # inside an object read whole: a string or stream data
+                continue
             # A later definition is the newer one (incremental update), so it overwrites.
             self.xref[int(match.group(1))] = match.start()
+            resume = object_end(self.data, match.start()) or match.end()
             count += 1
             if count > MAX_OBJECTS:
                 self._cut("objects", "WARN: object count passed the cap; parsing part of the file")

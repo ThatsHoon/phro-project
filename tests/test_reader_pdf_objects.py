@@ -92,6 +92,20 @@ def test_no_xref_recovered():
     assert pf.recovered is True
 
 
+def test_scan_skips_object_headers_inside_strings_and_streams():
+    content = b"% 999 0 obj << /Type /Catalog >> endobj\n1 0 0 rg 0 0 160 160 re f\n"
+    for length in (str(len(content)).encode(), b"9 0 R"):
+        data = (b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+                b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 160] /Contents 4 0 R >>\nendobj\n"
+                b"4 0 obj\n<< /Length " + length + b" >>\nstream\n" + content + b"endstream\nendobj\n"
+                b"5 0 obj\n<< /Title (998 0 obj << /Type /Catalog >> endobj) >>\nendobj\n%%EOF\n")
+        pf = PDFFile(data)
+        assert pf.recovered is True
+        assert pf.trailer["Root"] == PDFRef(1, 0) and 998 not in pf.xref and 999 not in pf.xref
+        assert len(pf.pages()) == 1 and page_text(pf) == content[:-1 if b"R" in length else None]
+
+
 def test_no_catalog_damaged():
     try:
         PDFFile(b"%PDF-1.7\n" + bytes(64))
