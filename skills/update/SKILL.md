@@ -1,6 +1,6 @@
 ---
 name: update
-description: Brings a newer original of this plugin into the project's own copy, keeping every file the project added or changed. Use when the user types "<copy> update", such as "phro-project_e-call update", or asks to take the plugin's update into this project ("플러그인 업데이트 반영", "원본 업데이트 가져와", "사본 업데이트").
+description: Brings a newer original of this plugin into the project's own copy, keeping every file the project added or changed. Use when the user types "<copy> update", such as "phro-E_CALL update" or "phro-project_e-call update", or asks to take the plugin's update into this project ("플러그인 업데이트 반영", "원본 업데이트 가져와", "사본 업데이트").
 ---
 
 # update
