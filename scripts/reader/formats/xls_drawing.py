@@ -18,11 +18,14 @@ connector's label. A connector (types 32 to 40, or a plain line, 20) runs from i
 an axis its FSP flips) to the opposite one, glued by the drawing's connector rules. Each text is one paragraph slot,
 in the anchor order the pictures use; a TXO with no text box follows them. The walk's depth and record cuts are
 counted by `pictures`, which walks the same drawing.
+
+A BIFF2-5 picture is an OBJ (object type 8) and the IMDATA after it ([MS-XLS] 2.4.140): `imdata` gives its image and
+`placed` the sheet's pictures under the same caps.
 """
 import re
 import struct
 
-from .. import limits, officeart
+from .. import images, limits, officeart
 from ..containers import flate
 from ..limits import IMAGE_BYTES
 from ..model import Image, Para
@@ -70,6 +73,41 @@ def pictures(g, drawing: bytes, budget: flate.Budget, spent: list, ctx, blips: d
         if spent[0] > IMAGE_BYTES:
             ctx.skipped["image"] += 1
             continue
+        out.append(Image(data))
+    return out
+
+
+def imdata(body: bytes) -> bytes | None:
+    """An IMDATA's image for Assets: cf, env, lcb, then the image; a Windows metafile (cf 2, env 1) after its 8-byte
+    METAFILEPICT head, a Macintosh PICT (cf 2, env 2) behind the 512-byte head of a PICT file, a bitmap (cf 9, a DIB)
+    as a BMP file. None for the native format (cf 0x0E), another kind and a record cut short."""
+    if len(body) < 8:
+        return None
+    cf, env, lcb = struct.unpack_from("<HHI", body)
+    data = body[8:8 + lcb]
+    if len(data) < lcb:
+        return None
+    if cf == 9:
+        return officeart.dib_to_bmp(data)
+    if cf == 2 and env == 1:
+        return data[8:] if images.sniff(data[8:]) == "wmf" else None
+    if cf == 2 and env == 2:
+        pict = bytes(512) + data
+        return pict if images.sniff(pict) == "pict" else None
+    return None
+
+
+def placed(found: list, spent: list, ctx) -> list:
+    """A BIFF2-5 sheet's pictures in record order, each an `imdata` image or None (no IMDATA, or one not read), as
+    Images; one that is None, past IMAGE_BYTES placed (`spent[0]`) or past MAX_PLACEMENTS (`spent[1]`) is counted
+    under image."""
+    out = []
+    for data in found:
+        if data is None or spent[1] >= MAX_PLACEMENTS or spent[0] + len(data) > IMAGE_BYTES:
+            ctx.skipped["image"] += 1
+            continue
+        spent[0] += len(data)
+        spent[1] += 1
         out.append(Image(data))
     return out
 

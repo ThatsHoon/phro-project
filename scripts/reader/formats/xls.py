@@ -52,6 +52,7 @@ _SXVIEW, _SXDI = 0x00B0, 0x00C5
 _FEAT11, _FEAT12, _CONDFMT12, _CF12 = 0x0872, 0x0878, 0x0879, 0x087A
 _COMMENT = 0x19
 _OBJ5 = {5: None, 8: "image"}
+_IMDATA = 0x007F
 _URL_MONIKER = bytes.fromhex("e0c9ea79f9bace118c8200aa004ba90b")   # {79EAC9E0-BAF9-11CE-8C82-00AA004BA90B}
 _FILE_MONIKER = bytes.fromhex("0303000000000000c000000000000046")  # {00000303-0000-0000-C000-000000000046}
 _AFTER_FORMULA = frozenset({0x04BC, 0x0221, 0x0236})  # SHRFMLA, ARRAY, TABLE: may sit between FORMULA and STRING
@@ -68,8 +69,9 @@ class Workbook:
 
     A BIFF5 one (`g.ansi` set) reads its cells, its cached formula results and its NOTEs (rw, col, the text's length,
     then its bytes; a NOTE with row 0xFFFF continues the one before it) and its formulas, whose tokens are BIFF5's
-    (`ptg`, the sheets by index, the sheet's own link table); its OBJs are counted under shape (image for a picture),
-    its charts under chart, and a FILEPASS is encrypted."""
+    (`ptg`, the sheets by index, the sheet's own link table); a picture OBJ is the image of the IMDATA after it
+    (`xls_drawing.imdata`, placed after the sheet's other blocks), another OBJ counted under shape, its charts under
+    chart, and a FILEPASS is encrypted."""
 
     def __init__(self, data: bytes, ctx, budget: sheet_grid.Budget, pictures: bool = True):
         self.data, self.ctx, self.budget, self.pictures = data, ctx, budget, pictures
@@ -231,6 +233,9 @@ class Workbook:
         if sh.draw and self.pictures:
             blocks = blocks + xls_drawing.pictures(self.g, b"".join(sh.draw), self.flate, self.spent, self.ctx,
                                                    self.blips)
+        if sh.found:
+            blocks = blocks + xls_drawing.placed(sh.found if self.pictures else [None] * len(sh.found), self.spent,
+                                                 self.ctx)
         if sheet_grid.sweep(blocks, keys, self.notes):
             self._cut_notes()
         return blocks
@@ -344,9 +349,9 @@ class Workbook:
         if not 0 <= offset < len(data):
             raise ReadError("damaged", "sheet offset outside the stream")
         draw, starts, texts, forms = sh.draw, sh.starts, sh.texts, sh.forms
-        depth, pending, last, obj, cond = 0, None, None, None, None
+        depth, pending, last, obj, cond, rid = 0, None, None, None, None, None
         for rec in self.st.records(offset):
-            rid, off, size = rec.id, rec.off, rec.size
+            prev, rid, off, size = rid, rec.id, rec.off, rec.size
             if rid == biff.BOF:
                 depth += 1
                 if depth > limits.MAX_DEPTH:
@@ -400,8 +405,13 @@ class Workbook:
                 draw.extend(data[o:o + n] for o, n in rec.conts)
             elif rid == _OBJ and ansi:
                 kind = _OBJ5.get(struct.unpack_from("<H", data, off + 4)[0], "shape") if size >= 6 else "shape"
-                if kind:
+                if kind == "image":
+                    sh.found.append(None)
+                elif kind:
                     self.ctx.skipped[kind] += 1
+            elif rid == _IMDATA and ansi:
+                if prev == _OBJ and sh.found and sh.found[-1] is None:
+                    sh.found[-1] = xls_drawing.imdata(_body(data, rec))
             elif ansi and rid in (biff.EXTERNSHEET, biff.EXTERNNAME):
                 biff.link5(sh.env.links, rid, data[off:off + size], ansi)
             elif rid == _OBJ:
@@ -662,6 +672,7 @@ class _Sheet:
     def __init__(self, env):
         self.env = env
         self.draw, self.starts, self.texts = [], [], []
+        self.found: list = []  # BIFF5: each picture OBJ's IMDATA image (xls_drawing.imdata), None when not read
         self.forms = ([], {})
         self.comments: dict[int, str] = {}
         self.notes: list = []

@@ -61,7 +61,8 @@ def pixel_size(data: bytes) -> tuple[int, int] | None:
         if kind == "gif":
             return struct.unpack("<HH", data[6:10])
         if kind == "bmp":
-            w, h = struct.unpack("<ii", data[18:26])
+            core = data[14:18] == struct.pack("<I", 12)
+            w, h = struct.unpack("<HH" if core else "<ii", data[18:22] if core else data[18:26])
             return abs(w), abs(h)
         if kind == "jpg":
             pos = 2
@@ -179,13 +180,17 @@ def bmp_to_png(data: bytes) -> bytes | None:
 
 
 def _bmp_to_png(data: bytes) -> bytes | None:
-    if len(data) < 54 or data[:2] != b"BM":
+    if len(data) < 26 or data[:2] != b"BM":
         return None
     off = struct.unpack_from("<I", data, 10)[0]
     hsize = struct.unpack_from("<I", data, 14)[0]
-    if hsize < 40 or 14 + hsize > len(data):
+    if hsize != 12 and hsize < 40 or 14 + hsize > len(data):
         return None
-    w, h, planes, bpp, comp, _, _, _, clr_used = struct.unpack_from("<iiHHIIiiI", data, 18)
+    if hsize == 12:  # BITMAPCOREHEADER: u16 width and height, RGBTRIPLE palette entries
+        (w, h, planes, bpp), comp, clr_used, entry = struct.unpack_from("<HHHH", data, 18), 0, 0, 3
+    else:
+        w, h, planes, bpp, comp, _, _, _, clr_used = struct.unpack_from("<iiHHIIiiI", data, 18)
+        entry = 4
     if planes != 1 or w <= 0 or h == 0 or bpp not in (1, 4, 8, 16, 24, 32):
         return None
     top_down = h < 0
@@ -211,10 +216,10 @@ def _bmp_to_png(data: bytes) -> bytes | None:
     if bpp <= 8:
         n = clr_used or (1 << bpp)
         n = min(n, 1 << bpp)
-        pal = data[14 + hsize:14 + hsize + 4 * n]
-        if len(pal) < 4 * n:
+        pal = data[14 + hsize:14 + hsize + entry * n]
+        if len(pal) < entry * n:
             return None
-        palette = [(pal[i + 2], pal[i + 1], pal[i]) for i in range(0, 4 * n, 4)]
+        palette = [(pal[i + 2], pal[i + 1], pal[i]) for i in range(0, entry * n, entry)]
     stride = ((w * bpp + 31) // 32) * 4
     if off + stride * h > len(data):
         return None
