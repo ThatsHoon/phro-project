@@ -745,15 +745,21 @@ class _Sheets:
             self.ctx.skipped["comments_cut"] += 1
 
     def _env(self) -> ptg.Env:
-        """A sheet name (a range of them `First:Last`) per XTI, None for one outside the workbook, and the names."""
-        wb, sheets = self.wb, []
+        """Each XTI's link (`ptg.Env.links`): this workbook's sheet (a range of them `First:Last`, `#REF!` for a
+        deleted one, "" for none), None for one outside the workbook; and the names."""
+        wb, links = self.wb, []
         for book, first, last in wb.xti:
-            if book < len(wb.supbooks) and wb.supbooks[book] and 0 <= first <= last < len(wb.sheets):
-                a, b = wb.sheets[first][0], wb.sheets[last][0]
-                sheets.append(a if first == last else f"{a}:{b}")
-            else:
-                sheets.append(None)
-        return ptg.Env(True, sheets=sheets, names=[n.name for n in wb.names])
+            pre = None
+            if book < len(wb.supbooks) and wb.supbooks[book]:
+                if first == last == -1:
+                    pre = "#REF!"
+                elif 0 <= first <= last < len(wb.sheets):
+                    a, b = wb.sheets[first][0], wb.sheets[last][0]
+                    pre = ptg.prefix(a if first == last else f"{a}:{b}")
+                elif first == -2:
+                    pre = ""
+            links.append((pre, None))
+        return ptg.Env(True, links=links, names=[n.name for n in wb.names])
 
     def _cell(self, rid: int, f, style: int) -> str:
         """The displayed value of one cell record whose header has been read. A formula shows its cached value."""

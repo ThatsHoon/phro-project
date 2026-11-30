@@ -68,8 +68,8 @@ class Workbook:
 
     A BIFF5 one (`g.ansi` set) reads its cells, its cached formula results and its NOTEs (rw, col, the text's length,
     then its bytes; a NOTE with row 0xFFFF continues the one before it) and its formulas, whose tokens are BIFF5's
-    (`ptg`, the sheets by index); its OBJs are counted under shape (image for a picture), its charts under chart, and
-    a FILEPASS is encrypted."""
+    (`ptg`, the sheets by index, the sheet's own link table); its OBJs are counted under shape (image for a picture),
+    its charts under chart, and a FILEPASS is encrypted."""
 
     def __init__(self, data: bytes, ctx, budget: sheet_grid.Budget, pictures: bool = True):
         self.data, self.ctx, self.budget, self.pictures = data, ctx, budget, pictures
@@ -193,7 +193,8 @@ class Workbook:
             return []
         grid = sheet_grid.Grid(ref.name, self.budget, self.ctx)
         self.cells[i] = grid.cells
-        sh = _Sheet(self._env())
+        env = self._env()
+        sh = _Sheet(replace(env, links=[]) if self.g.ansi else env)
         try:
             self._walk(ref.offset, grid, sh)
         except Exception:
@@ -238,7 +239,7 @@ class Workbook:
         """The sheet's facts in their order: its names, its filter, its validations, its rules, its pivot tables
         (SXVIEW: the range, 16 fields, the lengths of its name and its data name, the name; an SXDI's name is a
         value it shows), its protection. Its tables (FEAT11, FEAT12) follow its names."""
-        grid.fact("Names", *ptg.names((n for n in self.g.names if n.itab == i + 1), sh.env, self.ctx))
+        grid.fact("Names", *ptg.names((n for n in self.g.names if n.itab == i + 1), self._env(), self.ctx))
         for table in sh.tables.values():
             grid.table(*table)
         rng = self._filter_range(i) if sh.filtered else None
@@ -401,6 +402,8 @@ class Workbook:
                 kind = _OBJ5.get(struct.unpack_from("<H", data, off + 4)[0], "shape") if size >= 6 else "shape"
                 if kind:
                     self.ctx.skipped[kind] += 1
+            elif ansi and rid in (biff.EXTERNSHEET, biff.EXTERNNAME):
+                biff.link5(sh.env.links, rid, data[off:off + size], ansi)
             elif rid == _OBJ:
                 obj = struct.unpack_from("<HHHH", data, off)[2:] if size >= 8 and data[off] == 0x15 else None
             elif rid == _TXO:
@@ -579,20 +582,13 @@ class Workbook:
         return row, col
 
     def _env(self) -> ptg.Env:
-        """The workbook's formula tables: a sheet name (a range of them `First:Last`) per XTI, None for one outside
-        the workbook, and the defined names in NAME order; BIFF5's, each sheet's name by index (None for a damaged
-        BOUNDSHEET's) in the code page."""
+        """The workbook's formula tables: the link of each XTI (`biff.links`) and the defined names in NAME order;
+        BIFF5's, each sheet's name by index (None for a damaged BOUNDSHEET's) in the code page and the globals' link
+        table (a sheet's formulas read its own)."""
         if self.g.ansi:
             return ptg.Env(False, sheets=[s.name or None for s in self.g.sheets], biff=5, codec=self.g.ansi,
-                           names=[n.name for n in self.g.names])
-        sheets = []
-        for first, last in zip(self.g.externs, self.g.externs_last):
-            if 0 <= first <= last < len(self.g.sheets):
-                a, b = self.g.sheets[first].name, self.g.sheets[last].name
-                sheets.append(a if first == last else f"{a}:{b}")
-            else:
-                sheets.append(None)
-        return ptg.Env(False, sheets=sheets, names=[n.name for n in self.g.names])
+                           names=[n.name for n in self.g.names], links=self.g.links)
+        return ptg.Env(False, names=[n.name for n in self.g.names], links=biff.links(self.g))
 
     def _txo(self, rec, grid: sheet_grid.Grid) -> str:
         """The text of a TXO record, charged against the sheet characters (past them the sheet is cut, as by a cell).

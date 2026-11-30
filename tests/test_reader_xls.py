@@ -391,7 +391,7 @@ def test_protection_and_external_links():
     doc, _ = book([{"name": "S", "cells": {(0, 0): "x"}, "records": [rec(0x0012, struct.pack("<H", 1))]},
                    {"name": "T", "cells": {(0, 0): "y"}, "records": [rec(0x0012, struct.pack("<H", 0))]}],
                   globals_extra=extra)
-    assert texts(doc.blocks[:2]) == ["External links: [1] C:\\x\\budget.xls",
+    assert texts(doc.blocks[:2]) == ["External links: [1] C\\x\\budget.xls",
                                      "Protected: workbook structure; workbook windows"], doc.blocks[:2]
     assert texts(doc.blocks[2].blocks)[-1] == "Protected: sheet", doc.blocks[2].blocks
     assert texts(doc.blocks[3].blocks) == ["A1: y"], doc.blocks[3].blocks
@@ -677,6 +677,67 @@ def book5(stream):
     blob, _ = cfb_bytes({"Book": stream})
     ctx = Context()
     return xls.parse_compound(blob, ctx), ctx
+
+
+def ext_name(itab, name, flags=0):
+    """A BIFF8 EXTERNNAME: flags, the sheet (one-based in its SUPBOOK, 0 for a book's name), the name, no formula."""
+    return rec(0x0023, struct.pack("<HHH", flags, itab, 0) + bytes([len(name), 0]) + name.encode() + bytes(2))
+
+
+def test_references_outside_the_workbook_read_by_their_link():
+    """A user function (a tFuncVar of 255 whose first argument names it), an XTI to a deleted sheet, an external
+    book's sheets and names (`[1]`, as the External links fact numbers it), an add-in function (a tNameX into the
+    add-in SUPBOOK's EXTERNNAMEs); a DDE link (`server|topic`) holds items, not names, and a user function whose
+    first argument is no name is not read."""
+    supbooks = (rec(0x01AE, struct.pack("<HH", 1, 0x0401))
+                + rec(0x01AE, struct.pack("<HH", 2, 15) + b"\0\x01\x01Cx\x03budget.xls"
+                      + xlstr("Sheet1") + xlstr("Q 2"))
+                + ext_name(0, "Rate") + ext_name(2, "Local")
+                + rec(0x01AE, struct.pack("<HH", 1, 0x3A01)) + ext_name(0, "ISODD")
+                + rec(0x01AE, struct.pack("<HH", 0, 11) + b"\0excel\x03x.xls") + ext_name(0, "A1:B2", flags=0x0002))
+    xti = [(0, -1, -1), (1, 0, 0), (1, 1, 1), (1, -2, -2), (2, -2, -2), (3, -2, -2)]
+    links = rec(0x0017, struct.pack("<H", len(xti)) + b"".join(struct.pack("<Hhh", *x) for x in xti))
+    udf = struct.pack("<BBH", 0x42, 2, 255)
+    forms = [struct.pack("<BHHH", 0x3A, 0, 0, 0xC000), struct.pack("<BHHH", 0x3A, 1, 0, 0xC000),
+             struct.pack("<BHHHHH", 0x3B, 2, 0, 1, 0xC000, 0xC001), struct.pack("<BHHH", 0x39, 3, 1, 0),
+             struct.pack("<BHHH", 0x39, 3, 2, 0), struct.pack("<BHHH", 0x39, 4, 1, 0) + b"\x1e\x01\x00" + udf,
+             struct.pack("<BHH", 0x23, 1, 0) + struct.pack("<BHH", 0x24, 0, 0xC000) + udf,
+             struct.pack("<BHHH", 0x39, 5, 1, 0), struct.pack("<BHH", 0x24, 0, 0xC000) + b"\x1e\x01\x00" + udf]
+    doc, ctx = book([{"name": "S", "records": [fmla(r, 3, f) for r, f in enumerate(forms)]}],
+                    globals_extra=supbooks + links + lbl("MyFunc", b""))
+    assert texts(doc.blocks[:1]) == ["External links: [1] C:\\x\\budget.xls; [2] excel|x.xls"], doc.blocks[:1]
+    assert texts(doc.blocks[1].blocks)[-1] == ("Formulas: D1 =#REF!A1; D2 =[1]Sheet1!A1; D3 ='[1]Q 2'!A1:B2; "
+                                               "D4 =[1]!Rate; D5 ='[1]Q 2'!Local; D6 =ISODD(1); D7 =MyFunc(A1); "
+                                               "D8:D9 =?"), doc.blocks[1].blocks
+    assert ctx.skipped["formula"] == 2, ctx.skipped
+
+
+def test_biff5_references_read_by_the_sheet_link_table():
+    """A BIFF5 sheet's own link table (EXTERNCOUNT, EXTERNSHEETs, EXTERNNAMEs): a 3-D reference to an external
+    sheet by its positive index, one to a deleted sheet, a tNameX to the workbook's name with a sheet, to an
+    external book's global and local names, and to an add-in function."""
+    def sheet5(text):
+        raw = text.encode("latin-1")
+        return rec(0x0017, bytes([len(raw) - (raw[:1] == b"\x03")]) + raw)
+
+    def name5(itab, name):
+        return rec(0x0023, struct.pack("<HHH", 0, itab, 0) + bytes([len(name)]) + name.encode())
+
+    def form5(r, rgce):
+        return rec(0x0006, struct.pack("<HHHdHIH", r, 3, 0, 1.0, 0, 0, len(rgce)) + rgce)
+
+    udf = struct.pack("<BBH", 0x42, 2, 255)
+    table = [rec(0x0016, struct.pack("<H", 4)), sheet5("\x03Sheet2"), sheet5("\x01\x01Dsub\x03[ext.xls]Data"),
+             sheet5("\x01ext.xls"), name5(0, "Glob"), name5(2, "Loc"), sheet5(":"), name5(0, "ISEVEN")]
+    forms = [struct.pack("<Bh8xHHHB", 0x3A, 2, 0, 0, 0, 0), struct.pack("<Bh8xHHHB", 0x3A, -1, 0xFFFF, 0xFFFF, 0, 0),
+             struct.pack("<Bh8xH12x", 0x39, -1, 1), struct.pack("<Bh8xH12x", 0x39, 3, 1),
+             struct.pack("<Bh8xH12x", 0x39, 3, 2), struct.pack("<Bh8xH12x", 0x39, 4, 1) + b"\x1e\x01\x00" + udf]
+    rate = rec(0x0018, struct.pack("<HBBHHH4B", 0, 0, 4, 3, 0, 0, 0, 0, 0, 0) + b"Rate\x1e\x07\x00")
+    doc, ctx = book5(biff5_book(table + [form5(r, f) for r, f in enumerate(forms)], globals_extra=rate))
+    assert texts(doc.blocks[-1].blocks)[-1] == ("Formulas: D1 ='D:\\sub\\[ext.xls]Data'!$A$1; D2 =#REF!$A$1; "
+                                                "D3 =Sheet2!Rate; D4 =ext.xls!Glob; D5 ='D:\\sub\\[ext.xls]Data'!Loc; "
+                                                "D6 =ISEVEN(1)"), doc.blocks[-1].blocks
+    assert not ctx.skipped["formula"], ctx.skipped
 
 
 def test_biff5_book_read_in_its_code_page():
