@@ -13,10 +13,10 @@ sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import reader  # noqa: E402
-from reader import limits  # noqa: E402
+from reader import limits, officeart  # noqa: E402
 from reader.formats import biff, sheet_grid, xls, xls_drawing  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
-from reader.model import Context, Link, NoteRef, Para, Table, Text  # noqa: E402
+from reader.model import Context, Image, Link, NoteRef, Para, Table, Text  # noqa: E402
 from diagram_fix import mermaid_ok  # noqa: E402
 from reader_fix import (biff as rec, biff_chart, biff_workbook, blip_metafile, blip_png,  # noqa: E402
                         cfb_bytes, externsheet, make_cfb, make_xls, oa_container, oa_fbse, oa_group, oa_record,
@@ -802,6 +802,26 @@ def test_biff5_chart_and_objects_counted():
     assert dict(ctx.skipped) == {"chart": 1, "image": 1, "shape": 1}, ctx.skipped
 
 
+DIB = struct.pack("<IHHHH", 12, 1, 1, 1, 24) + b"\x00\x00\xff\x00"  # one red pixel under a BITMAPCOREHEADER
+WMF = struct.pack("<HHHIHIH", 1, 9, 0x300, 12, 1, 3, 0) + struct.pack("<IH", 3, 0)  # a header and the EOF record
+
+
+def imdata(cf, image, env=1):
+    """An IMDATA: the format (2 a metafile, 9 a bitmap, 0x0E native), the environment, the size, the image."""
+    return rec(0x007F, struct.pack("<HHI", cf, env, len(image)) + image)
+
+
+def test_biff5_pictures_read_from_their_imdata():
+    """A BIFF5 picture OBJ is the image of the IMDATA after it: a bitmap as a BMP file, a Windows metafile after its
+    8-byte head; a picture with no IMDATA, or one in the native format, is counted under image."""
+    head = struct.pack("<hhhH", 8, 100, 100, 0)
+    doc, ctx = book5(biff5_book([label5(0, 0, "x"), obj5(8), imdata(9, DIB), obj5(8), imdata(2, head + WMF),
+                                 obj5(8), label5(1, 0, "y"), obj5(8), imdata(0x0E, b"native")]))
+    pics = [b.data for b in doc.blocks[0].blocks if isinstance(b, Image)]
+    assert pics == [officeart.dib_to_bmp(DIB), WMF], pics
+    assert dict(ctx.skipped) == {"image": 2}, ctx.skipped
+
+
 def test_container_denials():
     with tempfile.TemporaryDirectory() as d:
         src = Path(d) / "a.xls"
@@ -1159,6 +1179,16 @@ def b4_sheet(name_cells):
 def b4_label(row, col, text, xf=0):
     raw = text.encode("cp1251")
     return rec(0x0204, struct.pack("<HHHH", row, col, xf, len(raw)) + raw)
+
+
+def test_an_excel_4_picture_is_read_from_its_imdata():
+    """An Excel 4.0 picture OBJ (ot 8) is the image of the IMDATA after it, its CONTINUE joined; a chart OBJ is
+    counted under chart."""
+    body = imdata(9, DIB)[4:]
+    md, meta = old_xls(*b4_sheet([b4_label(0, 0, "cell"), obj5(8), rec(0x007F, body[:6]), rec(0x003C, body[6:]),
+                                  obj5(5)]))
+    assert md.index("cell") < md.index("![1x1](assets/img-001.png)"), md
+    assert meta["unread"] == ["1 chart"], meta["unread"]
 
 
 def test_an_excel_4_worksheet_reads_its_cells_formats_and_notes():

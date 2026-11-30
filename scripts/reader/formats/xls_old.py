@@ -14,19 +14,20 @@ result and BIFF2's recalc byte or the later option flags, an ARRAY's (the range,
 flags) for the cells whose tExp names the FORMULA before it, each behind a count of one byte in BIFF2 and two later; a
 ROW with fDyZero (0x20 at 12) and a COLINFO with bit 0 at 8 hide their rows and columns; a sheet's NAMEs are its names
 fact and what a tName names, unless an EXTERNNAME, which shares their index, is in the stream; a NOTE (row, column,
-length, text; row 0xFFFF continues the one before) is a fact of its sheet; an OBJ is counted as a chart (ot 5), image
-(8) or shape. Chart and macro sheets are not read, a chart counted under chart."""
+length, text; row 0xFFFF continues the one before) is a fact of its sheet; a picture OBJ (ot 8) is the image of the
+IMDATA after it (`xls_drawing.imdata`, its CONTINUEs joined), placed after the sheet's cells; another OBJ is counted as
+a chart (5) or shape. Chart and macro sheets are not read, a chart counted under chart."""
 import struct
 
 from ..limits import ReadError
 from ..model import Doc, Section
 from ..numfmt import code_for
-from . import biff, ptg, sheet_grid
+from . import biff, ptg, sheet_grid, xls_drawing
 
 BOFS = {0x0009: 2, 0x0209: 3, 0x0409: 4}
 _WORKSHEET, _CHART, _WORKBOOK = 0x0010, 0x0020, 0x0100
 _EOF, _CODEPAGE, _DATEMODE, _NOTE, _OBJ, _ROW, _COLINFO = 0x000A, 0x0042, 0x0022, 0x001C, 0x005D, 0x0208, 0x007D
-_SHEETHDR = 0x008F
+_SHEETHDR, _IMDATA = 0x008F, 0x007F
 _FORMAT = {2: 0x001E, 3: 0x001E, 4: 0x041E}
 _XF = {2: 0x0043, 3: 0x0243, 4: 0x0443}
 _FORMULA = {2: 0x0006, 3: 0x0206, 4: 0x0406}
@@ -60,6 +61,9 @@ class _Book:
         self.names: list[str] = []
         self.book = ([], [])  # the workbook's (formats, XF formats)
         self.budget = sheet_grid.Budget()
+        self.found: list = []  # the sheet's pictures: each picture OBJ's IMDATA image, None when not read
+        self.spent = [0, 0]  # image bytes placed, pictures placed (xls_drawing.placed)
+        self.prev = None
 
     def read(self) -> Doc:
         out, kinds, home, grid, own, notes, forms, defs, pending = [], [], 0, None, self.book, [], ([], {}), [], None
@@ -67,6 +71,8 @@ class _Book:
         for rec in biff.Stream(data, self.ctx).records(0):
             rid, off, size = rec.id, rec.off, rec.size
             body = data[off:off + size]
+            if rid == _IMDATA:
+                body += b"".join(data[o:o + n] for o, n in rec.conts)
             if rid in BOFS:
                 kind = struct.unpack_from("<H", body, 2)[0] if size >= 4 else None
                 if grid is not None or kind == _CHART:
@@ -74,7 +80,7 @@ class _Book:
                 elif kind == _WORKSHEET and kinds in ([], [_WORKBOOK]):
                     name = self.names[len(out)] if len(out) < len(self.names) else f"Sheet{len(out) + 1}"
                     grid, own = sheet_grid.Grid(name, self.budget, self.ctx), ([], [])
-                    notes, forms, defs = [], ([], {}), []
+                    notes, forms, defs, self.found = [], ([], {}), [], []
                     home, pending = len(kinds) + 1, None
                 kinds.append(kind)
                 continue
@@ -91,6 +97,7 @@ class _Book:
                 pending = self._record(rid, body, own, grid, notes, forms, defs, pending)
             except (ValueError, struct.error, IndexError):
                 self.ctx.skipped["record"] += 1
+            self.prev = rid
         if not out:
             raise ReadError("damaged", "no readable sheets")
         return Doc(blocks=out)
@@ -103,7 +110,8 @@ class _Book:
         grid.fact("Names", *ptg.names((d for d in defs if d), env, self.ctx))
         if notes:
             grid.fact("Notes", [(f"{sheet_grid.address(r, c)}: {t}", False) for r, c, t in notes])
-        out.append(Section("sheet", grid.name, blocks=grid.sheet_blocks()))
+        out.append(Section("sheet", grid.name,
+                           blocks=grid.sheet_blocks() + xls_drawing.placed(self.found, self.spent, self.ctx)))
 
     def _record(self, rid, body, own, grid, notes, forms, defs, pending):
         """One record of a workbook's globals or a worksheet; the (row, col, format) of a formula waiting for its
@@ -160,7 +168,14 @@ class _Book:
             elif notes:
                 notes[-1] = notes[-1][:2] + (notes[-1][2] + text,)
         elif rid == _OBJ:
-            self.ctx.skipped[_OBJECTS.get(struct.unpack_from("<H", body, 4)[0], "shape")] += 1
+            kind = _OBJECTS.get(struct.unpack_from("<H", body, 4)[0], "shape")
+            if kind == "image":
+                self.found.append(None)
+            else:
+                self.ctx.skipped[kind] += 1
+        elif rid == _IMDATA:
+            if self.prev == _OBJ and self.found and self.found[-1] is None:
+                self.found[-1] = xls_drawing.imdata(body)
         elif rid == _ROW and v > 2:
             if struct.unpack_from("<H", body, 12)[0] & 0x20:
                 grid.hide_row(struct.unpack_from("<H", body)[0])

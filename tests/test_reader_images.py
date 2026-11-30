@@ -94,6 +94,19 @@ def test_bmp1_bit_palette():
     assert zlib.decompress(idat_of(png)) == b"\x00\x00\x00\x00\xff\xff\xff"
 
 
+def test_bmp_core_header_and_its_three_byte_palette():
+    """An OS/2 bitmap (BITMAPCOREHEADER: 12 bytes, u16 width and height) and its RGBTRIPLE palette."""
+    def core(w, h, bpp, pixels, palette=b""):
+        head = struct.pack("<IHHHH", 12, w, h, 1, bpp)
+        off = 14 + 12 + len(palette)
+        return b"BM" + struct.pack("<IHHI", off + len(pixels), 0, 0, off) + head + palette + pixels
+    png = images.bmp_to_png(core(1, 1, 24, b"\x00\x00\xff\x00"))
+    assert zlib.decompress(idat_of(png)) == b"\x00\xff\x00\x00", png
+    png = images.bmp_to_png(core(2, 1, 1, b"\x40\x00\x00\x00", palette=b"\x00\x00\x00" + b"\x01\x02\x03"))
+    assert zlib.decompress(idat_of(png)) == b"\x00\x00\x00\x00\x03\x02\x01", png
+    assert images.pixel_size(core(3, 2, 24, bytes(24))) == (3, 2)
+
+
 def test_bmp16_bitfields():
     masks = struct.pack("<III", 0xF800, 0x07E0, 0x001F)
     png = images.bmp_to_png(bmp(1, 1, 16, b"\x00\xf8\x00\x00", masks=masks, comp=3))

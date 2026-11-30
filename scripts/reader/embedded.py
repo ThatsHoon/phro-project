@@ -6,11 +6,10 @@ from them is a stream that cannot be read). What comes back is what the object s
 
   * ("equation", TeX, lost): an `Equation Native` stream through mtef.native_tex (`lost` as mtef names it), or an
     OpenDocument formula package (its StarMath annotation, else its text);
-  * ("table", [Table, ...], frozenset()): a `Workbook` or `Book` stream through xls_embedded.blocks (the active
-    sheet, a chart, an MS Graph datasheet); an OOXML workbook's active sheet; an OpenDocument chart package (one
-    Table under its chart caption) or spreadsheet package (its first sheet). Only tables are kept, a lone cell or
-    line as a 1x1 Table, so a caller counts and places them one way; a sheet's are captioned as its own
-    (`sheet_tables`);
+  * ("table", [Table, ...], frozenset()): a `Workbook` or `Book` stream through xls_embedded.blocks (the active sheet, a
+    chart, an MS Graph datasheet); an OOXML workbook's active sheet (an .xlsb's too); an OpenDocument chart package (one
+    Table under its chart caption) or spreadsheet package (its first sheet). Only tables are kept, a lone cell or line
+    as a 1x1 Table, so a caller counts and places them one way; a sheet's are captioned as its own (`sheet_tables`);
   * ("chart", [], frozenset()): a workbook or MS Graph object that gave no table. Its reads leave no count and no
     warning behind: the caller counts the chart where it shows the preview;
   * ("document", [Quote], frozenset()): a Word document (an OOXML package, or a compound file's WordDocument stream),
@@ -490,10 +489,10 @@ def _odf(pkg, ctx):
 
 
 def _ooxml(pkg, ctx):
-    from .formats import ooxml, ooxml_base, ooxml_sheets, ooxml_slides, ooxml_word
+    from .formats import ooxml, ooxml_base, ooxml_sheets, ooxml_slides, ooxml_word, xlsb
     part = ooxml._main_part(pkg)
-    root, _ = ooxml_base.load(pkg, part)
-    kind = ooxml_base.local(root.tag)
+    binary = part.lower().endswith(".bin")  # an .xlsb's workbook.bin
+    kind = "workbook" if binary else ooxml_base.local(ooxml_base.load(pkg, part)[0].tag)
     if kind in ("document", "presentation"):
         parse, what = ((ooxml_word.parse_word, "Word document") if kind == "document" else
                        (ooxml_slides.parse_slides, "PowerPoint presentation"))
@@ -507,5 +506,5 @@ def _ooxml(pkg, ctx):
     own = of(ctx).inner()
     ooxml_base.macros(pkg, own)
     _macros(own, ctx, "Excel workbook")
-    sec, notes = ooxml_sheets.active_sheet(pkg, part, own)
+    sec, notes = xlsb.active_sheet(pkg, own) if binary else ooxml_sheets.active_sheet(pkg, part, own)
     return _shown(sheet_tables(sec.blocks, sec.title) if sec is not None else [], own, ctx, notes)

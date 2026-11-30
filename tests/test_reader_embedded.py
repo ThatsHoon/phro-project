@@ -1,6 +1,7 @@
 """Tests for reader.embedded: one dispatcher for the objects a document embeds."""
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
@@ -10,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from reader import embedded, images, limits  # noqa: E402  (ModuleNotFoundError before embedded.py exists)
 from reader.formats import hwp_chart, sheet_grid  # noqa: E402
 from reader.model import Context, Equation, Table, Text  # noqa: E402
-from reader_fix import (XLSX_SML, cfb_bytes, comp_obj, encrypt_xls, eq_native, excel_object, make_xlsx,  # noqa: E402
-                        make_zip, msgraph_object, xlsx_cell, xlsx_row)
+from reader_fix import (XLSX_SML, biff12, cfb_bytes, comp_obj, encrypt_xls, eq_native, excel_object,  # noqa: E402
+                        make_xlsb, make_xlsx, make_zip, msgraph_object, xlsb_bundle, xlsx_cell, xlsx_row)
 import test_reader_doc_objects as in_doc  # noqa: E402
 import test_reader_docm as in_docm  # noqa: E402
 import test_reader_odt as odt  # noqa: E402
@@ -55,6 +56,26 @@ def test_xlsx_gives_its_active_sheets_tables():
     assert got[0] == "table" and cells(got[1]) == [["Item", "Qty"], ["Pen", "3"]] and not ctx.skipped, (got, ctx.skipped)
     got, _ = read(workbook(active=1))
     assert got[0] == "table" and cells(got[1]) == [["Other", "9"]], got
+
+
+def binary_workbook(active=None, states=(0, 0)):
+    """An .xlsb package's bytes: sheets Data and Second (states `states`), BrtBookView's itabCur `active`."""
+    sheets = [{"name": "Data", "state": states[0], "cells": {(0, 0): "Item", (0, 1): "Qty", (1, 0): "Pen", (1, 1): 3}},
+              {"name": "Second", "state": states[1], "cells": {(0, 0): "Other", (0, 1): 9}}]
+    records = [xlsb_bundle(sh["name"], f"rId{i + 1}", sh["state"], i + 1) for i, sh in enumerate(sheets)]
+    if active is not None:
+        records.append(biff12(158, struct.pack("<iiIIIII", 0, 0, 9000, 6000, 600, 0, active) + b"\x78"))
+    with tempfile.TemporaryDirectory() as d:
+        make_xlsb(Path(d) / "b.xlsb", sheets, workbook_records=records)
+        return (Path(d) / "b.xlsb").read_bytes()
+
+
+def test_xlsb_gives_its_active_sheets_tables():
+    """An embedded .xlsb shows its active sheet (BrtBookView's itabCur), its first shown one when that is hidden."""
+    for active, states, want in ((None, (0, 0), [["Item", "Qty"], ["Pen", "3"]]), (1, (0, 0), [["Other", "9"]]),
+                                 (1, (0, 1), [["Item", "Qty"], ["Pen", "3"]]), (0, (2, 0), [["Other", "9"]])):
+        got, ctx = read(binary_workbook(active, states))
+        assert got[0] == "table" and cells(got[1]) == want and not ctx.skipped, (active, states, got, ctx.skipped)
 
 
 def test_odf_chart_and_formula_packages():

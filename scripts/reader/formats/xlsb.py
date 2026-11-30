@@ -19,7 +19,8 @@ table part's BrtBeginList), its autofilter (BrtBeginAFilter and its columns' fil
 line per conditional format rule (BrtBeginConditionalFormatting, BrtBeginCFRule), its pivot tables (each pivot table
 part with its cache definition, as `_pivot` reads them) and its protection (BrtSheetProtection). A BrtHLink links its
 cells; a comments part's BrtBeginComment and BrtCommentText become notes on their cells, with their BrtCommentAuthor. A
-VBA project is named, never read.
+VBA project is named, never read. An embedded workbook shows its active sheet (`active_sheet`: BrtBookView's itabCur,
+[MS-XLSB] 2.4.301), its first shown one when that one is hidden.
 """
 import re
 import struct
@@ -49,6 +50,7 @@ BRT_SST_ITEM = 19
 BRT_FMT = 44
 BRT_XF = 47
 BRT_WB_PROP = 153
+BRT_BOOK_VIEW = 158
 BRT_BUNDLE_SH = 156
 BRT_BEGIN_CELL_XFS = 617
 BRT_END_CELL_XFS = 618
@@ -95,6 +97,7 @@ class _Wb:
         self.rels: dict = {}
         self.externals: list[str] = []
         self.protect: list[tuple[str, bool]] = []
+        self.active: int | None = None  # the first BrtBookView's itabCur: the sheet Excel shows
 
 
 def _check_container(path) -> str | None:
@@ -160,6 +163,8 @@ def _workbook(pkg, part, rels, wb, ctx):
         try:
             if rid == BRT_WB_PROP:
                 wb.date1904 = biff12.Fields(data, off, size).u32() & 1 != 0
+            elif rid == BRT_BOOK_VIEW and wb.active is None and size >= 28:
+                wb.active = struct.unpack_from("<I", data, off + 24)[0]
             elif rid in (BRT_SUP_BOOK_SRC, BRT_SUP_SELF, BRT_SUP_SAME, BRT_SUP_ADDIN):
                 wb.supbooks.append(rid == BRT_SUP_SELF)
                 if rid == BRT_SUP_BOOK_SRC:
@@ -345,9 +350,12 @@ class _Sheets:
         self.ctx.skipped["link"] += 1
         return None
 
-    def sections(self) -> list:
+    def sections(self, only: int | None = None) -> list:
+        """The sections of the sheets read, of sheet `only` (its index) alone when given."""
         read = []
         for no, (name, part, state) in enumerate(self.wb.sheets, 1):
+            if only is not None and no - 1 != only:
+                continue
             if self.ctx.late():
                 break
             blocks = None  # stays None when the guard swallows an error, so the check below is real
@@ -800,6 +808,21 @@ def _sqrfx(f) -> list:
     n = f.u32()
     n = 0 if n == 0xFFFFFFFF else min(n, f.left() // 16)
     return [_rfx(f) for _ in range(n)]
+
+
+def active_sheet(pkg, ctx) -> tuple:
+    """The Section of the open package's active sheet, of its first shown sheet when that one is hidden or not in the
+    list, and its notes: what an embedded workbook shows, the only sheet of it that is read. (None, {}) when none is
+    shown."""
+    wb = read_workbook(pkg, ctx)
+    at = wb.active or 0
+    if not (at < len(wb.sheets) and wb.sheets[at][2] == 0):
+        at = next((k for k, s in enumerate(wb.sheets) if s[2] == 0), None)
+    if at is None:
+        return None, {}
+    sheets = _Sheets(pkg, wb, ctx)
+    secs = sheets.sections(at)
+    return (secs[0] if secs else None), sheets.notes
 
 
 def parse(path, ctx) -> Doc:
