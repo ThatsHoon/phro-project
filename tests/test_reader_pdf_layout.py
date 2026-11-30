@@ -210,6 +210,15 @@ def test_joined_line_has_the_size_of_most_of_its_text():
     assert len(got) == 1 and got[0].size == 10.0, got
 
 
+def test_line_of_fragments_has_the_size_of_most_of_its_text():
+    frags, x = [], 72.0
+    for text, size in (("a body piece ", 10), ("A Larger Title ", 20), ("another piece", 10)):
+        frags.append(frag(text, x, 700, size=size))
+        x += len(text) * size * 0.5
+    got = L.lines(numbered(frags))
+    assert len(got) == 1 and got[0].size == 10, [(ln.text, ln.size) for ln in got]
+
+
 def test_joined_line_keeps_the_space_its_piece_ended_with():
     """A large number on its own baseline cuts a heading's words into two lines, which are joined again: the space
     the first piece's last fragment ends with stays, though the next piece starts under a space's width after it (a
