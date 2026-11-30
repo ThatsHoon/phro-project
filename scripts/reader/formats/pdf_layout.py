@@ -919,8 +919,9 @@ def _is_hangul(ch: str) -> bool:
     return "가" <= ch <= "힣"
 
 
-def _join_parts(left: str, right: str, model) -> Tuple[bool, str]:
-    """(drop the hyphen ending `left`, the separator between the two)."""
+def _join_parts(left: str, right: str, model, spaced=False) -> Tuple[bool, str]:
+    """(drop the hyphen ending `left`, the separator between the two). `spaced`: the line of
+    `left` ended with a space, which the text leaves out."""
     if not left or not right or left[-1].isspace() or right[0].isspace():
         return False, ""
     a, b = left[-1], right[0]
@@ -929,14 +930,16 @@ def _join_parts(left: str, right: str, model) -> Tuple[bool, str]:
     if _is_han_kana(a) and _is_han_kana(b):
         return False, ""
     if _is_hangul(a) and _is_hangul(b):
-        return False, " " if model.joins_with_space(a, b) else ""
+        return False, " " if spaced or model.joins_with_space(a, b) else ""
     return False, " "
 
 
-def join_break(left: str, right: str, model) -> str:
+def join_break(left: str, right: str, model, spaced=False) -> str:
     """Two lines as one text: a hyphen before a lowercase letter is dropped, Han and Kana join
-    bare, Hangul joins as the spacing model says, anything else takes one space."""
-    drop, sep = _join_parts(left, right, model)
+    bare, Hangul joins with a space after a line that ended with one (`spaced`: a Hangul word
+    processor keeps the space where it breaks a line between words, and none inside a word),
+    else as the spacing model says, anything else takes one space."""
+    drop, sep = _join_parts(left, right, model, spaced)
     return (left[:-1] if drop else left) + sep + right
 
 
@@ -1076,9 +1079,10 @@ def _ended(prev, ln, right) -> bool:
 def _joined(group, model) -> list:
     """The lines of one block as inlines, joined by `join_break`; a run with a url is a Link."""
     runs: List[Tuple[str, str]] = []
+    prev = None
     for ln in group:
         if runs:
-            drop, sep = _join_parts(runs[-1][0], ln.text, model)
+            drop, sep = _join_parts(runs[-1][0], ln.text, model, prev.spaced)
             if drop:
                 t, u = runs.pop()
                 if t[:-1]:
@@ -1086,6 +1090,7 @@ def _joined(group, model) -> list:
             if sep:
                 runs.append((sep, ""))
         runs.extend(ln.runs)
+        prev = ln
     merged: List[Tuple[str, str]] = []
     for t, u in runs:
         if merged and merged[-1][1] == u:

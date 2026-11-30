@@ -113,6 +113,18 @@ def test_join_hangul_model():
     assert L.join_break("국가안", "보장", m) == "국가안보장"
 
 
+def test_hangul_line_ending_with_a_space_joins_with_one():
+    """A Hangul word processor that breaks a line between words leaves the space at the line's end; one that breaks
+    inside a word leaves none, and the model decides (a pdf from Hangul, 301936fe18: `총괄책임자 내지 / 업무담당의`)."""
+    m = L.SpacingModel(prior=0.25, pairs={"지업": 0.07, "안보": 0.5})
+    fr = numbered([frag("총괄책임자 ", 72, 700, width=60.0), frag("내지 ", 132, 700, width=24.0),
+                   frag("업무담당의 협조", 72, 686), frag("국가안", 72, 660), frag("보장", 72, 646)])
+    lns = L.lines(fr)
+    assert lns[0].spaced and not lns[2].spaced, lns
+    assert [para_text(p) for p in L.paragraphs(lns[:2], m)] == ["총괄책임자 내지 업무담당의 협조"]
+    assert [para_text(p) for p in L.paragraphs(lns[2:], m)] == ["국가안보장"]
+
+
 def test_spacing_table_loads():
     m = L.load_model()
     assert 0 < m.prior < 1 and len(m.pairs) > 1000
