@@ -99,6 +99,7 @@ FIGURE_LINE = 0.5           # lines of prose this share of a figure's width wide
 FIGURE_ADVANCE = 1.0        # ems a char of a line of prose advances at most (spread labels advance more)
 FIGURE_SMALL = 4.0          # points under which a line is no prose: text nobody reads on the page (a miniature)
 FIGURE_CHARS = 20           # chars a line of prose holds at least when narrower than FIGURE_LINE (a column's line)
+FIGURE_SHADE = 0.75         # share of a group's pieces drawn by shading under text that makes it a table's fills
 TAG_COVER = 0.8             # share of a page's visible chars in tagged blocks that makes the page read by its tags
 TINY_PT = 1.0               # text under this size is hidden ("tiny")
 IMAGE_MIN_PX = 32           # images under this many pixels a side are left out, uncounted
@@ -272,17 +273,24 @@ def _holds_text(frags, box) -> bool:
     return False
 
 
+def _within(a, b) -> bool:
+    return b[0] <= a[0] and b[1] <= a[1] and a[2] <= b[2] and a[3] <= b[3]
+
+
 def _figure_boxes(marks, page, tables, lines) -> list:
     """The boxes of the page's vector figures among its path `marks` (pdf_tables.PathCollector.marks, in the frame of
     `page`), largest first. The paths that gave no rule, but for one covering FIGURE_WHOLE of the page (a background)
     and one inside a ruled table (`tables`, boxes, grown by pdf_tables.TOLERANCE: the squares a table's joints are
     filled with), are grouped where they lie within a FIGURE_CELL of one another or of one rule outside the ruled tables
     (`_groups_of`: a chart's bars meet on its axis); a group, with the pieces of the rules inside its box that lie in no
-    ruled table, is a figure by `_is_figure`. Groups whose boxes overlap are one figure when their union is one too.
-    When no group is a figure, or more than FIGURES_PAGE are, the union of all the paths is tried as one (scattered
-    marks that make a drawing together)."""
-    def within(a, b):
-        return b[0] <= a[0] and b[1] <= a[1] and a[2] <= b[2] and a[3] <= b[3]
+    ruled table, is a figure by `_is_figure` unless it is a table's fills (FIGURE_SHADE of its pieces shading under
+    text and none of its rules loose, `_shading`: a ruleless table's row and cell fills, a text box's) or decor (panels
+    and lines alone, a line pdf_tables.TOLERANCE thin and FIGURE_CELL long at least, the lines half the pieces in its
+    box or more, with no text in its box: a band over a dotted line).
+    Groups whose boxes overlap are one figure when their union is one too. When no group is a figure, or more than
+    FIGURES_PAGE are, the union of all the paths is tried as one (scattered marks that make a drawing together), its
+    loose rules those that reach into its box."""
+    within = _within
 
     def union(a, b):
         return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
@@ -291,18 +299,37 @@ def _figure_boxes(marks, page, tables, lines) -> list:
         return pieces + sum(n for b, n in ruled if within(b, box))
     grown = [(t[0] - pdf_tables.TOLERANCE, t[1] - pdf_tables.TOLERANCE, t[2] + pdf_tables.TOLERANCE,
               t[3] + pdf_tables.TOLERANCE) for t in tables]
-    paths = [(b, n, rule) for b, n, rule in marks
+    paths = [(b, n, rule, panel) for b, n, rule, panel in marks
              if _cover(b, page) < limits.FIGURE_WHOLE and not any(within(b, t) for t in (tables if rule else grown))]
-    if not any(not rule for _b, _n, rule in paths):
+    if not any(not rule for _b, _n, rule, _p in paths):
         return []
-    ruled = [(b, n) for b, n, rule in marks if rule and not any(within(b, t) for t in tables)]
+    ruled = [(b, n) for b, n, rule, _p in marks if rule and not any(within(b, t) for t in tables)]
     lines = [((ln.box[0] + ln.box[2]) / 2, (ln.box[1] + ln.box[3]) / 2, len(ln.text), ln.box[2] - ln.box[0],
               ln.size >= FIGURE_SMALL and ln.box[2] - ln.box[0] <= FIGURE_ADVANCE * ln.size * len(ln.text))
              for ln in lines]
+    flags = _shading(paths, lines, page)
+    flat = pdf_tables.TOLERANCE
+
+    def drawing(members, everywhere):
+        box, pieces, shaded, bare, thin = None, 0, 0, True, 0
+        for i in members:
+            b, n, rule, panel = paths[i]
+            if not rule:
+                box, pieces, shaded = b if box is None else union(box, b), pieces + n, shaded + n * flags[i]
+                line = min(b[2] - b[0], b[3] - b[1]) <= flat and max(b[2] - b[0], b[3] - b[1]) >= FIGURE_CELL
+                bare, thin = bare and (panel or line), thin + n * line
+        loose = any(flags[i] and paths[i][2] and (not everywhere or _meets(paths[i][0], box)) for i in members)
+        if not loose and shaded >= FIGURE_SHADE * pieces:
+            return None
+        if bare and 2 * thin >= whole(box, pieces) and not any(
+                box[0] <= x <= box[2] and box[1] <= y <= box[3] for x, y, *_ in lines):
+            return None
+        return box, pieces
     found = []
-    for box, pieces in _groups_of(paths, page):
-        if _cover(box, page) >= FIGURE_COVER and _is_figure(box, whole(box, pieces), page, lines):
-            found.append((box, pieces))
+    for members in _groups_of(paths, page):
+        got = drawing(members, False)
+        if got and _cover(got[0], page) >= FIGURE_COVER and _is_figure(got[0], whole(*got), page, lines):
+            found.append(got)
     merged, left = True, FIGURE_WORK
     while merged:
         merged = False
@@ -324,11 +351,100 @@ def _figure_boxes(marks, page, tables, lines) -> list:
     found = [box for box, _n in found]
     if found and len(found) <= FIGURES_PAGE:
         return sorted(found, key=lambda f: -(f[2] - f[0]) * (f[3] - f[1]))
-    box, pieces = None, 0
-    for b, n, rule in paths:
-        if not rule:
-            box, pieces = b if box is None else union(box, b), pieces + n
-    return [box] if _is_figure(box, whole(box, pieces), page, lines) else []
+    got = drawing(range(len(paths)), True)
+    return [got[0]] if got and _is_figure(got[0], whole(*got), page, lines) else []
+
+
+def _meets(a, b) -> bool:
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def _shading(paths, lines, page) -> list:
+    """Per path of `paths` ((box, pieces, rule, panel) each): for one that gave no rule, whether it is shading under
+    text; for a rule, whether it is loose, on the sides of no shading (`_lining`: a connector, a chart's grid or
+    series). Shading is a panel that a line of `lines` (as `_figure_boxes` gives them) runs over, its middle height
+    inside the panel and its run across reaching in, or that shares a whole side with such a panel, through others
+    like it (the cells of one table), and that holds no path but shading, panels of its own box and rules on its sides.
+    Panels are judged smallest first within FIGURE_WORK grid cells and lines looked at; past them a panel is no
+    shading, and every rule is loose once the work is spent."""
+    rows = defaultdict(list)
+    for x, y, _n, width, _set in lines:
+        rows[_cell(x, y, page)[1]].append((y, x - width / 2, x + width / 2))
+    at = defaultdict(list)
+    for i, (b, _n, _rule, _p) in enumerate(paths):
+        at[_cell((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, page)].append(i)
+    panels = [i for i, p in enumerate(paths) if p[3] and not p[2]]
+    under, left = set(), FIGURE_WORK
+    for i in panels:
+        b = paths[i][0]
+        y0, y1 = _cell(b[0], b[1], page)[1], _cell(b[2], b[3], page)[1]
+        for row in range(y0, y1 + 1):
+            for y, a, z in rows.get(row, ()):
+                left -= 1
+                if b[1] <= y <= b[3] and a < b[2] and b[0] < z:
+                    under.add(i)
+                    break
+            if i in under or left < 0:
+                break
+        if left < 0:
+            break
+    sides, parent = {}, {i: i for i in panels}
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in panels:
+        x0, y0, x1, y1 = (round(2 * v) for v in paths[i][0])
+        for key, own in ((("x", x0, y0, y1), False), (("x", x1, y0, y1), True),
+                         (("y", y0, x0, x1), False), (("y", y1, x0, x1), True)):
+            j = sides.get((key, not own))
+            if j is not None:
+                parent[root(i)] = root(j)
+            sides.setdefault((key, own), i)
+    near = {root(i) for i in under}
+    shade = [False] * len(paths)
+    for i in sorted((i for i in panels if root(i) in near), key=lambda i: _area(paths[i][0])):
+        b = paths[i][0]
+        (x0, y0), (x1, y1) = _cell(b[0], b[1], page), _cell(b[2], b[3], page)
+        left -= (x1 - x0 + 1) * (y1 - y0 + 1)
+        if left < 0:
+            break
+        shade[i] = not any(
+            j != i and not shade[j] and not (paths[j][3] and paths[j][0] == b) and _within(paths[j][0], b)
+            and not (paths[j][2] and _lining(paths[j][0], b))
+            for cx in range(x0, x1 + 1) for cy in range(y0, y1 + 1) for j in at.get((cx, cy), ()))
+    sides = defaultdict(list)
+    for i in panels:
+        if shade[i]:
+            b = paths[i][0]
+            (x0, y0), (x1, y1) = _cell(b[0], b[1], page), _cell(b[2], b[3], page)
+            left -= 2 * (x1 - x0 + y1 - y0) + 1
+            if left < 0:
+                break
+            for c in ({(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)}
+                      | {(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)}
+                      | {_cell((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, page)}):
+                sides[c].append(i)
+    for j, (r, _n, rule, _p) in enumerate(paths):
+        if rule:
+            cx, cy = _cell((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, page)
+            shade[j] = left < 0 or not any(_lining(r, paths[i][0]) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                                           for i in sides.get((cx + dx, cy + dy), ()))
+    return shade
+
+
+def _lining(r, b) -> bool:
+    """Whether a rule's box `r` lies on the sides of the box `b`, within twice pdf_tables.TOLERANCE: its frame, drawn
+    on it or just inside, or a line along one of its edges (a cell's border, where a chart's grid and series cross the
+    panel inside)."""
+    t = 2 * pdf_tables.TOLERANCE
+    if all(abs(u - v) <= t for u, v in zip(r, b)):
+        return True
+    if r[3] - r[1] <= t and (abs(r[1] - b[1]) <= t or abs(r[3] - b[3]) <= t):
+        return True
+    return r[2] - r[0] <= t and (abs(r[0] - b[0]) <= t or abs(r[2] - b[2]) <= t)
 
 
 def _cell(x, y, page):
@@ -355,10 +471,9 @@ def _is_figure(box, pieces, page, lines) -> bool:
 
 
 def _groups_of(paths, page) -> list:
-    """(box, pieces) of each group of `paths` ((box, pieces, rule) each) that holds a path that is no rule: its box
-    and pieces are those of its paths that are no rules. Two paths
-    are in one group when their boxes, laid on a grid of FIGURE_CELL points, share a cell or hold neighbouring ones;
-    a rule, and a path of up to FIGURE_RING pieces (a frame), lies on the cells of its box's edge alone. The cells
+    """The indexes into `paths` ((box, pieces, rule, panel) each) of each group that holds a path that is no rule. Two
+    paths are in one group when their boxes, laid on a grid of FIGURE_CELL points, share a cell or hold neighbouring
+    ones; a rule, and a path of up to FIGURE_RING pieces (a frame), lies on the cells of its box's edge alone. The cells
     of all the boxes are at most FIGURE_WORK; past them the paths left make one group."""
     parent = list(range(len(paths)))
 
@@ -368,7 +483,7 @@ def _groups_of(paths, page) -> list:
             i = parent[i]
         return i
     owner, left, rest = {}, FIGURE_WORK, None
-    for i, (b, n, rule) in enumerate(paths):
+    for i, (b, n, rule, _s) in enumerate(paths):
         (x0, y0), (x1, y1) = _cell(b[0], b[1], page), _cell(b[2], b[3], page)
         ring = (rule or n <= FIGURE_RING) and x1 - x0 > 1 and y1 - y0 > 1
         left -= 2 * (x1 - x0 + y1 - y0) if ring else (x1 - x0 + 1) * (y1 - y0 + 1)
@@ -390,14 +505,10 @@ def _groups_of(paths, page) -> list:
             j = owner.get(near)
             if j is not None and root(i) != root(j):
                 parent[root(i)] = root(j)
-    groups = {}
-    for i, (b, n, rule) in enumerate(paths):
-        if rule:
-            continue
-        got = groups.get(root(i))
-        groups[root(i)] = (b, n) if got is None else (
-            (min(got[0][0], b[0]), min(got[0][1], b[1]), max(got[0][2], b[2]), max(got[0][3], b[3])), got[1] + n)
-    return list(groups.values())
+    groups = defaultdict(list)
+    for i in range(len(paths)):
+        groups[root(i)].append(i)
+    return [m for m in groups.values() if any(not paths[i][2] for i in m)]
 
 
 def _middle(box, turn, crop) -> float:
@@ -823,7 +934,7 @@ class _Reader:
             keep.links = state["links"]
             return
         crop, view = pd.box, keep.view
-        marks = [(_view_box(box, turn, crop), pieces, rule) for box, pieces, rule in pd.marks]
+        marks = [(_view_box(box, turn, crop), pieces, rule, panel) for box, pieces, rule, panel in pd.marks]
         for box in _figure_boxes(marks, view, state.get("tables", ()), keep.lines):
             if self._figure(pd, turn, keep, box):
                 break

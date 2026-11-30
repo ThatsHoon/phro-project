@@ -4,7 +4,8 @@ Segment and PathCollector follow dochan 1.21.0 pdf/paths.py (MIT). A collector k
 subpath's bounding box and edges, and at a paint operator gives out the horizontal and
 vertical rules: every edge of a stroke, and the long edges of a thin filled subpath (a
 rectangle drawn as a line). It also keeps a mark of each painted path, its box, the pieces it
-draws and whether it gave a rule, from which pdf.py finds the vector figures of the page.
+draws, whether it gave a rule and whether it is a panel (a fill alone of rectangles, their corners
+rounded or not), from which pdf.py finds the vector figures of the page.
 
 A page holds at most PDF_SEGMENTS segments; past it the rest are ignored and not counted.
 
@@ -103,6 +104,10 @@ class _Subpath:
     def thin(self) -> bool:
         return min(self.x1 - self.x0, self.y1 - self.y0) <= _THIN
 
+    @property
+    def square(self) -> bool:
+        return len(self.edges) == 4 and self.pieces <= 8
+
 
 class PathCollector:
     """Collects subpaths and, at each paint operator, gives out the rules."""
@@ -118,22 +123,22 @@ class PathCollector:
         self._overflow = False
         self._point = None
         self._start = None
-        self.marks: List[tuple] = []  # (box, pieces, rule) of each painted path
+        self.marks: List[tuple] = []  # (box, pieces, rule, panel) of each painted path
 
     def add_marks(self, marks) -> None:
         """Add the marks of a form drawn inside this page."""
-        for box, pieces, rule in marks:
-            self._mark(box, pieces, rule)
+        for box, pieces, rule, panel in marks:
+            self._mark(box, pieces, rule, panel)
 
-    def _mark(self, box, pieces: int, rule: bool) -> None:
-        """One painted path: its box, the line and curve pieces it draws, whether it gave a rule.
-        Past PDF_SEGMENTS marks each further one is merged into the last."""
+    def _mark(self, box, pieces: int, rule: bool, panel: bool) -> None:
+        """One painted path: its box, the line and curve pieces it draws, whether it gave a rule, whether it is a
+        panel. Past PDF_SEGMENTS marks each further one is merged into the last."""
         if len(self.marks) < PDF_SEGMENTS:
-            self.marks.append((tuple(box), pieces, rule))
+            self.marks.append((tuple(box), pieces, rule, panel))
             return
-        a, n, r = self.marks[-1]
+        a, n, r, q = self.marks[-1]
         self.marks[-1] = ((min(a[0], box[0]), min(a[1], box[1]), max(a[2], box[2]), max(a[3], box[3])),
-                          n + pieces, r and rule)
+                          n + pieces, r and rule, q and panel)
 
     def _move(self, point) -> None:
         if len(self._groups) < PDF_SEGMENTS:
@@ -252,7 +257,8 @@ class PathCollector:
         if drawn:
             self._mark((min(g.x0 for g in drawn), min(g.y0 for g in drawn),
                         max(g.x1 for g in drawn), max(g.y1 for g in drawn)),
-                       sum(g.pieces for g in drawn), capped or len(self.segments) > before)
+                       sum(g.pieces for g in drawn), capped or len(self.segments) > before,
+                       not stroke and all(g.square for g in drawn))
 
 
 # ---- tables from the rules

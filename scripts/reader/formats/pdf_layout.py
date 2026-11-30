@@ -180,7 +180,7 @@ class PageData:
     """Everything the reader takes from one page.
 
     `box` is the crop box in page space; `short` the sub-1-unit rule pieces kept for the
-    short-dash supplement; `marks` are (box, pieces, rule) of the painted paths
+    short-dash supplement; `marks` are (box, pieces, rule, panel) of the painted paths
     (`pdf_tables.PathCollector.marks`); `links` is
     [(box, url)], `fields` [(label, value, hidden, box or None)]; `cut` counts what a cap dropped; `render` is
     (box, dpi) -> png bytes or None; `unmapped` counts the glyphs dropped for having no Unicode.
