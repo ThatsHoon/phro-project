@@ -7,7 +7,8 @@ only counted. A row or column whose `table:visibility` is collapse or filter is 
 header row; a span is a merge, its covered cells passed over. A `table:formula` (OpenFormula, read as A1 text by `_of`)
 goes to the sheet's formulas paragraph once a copy (a repeated one read again for each, charged to
 FORMULA_COPY_CHARS, unless it holds no relative reference: then it is read once), and shows in its cell when the
-cell has no value type.
+cell has no value type. A matrix formula (`number-matrix-rows-spanned`, `-columns-spanned`) is one `{=...}` over its
+range: the cells of the range with a value and no formula of their own take it.
 
 A sheet's `table:shapes` that holds a connector is one diagram scope: every shape and connector in it, groups walked
 into, goes to `diagram.Diagram` through `odf_base.register`; each with text, and each top-level frame, has a slot after
@@ -70,6 +71,7 @@ class _Sheet:
         self.grid = sheet_grid.Grid(name, budget, body.ctx)
         self.at = 0
         self.anchored = []
+        self.matrices = []
 
     # ---- columns
     def columns(self, cont, d, col=0) -> int:
@@ -124,13 +126,19 @@ class _Sheet:
                         for c in cells]
                 if any(gone):
                     self.body.ctx.skipped["formula"] += (end - r) * sum(c[1] for c, g in zip(cells, gone) if g)
-                cells = [c[:6] + ("",) if g else c for c, g in zip(cells, gone)]
+                cells = [c[:6] + ("", None) if g else c for c, g in zip(cells, gone)]
                 cells = [c for c in cells if c[4] is not None or c[6] or ((c[2] > 1 or c[3] > 1) and not state[0])]
                 if not cells:
                     return
-            for col, crep, cs, rs, value, size, form in cells:
+            if self.matrices:
+                self.matrices = [m for m in self.matrices if m[1] >= r]
+            for col, crep, cs, rs, value, size, form, mat in cells:
                 if value is not None and not grid.put_cols(r, col, col + crep - 1, value, size):
                     return
+                if not form and value is not None:
+                    for r1, _, c1, c2, mp in self.matrices:
+                        for c in range(max(col, c1), min(col + crep - 1, c2) + 1) if r1 <= r else ():
+                            grid.formula(r, c, mp)
                 copied = len(form) if rep > 1 or crep > 1 else 0
                 for c in range(col, col + crep) if form else ():
                     pat = same.get(col)
@@ -140,10 +148,12 @@ class _Sheet:
                             self.body.ctx.skipped["formula"] += col + crep - c
                             break
                         budget.copies -= copied
-                        pat = sheet_grid.pattern(form, r, c)
+                        pat = sheet_grid.array(form) if mat else sheet_grid.pattern(form, r, c)
                         if copied and sheet_grid.fixed(pat):
                             same[col] = pat
                     grid.formula(r, c, pat)
+                    if mat:
+                        self.matrices.append((r, r + mat[0] - 1, c, c + mat[1] - 1, pat))
                     if grid.cut:
                         return
                 if (cs > 1 or rs > 1) and not grid.merges_cut:
@@ -152,9 +162,9 @@ class _Sheet:
 
     # ---- cells
     def cells(self, tr, d) -> list:
-        """(column, repeats, column span, row span, blocks or None, their characters, formula) of the row's cells that
-        hold something, have a formula or span. A cell's repeats end one column past SHEET_COLS, where `put` stops
-        the sheet, and the row ends with it."""
+        """(column, repeats, column span, row span, blocks or None, their characters, formula, a matrix formula's (rows,
+        columns) or None) of the row's cells that hold something, have a formula or span. A cell's repeats end one
+        column past SHEET_COLS, where `put` stops the sheet, and the row ends with it."""
         out, col = [], 0
         for c in tr:
             n = _ln(c.tag)
@@ -168,25 +178,28 @@ class _Sheet:
                     rs = min(max(_int(attr(c, "number-rows-spanned"), 1), 1), _SPAN)
             if n == "table-cell":
                 form = _of(attr(c, "formula")) if c.attrib else ""
-                blocks, text = self.blocks(c, d, form)
+                mat = (max(_int(attr(c, "number-matrix-rows-spanned"), 1), 1),
+                       max(_int(attr(c, "number-matrix-columns-spanned"), 1), 1)) if form else None
+                mat = mat if mat and mat != (1, 1) else None
+                blocks, text = self.blocks(c, d, ("{=" + form + "}" if mat else "=" + form) if form else "")
                 if text or form or cs > 1 or rs > 1:
                     out.append((col, min(rep, max(1, limits.SHEET_COLS + 1 - col)), cs, rs,
-                                tuple(blocks) if text else None, blocks_len(blocks), form))
+                                tuple(blocks) if text else None, blocks_len(blocks), form, mat))
                     if col + rep > limits.SHEET_COLS:
                         break
             col += rep
         return out
 
-    def blocks(self, c, d, form=""):
-        """(blocks, whether they carry anything but blank paragraphs); a formula cell with no value type shows `=`
-        and its formula."""
+    def blocks(self, c, d, shown=""):
+        """(blocks, whether they carry anything but blank paragraphs); a formula cell with no value type shows its
+        formula as written, `shown`."""
         if len(c) == 1:  # the common cell: one plain paragraph
             p = c[0]
             if len(p) == 0 and p.text and p.text.strip() and _ln(p.tag) == "p":
                 return [Para([Text(_WS.sub(" ", p.text))])], True
         blocks = self.body.blocks(c, d + 1, self.anchored)
         if not blocks or _empty(blocks):
-            v = _value(c) or ("=" + form if form and attr(c, "value-type") is None else "")
+            v = _value(c) or (shown if shown and attr(c, "value-type") is None else "")
             return ([Para([Text(v)])], True) if v else ([], False)
         for a in kids(c, "annotation"):
             out = []

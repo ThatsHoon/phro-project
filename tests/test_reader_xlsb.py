@@ -300,6 +300,19 @@ def test_formulas_decoded_and_grouped():
     assert ctx.skipped["formula"] == 1 and ctx.skipped["record"] == 0, ctx.skipped
 
 
+def test_array_formula_is_marked_over_its_range():
+    exp = struct.pack("<BI", 0x01, 1), struct.pack("<I", 3)
+    times_two = struct.pack("<BIH", 0x24, 1, 0xC001) + struct.pack("<BH", 0x1E, 2) + b"\x05"
+    arr = biff12(426, struct.pack("<IIIIB", 1, 2, 3, 3, 0) + parsed(times_two))
+    records = [xlsb_row(1), fmla_num(3, *exp), arr, xlsb_row(2), fmla_num(3, *exp)]
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "a.xlsb"
+        make_xlsb(path, [{"name": "S", "records": records}])
+        doc = xlsb.parse(path, Context())
+    p = doc.blocks[0].blocks[-1]
+    assert "".join(i.text for i in p.inlines) == "Formulas: D2:D3 {=B2*2}", p
+
+
 def test_formula_cached():
     tail = struct.pack("<H", 0) + parsed(struct.pack("<BH", 0x1E, 1))  # flags, then the formula =1
     records = [xlsb_row(0),

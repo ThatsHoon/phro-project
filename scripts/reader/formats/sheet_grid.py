@@ -147,6 +147,12 @@ def pattern(text: str, row: int, col: int) -> tuple:
     return tuple(out)
 
 
+def array(text: str) -> tuple:
+    """The pattern of an array formula whose A1 text at its first cell is `text`: one formula over its range, the
+    same text at every cell, listed `{=text}`."""
+    return ("{=" + text + "}",)
+
+
 def fixed(pat: tuple) -> bool:
     """Whether pattern `pat` holds no relative reference, so it is the same at every cell."""
     return all(not isinstance(p, tuple) or isinstance(p[1], tuple) and isinstance(p[2], tuple) for p in pat)
@@ -174,6 +180,12 @@ def formula_text(pat: tuple, row: int, col: int) -> str:
             a, b = _place(piece[1], base, limit), _place(piece[2], base, limit)
             out.append("#REF!" if a is None or b is None else f"{a[0]}{name(a[1])}:{b[0]}{name(b[1])}")
     return "".join(out)
+
+
+def written(pat: tuple, row: int, col: int) -> str:
+    """A pattern's formula as a cell holds it at (row, col): `=` and its A1 text, an array formula's `{=...}`."""
+    got = formula_text(pat, row, col)
+    return got if len(pat) == 1 and pat[0].startswith("{=") else "=" + got
 
 
 OPS = {"equal": "=", "notEqual": "<>", "greaterThan": ">", "lessThan": "<", "greaterThanOrEqual": ">=",
@@ -1100,11 +1112,12 @@ class Grid:
         return self.budget.blank <= 0
 
     def _formulas(self) -> list:
-        """Decision 5: the sheet's formulas as one paragraph: `Formulas: ` and an entry for each pattern, its ranges
-        (a column run of cells, runs of one extent in neighbouring columns one range) and its A1 text at the first,
-        in reading order of their first cells. Cells in hidden rows or columns make entries of their own, hidden,
-        after the shown ones. Each entry is charged its characters; past FORMULA_GROUPS ranges or the characters the
-        rest are counted under `formula` and the paragraph says how many (`listed`), their texts never made."""
+        """Decision 5: the sheet's formulas as one paragraph: `Formulas: ` and an entry for each pattern, its ranges (a
+        column run of cells, runs of one extent in neighbouring columns one range) and its A1 text at the first (an
+        array formula's `{=...}`), in reading order of their first cells. Cells in hidden rows or columns make entries
+        of their own, hidden, after the shown ones. Each entry is charged its characters; past FORMULA_GROUPS ranges or
+        the characters the rest are counted under `formula` and the paragraph says how many (`listed`), their texts
+        never made."""
         if not self.formulas:
             return []
         runs = {}
@@ -1131,7 +1144,7 @@ class Grid:
         entries.sort(key=_FIRST_TWO)
         return listed("Formulas", ((", ".join(address(r1, c1) if (r1, c1) == (r2, c2)
                                               else f"{address(r1, c1)}:{address(r2, c2)}" for r1, c1, r2, c2 in ranges)
-                                    + " =" + formula_text(pat, r, c), hid, len(ranges))
+                                    + " " + written(pat, r, c), hid, len(ranges))
                                    for hid, (r, c), pat, ranges in entries),
                       self.budget, self.ctx, "formula", limits.FORMULA_GROUPS, len(entries))
 

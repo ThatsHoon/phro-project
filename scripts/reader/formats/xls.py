@@ -55,7 +55,8 @@ _OBJ5 = {5: None, 8: "image"}
 _URL_MONIKER = bytes.fromhex("e0c9ea79f9bace118c8200aa004ba90b")   # {79EAC9E0-BAF9-11CE-8C82-00AA004BA90B}
 _FILE_MONIKER = bytes.fromhex("0303000000000000c000000000000046")  # {00000303-0000-0000-C000-000000000046}
 _AFTER_FORMULA = frozenset({0x04BC, 0x0221, 0x0236})  # SHRFMLA, ARRAY, TABLE: may sit between FORMULA and STRING
-_ANCHORED = {0x04BC: 8, 0x0221: 12}  # SHRFMLA and ARRAY: the offset of cce in the body
+_ARRAY = 0x0221
+_ANCHORED = {0x04BC: 8, _ARRAY: 12}  # SHRFMLA and ARRAY: the offset of cce in the body
 _CELLS = frozenset({_LABELSST, _LABEL, _RSTRING, _NUMBER, _RK, _MULRK, _BOOLERR, _FORMULA})
 _ERRORS = {0x00: "#NULL!", 0x07: "#DIV/0!", 0x0F: "#VALUE!", 0x17: "#REF!", 0x1D: "#NAME?", 0x24: "#NUM!", 0x2A: "#N/A"}
 _WORKSHEET, _MACRO, _CHART, _VBA = 0, 1, 2, 6
@@ -336,8 +337,8 @@ class Workbook:
         into `sh.draw` (a TXO or OBJ is another record, and a TXO's CONTINUEs belong to it); each TXO's text goes
         into `sh.texts` (`_txo`; none for an embedded workbook), a comment box's as "" with its text kept in
         `sh.comments` under its object id; the offset of each chart substream nested in it goes into `sh.starts`.
-        Each FORMULA's (row, col, tokens, extra) goes into forms[0], and the tokens of a SHRFMLA or ARRAY into
-        forms[1] under the cell of the FORMULA before it, which is the cell a PtgExp names."""
+        Each FORMULA's (row, col, tokens, extra) goes into forms[0], and the (tokens, extra, whether an ARRAY) of a
+        SHRFMLA or ARRAY into forms[1] under the cell of the FORMULA before it, which is the cell a PtgExp names."""
         data, ansi = self.data, self.g.ansi
         if not 0 <= offset < len(data):
             raise ReadError("damaged", "sheet offset outside the stream")
@@ -381,7 +382,7 @@ class Workbook:
                 at = _ANCHORED[rid]
                 if last is not None and len(body) >= at + 2:
                     cce = struct.unpack_from("<H", body, at)[0]
-                    forms[1].setdefault(last, (body[at + 2:at + 2 + cce], body[at + 2 + cce:]))
+                    forms[1].setdefault(last, (body[at + 2:at + 2 + cce], body[at + 2 + cce:], rid == _ARRAY))
                 last = None
             elif rid == _STRING:
                 if pending is not None and not grid.cut:

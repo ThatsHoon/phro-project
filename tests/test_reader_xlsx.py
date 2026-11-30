@@ -676,6 +676,13 @@ def test_shared_formula_fill_down_is_one_entry():
     assert formulas_of(doc) == "Formulas: D2:D5 =B2*C2" and not ctx.skipped, (formulas_of(doc), ctx.skipped)
 
 
+def test_array_formula_is_marked_over_its_range():
+    rows = [xlsx_row(r, xlsx_cell(f"B{r}", r), xlsx_cell(f"D{r}", 2 * r, f='<f t="array" ref="D2:D3">B2*2</f>'
+                                                         if r == 2 else None)) for r in (2, 3, 4)]
+    doc, ctx, _ = parsed([sheet("".join(rows))])
+    assert formulas_of(doc) == "Formulas: D2:D3 {=B2*2}" and not ctx.skipped, (formulas_of(doc), ctx.skipped)
+
+
 def test_formula_pattern_break_listed_on_its_own():
     rows = [xlsx_row(r, xlsx_cell(f"B{r}", r), xlsx_cell(f"D{r}", 2 * r, f="B4+1" if r == 4 else f"B{r}*2"))
             for r in range(2, 6)]

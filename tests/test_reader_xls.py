@@ -122,6 +122,17 @@ def test_formulas_decoded_and_grouped():
     assert ctx.skipped["formula"] == 1, ctx.skipped
 
 
+def test_array_formula_is_marked_over_its_range():
+    """An ARRAY's formula is one formula over its range, not a fill: `{=...}` with its text at the first cell."""
+    exp = struct.pack("<BHH", 0x01, 1, 3)
+    times_two = struct.pack("<BHH", 0x24, 1, 0xC001) + struct.pack("<BH", 0x1E, 2) + b"\x05"
+    recs = [fmla(1, 3, exp), rec(0x0221, struct.pack("<HHBBHIH", 1, 2, 3, 3, 0, 0, len(times_two)) + times_two),
+            fmla(2, 3, exp)]
+    data = biff_workbook([{"name": "S", "records": recs}])
+    secs = xls.Workbook(data, Context(), sheet_grid.Budget()).sections()
+    assert "".join(i.text for i in secs[0].blocks[-1].inlines) == "Formulas: D2:D3 {=B2*2}", secs[0].blocks[-1]
+
+
 def test_unread_valueless_formula_counted_once():
     empty = rec(0x0006, struct.pack("<HHH", 1, 5, 15) + bytes([3, 0, 0, 0, 0, 0, 0xFF, 0xFF])
                 + struct.pack("<HIH", 0, 0, 3) + b"\x18\0\0")
@@ -1123,7 +1134,7 @@ def test_excel_2_and_3_formulas_read_their_tokens():
         rec(0x0206, struct.pack("<HHHdHH", 1, 1, 0, 8.0, 0, len(exp)) + exp),
         rec(0x0206, struct.pack("<HHHdHH", 2, 1, 0, 1.0, 0, 3) + b"\x18\x00\x00"),
         rec(0x000A))
-    assert "Formulas: B1:B2 =A2*2; B3 =?" in md and "1 formula not shown" in meta["unread"], (md, meta)
+    assert "Formulas: B1:B2 {=A2*2}; B3 =?" in md and "1 formula not shown" in meta["unread"], (md, meta)
 
 
 def test_excel_2_to_4_names_are_read_and_named_in_formulas():
