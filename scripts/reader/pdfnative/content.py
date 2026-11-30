@@ -146,7 +146,7 @@ class PageContent:
     fragments: List[Fragment]
     segments: Sequence[Segment]
     short: Sequence[Segment]
-    marks: List[tuple]  # (box, pieces, rule) of each painted path, PathCollector.marks
+    marks: List[tuple]  # (box, pieces, rule, panel) of each painted path, PathCollector.marks
     # (resource name, box, stream, last text object, (mcid, artifact)) in content order. The name
     # is from the resources of the stream that drew it (a form has its own), so the resolved image
     # XObject `stream` is what to read; it is None when the name does not resolve to a stream. The

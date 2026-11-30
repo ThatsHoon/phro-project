@@ -241,6 +241,91 @@ def test_drawing_of_miniature_text_is_a_figure():
         assert "line 05 of it" in text and "Prose line 9 of the page" in text, text
 
 
+def _row_text(k, y):
+    return b" ".join(text_ops(s, x=x, y=y, size=9) for x, s in (
+        (40, "%04d" % k), (90, "ITEM %d OF THE BID" % k), (330, "LS"), (420, "5,500.00"), (500, "5,500.00")))
+
+
+def test_shaded_table_rows_are_no_figure():
+    """The fills a ruleless table shades every other row with lie under its text: the rows stay the page's text."""
+    shades = b" ".join(b"0.9 g 36 %d 520 18 re f" % (600 - 36 * k - 5) for k in range(10))
+    rows = b" ".join(_row_text(k, 600 - 18 * k) for k in range(20))
+    text, ctx, doc = md(simple_pdf([shades + b" 0 g " + rows]))
+    assert doc.meta["unrendered"] == [] and "Figure text" not in text and not ctx.skipped, (doc.meta, ctx.skipped, text)
+    assert "0000 ITEM 0 OF THE BID LS 5,500.00" in text and "0019 ITEM 19 OF THE BID LS 5,500.00" in text, text
+
+
+def test_cell_fills_under_row_text_are_no_figure():
+    """Cell fills a row's text runs across, a box filled behind its cells among them, are no figure."""
+    xs = (46, 71, 370, 427, 483, 561)
+    cells = b" ".join(b"0.95 g %d %d %d 30 re f" % (x0, 600 - 30 * r, x1 - x0)
+                      for r in range(4) for x0, x1 in zip(xs, xs[1:]))
+    total = b"0.9 g 303 400 258 84 re f 0.8 g 303 400 156 30 re f 459 400 102 30 re f"
+    rows = b" ".join(text_ops(s, x=x, y=610 - 30 * r, size=9) for r in range(4) for x, s in (
+        (50, "%d" % r), (75, "Lesson hours of week %d" % r), (380, "1.00"), (435, "531.00"), (490, "531.00")))
+    sums = b" ".join(text_ops(s, x=310, y=y, size=9)
+                     for s, y in (("Total CHF574.01", 460), ("Balance Due CHF0.00", 410)))
+    text, ctx, doc = md(simple_pdf([cells + b" " + total + b" 0 g " + rows + b" " + sums]))
+    assert doc.meta["unrendered"] == [] and "Figure text" not in text and not ctx.skipped, (doc.meta, ctx.skipped, text)
+    assert "Lesson hours of week 3" in text and "Balance Due CHF0.00" in text, text
+
+
+def test_empty_cells_of_a_filled_table_are_its_shading():
+    """Filled cells no text runs over are the table's too where they share a whole side with its cells of text."""
+    cells = b" ".join(b"0.9 g %d %d 120 24 re f" % (120 + 120 * c, 500 - 24 * r) for r in range(3) for c in range(3))
+    names = b" ".join(text_ops(s, x=126 + 120 * c, y=508 - 24 * r, size=9)
+                      for (r, c), s in (((0, 0), "Drafted"), ((1, 0), "Officer Kim"), ((1, 2), "Lee"),
+                                        ((2, 2), "Approved")))
+    text, ctx, doc = md(simple_pdf([cells + b" 0 g " + names + b" " + _prose(400)]))
+    assert doc.meta["unrendered"] == [] and "Figure text" not in text and not ctx.skipped, (doc.meta, ctx.skipped, text)
+    assert "Officer Kim" in text and "Approved" in text, text
+
+
+def test_series_on_a_filled_plot_under_its_legend_are_a_figure():
+    """A plot area filled behind its legend is no shading when series cross it: they are lines inside, no borders."""
+    plot = b"0.95 g 100 400 300 150 re f 0 g "
+    series = b" ".join(b"%d 420 m " % 100 + b" ".join(b"%d %d l" % (100 + 15 * k, 420 + (37 * k * (s + 1)) % 110)
+                                                     for k in range(1, 21)) + b" 400 400 l S" for s in range(2))
+    legend = text_ops("X-axis", x=340, y=530, size=7) + b" " + text_ops("Y-axis", x=340, y=520, size=7)
+    ticks = b" ".join(text_ops(str(k), x=100 + 60 * k, y=388, size=7) for k in range(6))
+    text, ctx, doc = md(simple_pdf([plot + series + b" " + legend + b" " + ticks + b" " + _prose(360)]))
+    assert doc.meta["unrendered"] == [1] and "Figure text: " in text and "X-axis" in text.split("Figure text: ")[1], (
+        doc.meta, text)
+
+
+def test_chart_of_filled_boxes_joined_by_lines_is_a_figure():
+    """Boxes filled under their names and joined by lines apart from them are an organisation chart, no table."""
+    boxes = [(250, 600)] + [(40 + 70 * k, 480) for k in range(7)]
+    fills = b" ".join(b"0.85 g %d %d 60 30 re f" % at for at in boxes)
+    links = b"0 g 0.5 w 280 600 m 280 540 l S 70 540 m 490 540 l S " + b" ".join(
+        b"%d 540 m %d 510 l S" % (70 + 70 * k, 70 + 70 * k) for k in range(7))
+    names = b" ".join(text_ops("Unit %d" % k, x=x + 8, y=y + 12, size=8) for k, (x, y) in enumerate(boxes))
+    text, ctx, doc = md(simple_pdf([fills + b" " + links + b" " + names + b" " + _prose(400)]))
+    assert doc.meta["unrendered"] == [1] and "Figure text: " in text, (doc.meta, text)
+    assert "Unit 7" in text.split("Figure text: ")[1], text
+
+
+def test_flow_of_filled_boxes_is_a_figure():
+    """Filled boxes holding their step's text, joined by arrows, are a drawing: the arrows are no shading."""
+    boxes = b" ".join(b"0.8 g %d 500 70 30 re f" % (60 + 110 * i) for i in range(5))
+    arrows = b" ".join(b"0 g %d 515 m %d 515 l S %d 510 m %d 515 l %d 520 l h f %d 512 m %d 518 l %d 515 l h f"
+                       % (130 + 110 * i, 165 + 110 * i, 165 + 110 * i, 170 + 110 * i, 165 + 110 * i,
+                          150 + 110 * i, 150 + 110 * i, 156 + 110 * i) for i in range(4))
+    steps = b" ".join(text_ops("Step %d" % i, x=70 + 110 * i, y=512, size=9) for i in range(5))
+    text, ctx, doc = md(simple_pdf([boxes + b" " + arrows + b" " + steps + b" " + _prose(400)]))
+    assert doc.meta["unrendered"] == [1] and "Figure text: Step 0" in text, (doc.meta, text)
+    assert "Prose line 9 of the page" in text, text
+
+
+def test_band_over_a_dotted_line_is_no_figure():
+    """A page's header band over a dotted line, the dots one path, with no text on them is decor."""
+    dots = b" ".join(b"%d 694 m %d 694.6 l %d 694 l h" % (72 + 3 * k, 73 + 3 * k, 74 + 3 * k) for k in range(156))
+    band = b"0.8 g 72 700 468 70 re f 0 g " + dots + b" f"
+    text, ctx, doc = md(simple_pdf([band + b" " + text_ops("Chapter one", x=72, y=676, size=12) + b" " + _prose(650)]))
+    assert doc.meta["unrendered"] == [] and "figure" not in ctx.skipped, (doc.meta, ctx.skipped)
+    assert "Chapter one" in text and "Prose line 9 of the page" in text, text
+
+
 def test_table_after_a_line_with_a_superscript_keeps_its_place():
     """A raised citation makes pieces of one line; the table drawn inside the paragraph after it still comes out,
     after the paragraph."""
@@ -1481,7 +1566,7 @@ def test_overlapping_figures_are_merged_within_a_budget():
     marks, lines = [], []
     for i in range(110):
         x0, y0 = i * step, 4800 - run - i * step
-        marks += [((x0 + 12 * t + 2.0, y0 + 12 * t + 2.0, x0 + 12 * t + 6.0, y0 + 12 * t + 6.0), 4, False)
+        marks += [((x0 + 12 * t + 2.0, y0 + 12 * t + 2.0, x0 + 12 * t + 6.0, y0 + 12 * t + 6.0), 4, False, True)
                   for t in range(run // 12)]
         lines.append(SimpleNamespace(box=(x0 - 2.0, y0 - step + 14.0, x0 + 44.0, y0 - step + 18.0), size=4.0,
                                      text="Prose words of body %03d" % i))

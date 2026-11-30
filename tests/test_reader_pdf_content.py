@@ -244,7 +244,7 @@ def test_rule_segments():
     assert len(pc.segments) == 4, pc.segments
     assert sorted((s.y0, s.y1) for s in pc.segments) == [
         (300, 300), (400, 400), (401, 401), (500, 500)]
-    assert [rule for _b, _n, rule in pc.marks] == [True, True, False, True]  # the diagonal gave no rule segment
+    assert [rule for _b, _n, rule, _p in pc.marks] == [True, True, False, True]  # the diagonal gave no rule segment
 
 
 def test_segment_cap():
@@ -264,12 +264,23 @@ def test_short_segments():
     assert len(pc.segments) == 0 and len(pc.short) == 1
 
 
+def test_fills_of_rectangles_are_panels():
+    """A path filled alone whose every subpath is a rectangle, its corners rounded or not, is a panel; a stroke, a
+    circle and a triangle are none."""
+    rounded = (b"15 70 m 55 70 l 60 70 60 75 60 75 c 60 85 l 60 90 55 90 55 90 c 15 90 l 10 90 10 85 10 85 c "
+               b"10 75 l 10 70 15 70 15 70 c f ")
+    body = (b"10 10 50 20 re f 10 40 50 20 re S " + rounded + circle(100, 100, 10)
+            + b"200 10 m 260 10 l 230 40 l h f 300 10 40 20 re 300 40 40 20 re f*")
+    pc = run(body)
+    assert [p for _b, _n, _r, p in pc.marks] == [True, False, True, False, False, True], pc.marks
+
+
 def test_figure_paths():
     body = b"".join(circle(50 + 12 * i, 100 + 3 * i, 5) for i in range(40))
     pc = run(body)
-    assert len(pc.marks) == 40 and not pc.segments and not any(rule for _b, _n, rule in pc.marks)
+    assert len(pc.marks) == 40 and not pc.segments and not any(rule for _b, _n, rule, _p in pc.marks)
     assert pc.marks[0][0] == (45, 95, 55, 105) and pc.marks[-1][0] == (50 + 12 * 39 - 5, 100 + 3 * 39 - 5, 50 + 12 * 39 + 5, 100 + 3 * 39 + 5)
-    assert {n for _b, n, _r in pc.marks} == {4}  # a circle is four curves
+    assert {n for _b, n, _r, _p in pc.marks} == {4}  # a circle is four curves
     assert run(text_ops("A")).marks == []
 
 
