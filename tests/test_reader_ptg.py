@@ -152,16 +152,16 @@ def test_biff2_to_5_names_and_three_d_references():
     outside = struct.pack("<Bh12x", 0x3A, 1) + ref5(0, 0)[1:]
     assert text(outside, old(5, sheets=sheets)) is None
     gone = struct.pack("<Bh8xHH", 0x3A, -1, 0xFFFF, 0xFFFF) + ref5(0, 0)[1:]
-    assert text(gone, old(5, sheets=sheets)) is None
+    assert text(gone, old(5, sheets=sheets)) == "#REF!A1"
     assert text(struct.pack("<Bh8xHH3x", 0x3C, -1, 1, 1), old(5, sheets=sheets)) == "Two!#REF!"
     assert text(struct.pack("<Bh8xHH6x", 0x3D, -1, 0, 0), old(5, sheets=sheets)) == "'Один'!#REF!"
 
 
 def test_three_d_references_and_names():
-    sheets = ["Data", "My Sheet", None]
-    assert text(struct.pack("<BH", 0x3A, 0) + ref8(0, 0)[1:], env8(sheets=sheets)) == "Data!A1"
-    assert text(struct.pack("<BH", 0x3B, 1) + area8(0, 1, 0, 0)[1:], env8(sheets=sheets)) == "'My Sheet'!A1:A2"
-    assert text(struct.pack("<BH", 0x3A, 2) + ref8(0, 0)[1:], env8(sheets=sheets)) is None
+    links = [("Data!", None), ("'My Sheet'!", None), (None, [])]
+    assert text(struct.pack("<BH", 0x3A, 0) + ref8(0, 0)[1:], env8(links=links)) == "Data!A1"
+    assert text(struct.pack("<BH", 0x3B, 1) + area8(0, 1, 0, 0)[1:], env8(links=links)) == "'My Sheet'!A1:A2"
+    assert text(struct.pack("<BH", 0x3A, 2) + ref8(0, 0)[1:], env8(links=links)) is None
     assert text(struct.pack("<BHH", 0x23, 1, 0), env8(names=["TaxRate"])) == "TaxRate"
     assert text(struct.pack("<BI", 0x23, 1), env12(names=["TaxRate"])) == "TaxRate"
 

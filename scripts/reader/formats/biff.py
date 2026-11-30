@@ -6,8 +6,13 @@ A record body stays an offset into the one stream `bytes`; only a string split b
 
 A BIFF5 (Excel 5.0/95) workbook has the same records with byte strings in the CODEPAGE's code page: a sheet name
 and a format code take a one-byte length, a cell's text a two-byte one, and no string has a flags byte. Its globals
-keep that code page in `ansi` (None for BIFF8); its NAMEs are read (`_name`), its external sheets and drawing records
-differ and are not read.
+keep that code page in `ansi` (None for BIFF8); its NAMEs are read (`_name`), and its link tables (the globals', for
+the names, and each sheet's, for its formulas: EXTERNSHEET records, the EXTERNNAMEs after one) by `link5`; its
+drawing records differ and are not read.
+
+A BIFF8 SUPBOOK is this workbook, the add-in functions, an external workbook (its VirtualPath, [MS-XLS] 2.5.277, and
+its sheet names) or a DDE or OLE link (`server|topic`); the EXTERNNAMEs after one are its names (the add-in's
+function names), a DDE or OLE item none. `links` turns the XTIs of the EXTERNSHEET into what `ptg.Env.links` takes.
 """
 import codecs
 import struct
@@ -15,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from .. import embedded, limits
+from . import ptg
 from ..limits import ReadError
 from ..numfmt import code_for
 
@@ -32,6 +38,7 @@ SST = 0x00FC
 MSODRAWINGGROUP = 0x00EB
 SUPBOOK = 0x01AE
 EXTERNSHEET = 0x0017
+EXTERNNAME = 0x0023
 NAME = 0x0018
 PROTECT = 0x0012
 WINDOWPROTECT = 0x0019
@@ -286,9 +293,13 @@ class Globals:
     active: int = 0
     filepass: Rec | None = None
     drawing: bytes = b""
-    supbooks: list = field(default_factory=list)  # one flag per SUPBOOK: this workbook itself
+    supbooks: list = field(default_factory=list)  # each SUPBOOK: "self", "addin", its book's number in `books`, None
+    book_sheets: list = field(default_factory=list)  # each SUPBOOK's sheet names
+    xnames: list = field(default_factory=list)  # each SUPBOOK's EXTERNNAMEs: (sheet, name), None for a DDE or OLE item
+    xti: list = field(default_factory=list)  # each XTI: (SUPBOOK, first sheet, last sheet)
     externs: list = field(default_factory=list)  # one sheet index per XTI (EXTERNSHEET), -1 when not a sheet here
     externs_last: list = field(default_factory=list)  # the last sheet index of each XTI, -1 when not a sheet here
+    links: list = field(default_factory=list)  # BIFF5: the globals' link table, as `link5` keeps it
     names: list = field(default_factory=list)  # one DefinedName per NAME (Lbl) record, in order
     books: list = field(default_factory=list)
     protect: list = field(default_factory=list)
@@ -345,7 +356,10 @@ def codec(n: int) -> str:
 def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
     data = st.data
     rid, off, size = rec.id, rec.off, rec.size
-    if g.ansi and rid in (SST, SUPBOOK, EXTERNSHEET, MSODRAWINGGROUP):
+    if g.ansi and rid in (EXTERNSHEET, EXTERNNAME):
+        link5(g.links, rid, data[off:off + size], g.ansi)
+        return
+    if g.ansi and rid in (SST, SUPBOOK, MSODRAWINGGROUP):
         return
     if rid == CODEPAGE and g.ansi and size >= 2:
         g.ansi = codec(struct.unpack_from("<H", data, off)[0])
@@ -381,22 +395,37 @@ def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
     elif rid == SST and not g.sst:  # kept: a later SST fills an empty first one (a damaged first must not hide it)
         g.sst = sst(_cursor(st, rec), st.ctx.late)
     elif rid == SUPBOOK and size >= 4:
-        cch = struct.unpack_from("<H", data, off + 2)[0]
-        g.supbooks.append(cch == 0x0401)
-        if cch not in (0x0401, 0x3A01):
-            try:
-                cur = _cursor(st, rec, 4)
-                g.books.append(virtual_path(cur.chars(cch, bool(cur.u8() & 1))))
-            except ValueError:
-                g.books.append("")
+        ctab, cch = struct.unpack_from("<HH", data, off)
+        g.book_sheets.append([])
+        g.xnames.append([])
+        if cch in (0x0401, 0x3A01):
+            g.supbooks.append("self" if cch == 0x0401 else "addin")
+            return
+        raw, cur = None, _cursor(st, rec, 4)
+        try:
+            raw = cur.chars(cch, bool(cur.u8() & 1))
+        except ValueError:
+            pass
+        book = raw is not None and raw not in (" ", "\0") and (raw[:1] == "\x01" or "\x03" not in raw)
+        g.books.append("" if raw is None or raw in (" ", "\0") else virtual_path(raw) if book
+                       else raw.replace("\x03", "|", 1))
+        g.supbooks.append(len(g.books) if book else None)
+        try:
+            for _ in range(ctab if book else 0):
+                g.book_sheets[-1].append(cur.string())
+        except ValueError:
+            pass
+    elif rid == EXTERNNAME and g.xnames:
+        g.xnames[-1].append(_extern_name(data[off:off + size], g.supbooks[-1]))
     elif rid in (PROTECT, WINDOWPROTECT) and size >= 2:
         if struct.unpack_from("<H", data, off)[0]:
             g.protect.append("workbook structure" if rid == PROTECT else "workbook windows")
-    elif rid == EXTERNSHEET and size >= 2 and not g.externs:
+    elif rid == EXTERNSHEET and size >= 2 and not g.xti:
         body = data[off:off + size] + b"".join(data[o:o + n] for o, n in rec.conts)
         n = min(struct.unpack_from("<H", body)[0], (len(body) - 2) // 6)
         for book, first, last in struct.iter_unpack("<Hhh", body[2:2 + n * 6]):
-            internal = book < len(g.supbooks) and g.supbooks[book]
+            g.xti.append((book, first, last))
+            internal = book < len(g.supbooks) and g.supbooks[book] == "self"
             g.externs.append(first if internal and first >= 0 else -1)
             g.externs_last.append(last if internal and last >= first >= 0 else -1)
     elif rid == NAME:
@@ -407,16 +436,18 @@ def _globals_record(st: Stream, g: Globals, rec: Rec, drawing: list) -> None:
 
 
 def virtual_path(s: str) -> str:
-    """A SUPBOOK's VirtualPath ([MS-XLS] 2.5.277) as a path: 0x01 and a drive letter (`@` a UNC share), 0x02 the
-    root of the same drive, 0x03 a separator, 0x04 the parent folder, 0x05 a length and a URL or UNC name kept as
-    it is; 0x06 to 0x08 (Excel's startup and library folders) are left out."""
+    """A SUPBOOK's VirtualPath ([MS-XLS] 2.5.277; BIFF5's encoded URL, OOo 2.5.9) as a path: after the 0x01 it
+    starts with, 0x01 and a drive letter (`@` a UNC share), 0x02 the root of the same drive, 0x03 a separator, 0x04
+    the parent folder, 0x05 a length and a URL or UNC name kept as it is; 0x06 to 0x08 (Excel's startup and library
+    folders) are left out. A path with no code after its 0x01 is relative."""
+    if s[:1] == "\x01":
+        s = s[1:]
     out, i = [], 0
+    if s[:1] == "\x01" and len(s) > 1:
+        out.append("\\\\" if s[1] == "@" else s[1] + ":" + ("" if s[2:3] == "\x03" else "\\"))
+        i = 2
     while i < len(s):
         ch = s[i]
-        if ch == "\x01" and i + 1 < len(s):
-            out.append("\\\\" if s[i + 1] == "@" else s[i + 1] + ":" + ("" if s[i + 2:i + 3] == "\x03" else "\\"))
-            i += 2
-            continue
         if ch == "\x05" and i + 1 < len(s):
             n = ord(s[i + 1])
             out.append(s[i + 2:i + 2 + n])
@@ -425,6 +456,94 @@ def virtual_path(s: str) -> str:
         out.append({"\x02": "\\", "\x03": "\\", "\x04": "..\\"}.get(ch, "" if ch in "\x06\x07\x08" else ch))
         i += 1
     return "".join(out)
+
+
+def _extern_name(body: bytes, kind):
+    """A BIFF8 EXTERNNAME of a SUPBOOK of `kind`: (its sheet, one-based in the SUPBOOK and 0 for a book's name, its
+    name); None for a DDE or OLE item and a damaged one."""
+    if kind is None or len(body) < 8:
+        return None
+    flags, sheet = struct.unpack_from("<HH", body)
+    if flags & 0x18:
+        return None
+    try:
+        name = short_string(body, 6)[0]
+    except ValueError:
+        return None
+    return sheet, builtin(name, flags << 5 & 0x20)
+
+
+def links(g: Globals) -> list:
+    """Each XTI's link as `ptg.Env.links` takes it: this workbook's sheet (`#REF!` for a deleted one, "" for none:
+    the workbook's names), an external workbook's sheet as `[n]Sheet!` with its names (`[n]!Name`, `[n]Sheet!Name`),
+    the add-in functions' names; a DDE or OLE link, or a SUPBOOK the file does not hold, None."""
+    out = []
+    for book, first, last in g.xti:
+        kind = g.supbooks[book] if book < len(g.supbooks) else None
+        if kind == "self":
+            if first == last == -1:
+                pre = "#REF!"
+            elif 0 <= first <= last < len(g.sheets):
+                a, b = g.sheets[first].name, g.sheets[last].name
+                pre = ptg.prefix(a if first == last else f"{a}:{b}")
+            else:
+                pre = "" if first == -2 else None
+            out.append((pre, None))
+        elif kind == "addin":
+            out.append(("", [x and x[1] for x in g.xnames[book]]))
+        elif kind is None:
+            out.append((None, []))
+        else:
+            tag, sheets = f"[{kind}]", g.book_sheets[book]
+            names = [None if x is None else tag + "!" + x[1] if not x[0]
+                     else ptg.prefix(sheets[x[0] - 1], tag) + x[1] if x[0] <= len(sheets) else None
+                     for x in g.xnames[book]]
+            pre = None
+            if 0 <= first <= last < len(sheets):
+                pre = ptg.prefix(sheets[first] if first == last else f"{sheets[first]}:{sheets[last]}", tag)
+            out.append((pre, names))
+    return out
+
+
+def link5(table: list, rid: int, body: bytes, codec: str) -> None:
+    """Add a BIFF5 EXTERNSHEET or EXTERNNAME (OOo 4.10.2) to the link table `table`, one (prefix, names, book) per
+    EXTERNSHEET; `ptg.Env.links` takes the first two. A sheet of this workbook (03H and its name, the length one
+    short) is its prefix with the workbook's names; this sheet or this workbook (00H, 02H, 04H) the empty prefix;
+    an external sheet (01H, a path and `[book]sheet`) its prefix, quoted as Excel shows it. An external book (01H
+    and a path) holds the EXTERNNAMEs after it, as `book!Name` or, by their EXTERNSHEET index, after that external
+    sheet's prefix; the add-in one (`:`) its function names; a DDE or OLE link, an item each, none."""
+    if rid == EXTERNSHEET:
+        s = body[1:1 + body[0] + (body[1:2] == b"\x03")].decode(codec, "replace") if body else ""
+        if s == ":":
+            table.append((None, [], ""))
+        elif not s or s[0] in "\x00\x02\x04":
+            table.append(("", None, None))
+        elif s[0] == "\x03":
+            table.append((ptg.prefix(s[1:]), None, None))
+        elif s[0] == "\x01":
+            path = virtual_path(s)
+            cut = path.rfind("]")
+            if path.rfind("[") < cut < len(path) - 1:
+                table.append((ptg.prefix(path[cut + 1:], path[:cut + 1]), [], None))
+            else:
+                table.append((None, [], ptg.prefix(path)))
+        else:
+            table.append((None, [], None))
+        return
+    if not table or table[-1][1] is None or len(body) < 7:
+        return
+    names, book = table[-1][1], table[-1][2]
+    flags, sheet = struct.unpack_from("<HH", body)
+    name = builtin(body[7:7 + body[6]].decode(codec, "replace"), flags << 5 & 0x20)
+    if book is None or flags & 0x18:
+        names.append(None)
+    elif book == "":
+        names.append(name)
+    elif not sheet:
+        names.append(book + name)
+    else:
+        pre = table[sheet - 1][0] if sheet <= len(table) else None
+        names.append(pre + name if pre else None)
 
 
 def _name(body: bytes, ansi: str | None = None) -> DefinedName:

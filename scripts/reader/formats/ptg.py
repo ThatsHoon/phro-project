@@ -7,15 +7,17 @@ header, which `Env.wide` picks, and before BIFF8 in the token layouts `Env.biff`
 holding the relative flags (bit 15 the row's, 14 the column's) and an 8-bit column, a byte string in `Env.codec`
 behind an 8-bit length, a function index of one byte in BIFF2 and BIFF3, BIFF2's one-byte tAttr data and sizes, an
 array of the real column and row counts, and BIFF5's 3-D references, whose sheets are indexes into `env.sheets` with a
-negative EXTERNSHEET index (one outside the workbook is not read). A function whose argument count later became
-variable has its earlier fixed count. A reference gives an address: a relative token of a shared formula (RefN,
-AreaN) an offset from the cell at `env.row`, `env.col`. A BIFF8 or BIFF12 3-D reference names its sheet through
-`env.sheets` (one entry per XTI); a defined name through `env.names`. A token outside the set read here, a built-in
-function outside the table
-or with an arity the table does not give, a sheet or name the tables do not hold, or bytes that end inside a token
-make the result None: the caller shows `=?` and counts it, so a wrong formula is never given. `put` does that for
-the xls and xlsb readers: it gives each held cell's formula to the sheet's `Grid`, a shared or array one read once at
-the cell its PtgExp names.
+negative EXTERNSHEET index (a positive one, outside the workbook, is read through `env.links`; -1 for both sheets is a
+deleted sheet, `#REF!`). A function whose argument count later became variable has its earlier fixed count. A
+reference gives an address: a relative token of a shared formula (RefN, AreaN) an offset from the cell at `env.row`,
+`env.col`. A BIFF8 or BIFF12 3-D reference names its sheet through `env.links` (one entry per XTI); a defined name
+through `env.names`, and a tNameX through `env.links`: the workbook's own name after the link's sheet, or an external
+book's or an add-in's name the link holds. A user function (a tFuncVar of 255) is the name its first argument gives,
+called with the rest. A token outside the set read here, a built-in function outside the table or with an arity the
+table does not give, a user function whose first argument is no name, a sheet or name the tables do not hold, or bytes
+that end inside a token make the result None: the caller shows `=?` and counts it, so a wrong formula is never given.
+`put` does that for the xls and xlsb readers: it gives each held cell's formula to the sheet's `Grid`, a shared or array
+one read once at the cell its PtgExp names.
 """
 import math
 import re
@@ -32,6 +34,7 @@ _BINARY = {0x03: "+", 0x04: "-", 0x05: "*", 0x06: "/", 0x07: "^", 0x08: "&", 0x0
 _UNREAD = ("?",)
 _PLAIN_SHEET = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 _CELL_LIKE = re.compile(r"[A-Za-z]{1,3}[0-9]+|[Rr][0-9]*[Cc][0-9]*")
+_PLAIN_BOOK = re.compile(r"\[[A-Za-z0-9_.]+\]")
 
 # [MS-XLS] 2.5.198.17 Ftab: built-in function names by index
 _NAMES = (
@@ -96,13 +99,17 @@ class _Unknown(Exception):
 @dataclass
 class Env:
     """What a formula's tokens refer to: the format (BIFF12 when `wide`, else the BIFF version `biff` and the code
-    page `codec` of a version before 8), the cell it sits in, the sheets by XTI (by index in BIFF5; None for one
-    outside the workbook) and the defined names by index - 1."""
+    page `codec` of a version before 8), the cell it sits in, BIFF5's sheet names by index (None for a damaged one),
+    the links (by XTI; BIFF5's by EXTERNSHEET of the link table the formula reads) and the defined names by index - 1.
+    A link is (prefix, names): the text a reference through it starts with (`Sheet1!`, `#REF!`, `[1]Sheet1!`; "" for
+    one that names no sheet, None for one not read) and the names a tNameX through it gives (None: the workbook's own,
+    after the prefix)."""
     wide: bool
     row: int = 0
     col: int = 0
     sheets: list = field(default_factory=list)
     names: list = field(default_factory=list)
+    links: list = field(default_factory=list)
     biff: int = 8
     codec: str = "cp1252"
 
@@ -179,10 +186,16 @@ def _pattern(rgce, extra, env, row, col, array=False):
     return None if got is None else sheet_grid.array(got) if array else sheet_grid.pattern(got, row, col)
 
 
-def _sheet(name: str) -> str:
-    if _PLAIN_SHEET.fullmatch(name) and not _CELL_LIKE.fullmatch(name):
-        return name + "!"
-    return "'" + name.replace("'", "''") + "'!"
+def prefix(sheet: str, book: str = "") -> str:
+    """The text before an address on `sheet` of `book` (`[1]`, `[ext.xls]`, a path and `[ext.xls]`): `Sheet1!`,
+    quoted when the sheet or the book is not plain."""
+    if _PLAIN_SHEET.fullmatch(sheet) and not _CELL_LIKE.fullmatch(sheet) and (not book or _PLAIN_BOOK.fullmatch(book)):
+        return book + sheet + "!"
+    return "'" + (book + sheet).replace("'", "''") + "'!"
+
+
+class _Name(str):
+    pass
 
 
 def _number(v: float) -> str:
@@ -331,18 +344,53 @@ class _Formula:
     def sheet(self) -> str:
         """A 3-D reference's sheets: an XTI, or BIFF5's EXTERNSHEET index (negative for this workbook), 8 unused
         bytes and the first and last sheet indexes."""
-        sheets = self.env.sheets
+        sheets, links = self.env.sheets, self.env.links
         if self.old:
             if self.v < 5:
                 raise _Unknown("sheet")
             ext, first, last = self.take("<h8xHH")
-            if ext >= 0 or not first <= last < len(sheets) or None in sheets[first:last + 1]:
+            if ext > 0:
+                got = links[ext - 1][0] if ext <= len(links) else None
+                if not got:
+                    raise _Unknown("sheet")
+                return got
+            if ext < 0 and first == last == 0xFFFF:
+                return "#REF!"
+            if ext == 0 or not first <= last < len(sheets) or None in sheets[first:last + 1]:
                 raise _Unknown("sheet")
-            return _sheet(sheets[first] if first == last else f"{sheets[first]}:{sheets[last]}")
+            return prefix(sheets[first] if first == last else f"{sheets[first]}:{sheets[last]}")
         xti = self.take("<H")[0]
-        if xti >= len(sheets) or sheets[xti] is None:
+        got = links[xti][0] if xti < len(links) else None
+        if not got:
             raise _Unknown("sheet")
-        return _sheet(sheets[xti])
+        return got
+
+    def name_x(self) -> str:
+        """A tNameX: the link (an XTI, or BIFF5's EXTERNSHEET index, negative for this workbook's names) and the
+        one-based name index."""
+        if self.old:
+            ext = self.take("<h")[0]
+            self.at += 8
+            i = self.take("<H")[0]
+            self.at += 12
+            k, own = abs(ext) - 1, ext < 0
+        else:
+            k, i = self.take("<HI" if self.wide else "<HH")
+            self.at += 0 if self.wide else 2
+            own = False
+        links = self.env.links
+        if not 0 <= k < len(links):
+            raise _Unknown("name")
+        pre, names = links[k][:2]
+        if names is None or own:
+            if pre is None:
+                raise _Unknown("name")
+            names = self.env.names
+        else:
+            pre = ""
+        if not 1 <= i <= len(names) or not names[i - 1]:
+            raise _Unknown("name")
+        return _Name(pre + names[i - 1])
 
     def operand(self, base: int, stack):
         wide, v = self.wide, self.v
@@ -359,7 +407,7 @@ class _Formula:
             self.call(tab, n, stack)
         elif base == 0x22:
             n, tab = self.take("<BB" if v <= 3 else "<BH")
-            if tab & 0x8000 or tab == 255:
+            if tab & 0x8000:
                 raise _Unknown("function")
             self.call(tab, n & 0x7F, stack)
         elif base == 0x23:
@@ -367,7 +415,7 @@ class _Formula:
             self.at += {2: 5, 3: 8, 4: 8, 5: 12, 8: 2}.get(v, 0)
             if not 1 <= i <= len(self.env.names) or not self.env.names[i - 1]:
                 raise _Unknown("name")
-            stack.append(self.env.names[i - 1])
+            stack.append(_Name(self.env.names[i - 1]))
         elif base == 0x24:
             stack.append(self.cell(*self.loc(False)))
         elif base == 0x25:
@@ -390,6 +438,8 @@ class _Formula:
             stack.append(self.cell(*self.loc(True)))
         elif base == 0x2D:
             stack.append(self.area(True))
+        elif base == 0x39:
+            stack.append(self.name_x())
         elif base == 0x3A:
             sheet = self.sheet()
             stack.append(sheet + self.cell(*self.loc(False)))
@@ -408,6 +458,13 @@ class _Formula:
             raise _Unknown(base)
 
     def call(self, tab: int, n: int, stack):
+        if tab == 255:
+            if not 1 <= n <= len(stack) or not isinstance(stack[-n], _Name):
+                raise _Unknown("function")
+            args = stack[len(stack) - n:]
+            del stack[len(stack) - n:]
+            stack.append(f"{args[0]}({','.join(args[1:])})")
+            return
         name = FUNCTIONS.get(tab)
         renamed = _OLD_NAMES.get(tab)
         if renamed and self.v <= renamed[0]:
