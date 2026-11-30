@@ -15,14 +15,14 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 ## 새 프로젝트에서 쓰기
 
-이 플러그인은 원본입니다. 프로젝트에서 처음 쓰면 `~/phro-project_<프로젝트>`에 복제본이 생기고, 그 프로젝트에서는 복제본만 켜집니다. 프로젝트가 만든 것은 복제본과 프로젝트 안에 남고 원본은 그대로라, 원본은 언제든 그대로 푸시할 수 있습니다.
+이 플러그인은 원본입니다. 프로젝트에서 처음 쓰면 `~/phro-<프로젝트>`에 복제본이 생기고(`<프로젝트>`는 폴더 이름을 대문자로 바꾸고 영문자·숫자가 아닌 글자를 `_`로 바꾼 것으로, `my name-is oob`이면 `phro-MY_NAME_IS_OOB`), 예전 이름 `~/phro-project_<프로젝트>`로 만든 복제본은 그 이름 그대로 계속 쓰이며, 그 프로젝트에서는 복제본만 켜집니다. 프로젝트가 만든 것은 복제본과 프로젝트 안에 남고 원본은 그대로라, 원본은 언제든 그대로 푸시할 수 있습니다.
 
 1. 프로젝트 폴더에서 새 세션을 열고 `/phro-project:compass`를 입력합니다. 복제본이 생기고 작업이 이어집니다. 다른 폴더에서 작업하던 세션은 맥락이 섞이지 않게 멈춥니다.
-2. 끝나면 `/reload-plugins`를 입력합니다. 이후 이 프로젝트에서는 `/phro-project_<프로젝트>:compass`처럼 부릅니다.
+2. 끝나면 `/reload-plugins`를 입력합니다. 이후 이 프로젝트에서는 `/phro-<프로젝트>:compass`처럼 부릅니다.
 3. 영역 제안을 확인합니다. 최종 목표는 사용자의 말로만 적으니, 없으면 물을 때 한두 문장으로 답합니다.
 4. 매일 갱신 예약을 물으면 답합니다. 예약 작업은 프로젝트마다 하나입니다.
 5. 평소에는 그대로 일합니다. `/compact`나 자동 압축이 일어나면 그 세션이 압축 요약을 핵심 문서와 대조해 바뀐 결정을 반영합니다. 프로젝트 폴더의 세션과 포크 모두 같습니다. `/compact` 뒤에는 다음 메시지를 보낼 때 진행됩니다.
-6. 원본에 새 커밋이나 새 판이 생기면 세션 시작 때 알려 줍니다. `phro-project_<프로젝트> update`라고 하면 바뀔 목록을 먼저 보여 주고, 원본에서 바뀐 파일만 가져옵니다. 프로젝트가 더하거나 고친 파일은 그대로 둡니다. 반영은 원본에서 사본 쪽으로만 갑니다. 사본에 더한 프로젝트 기능은 원본으로 올라가지 않습니다.
+6. 원본에 새 커밋이나 새 판이 생기면 세션 시작 때 알려 줍니다. `phro-<프로젝트> update`라고 하면 바뀔 목록을 먼저 보여 주고, 원본에서 바뀐 파일만 가져옵니다. 프로젝트가 더하거나 고친 파일은 그대로 둡니다. 반영은 원본에서 사본 쪽으로만 갑니다. 사본에 더한 프로젝트 기능은 원본으로 올라가지 않습니다.
 
 | 언제 | 무엇을 |
 |---|---|
@@ -242,11 +242,11 @@ These three are reworded forks of MIT-licensed skills; see `THIRD_PARTY_NOTICES.
 
 ## One project at a time
 
-The original is installed once for the user and holds no project. A project's first use of any skill runs `clone.py ensure`, which copies the plugin to `~/phro-project_<project>`, registers that copy as its own marketplace and turns it on with `--scope local`, and turns the original off with `--scope local`. The copy loads in place, so an edit needs only `/reload-plugins`. Two projects with one folder name get separate copies, and a copy refuses to run for any project but its own. Inside the plugin's own folder, no copy is made.
+The original is installed once for the user and holds no project. A project's first use of any skill runs `clone.py ensure`, which copies the plugin to `~/phro-<PROJECT>` (the folder name upper-cased, each run of characters other than ASCII letters and digits turned into `_`: `my name-is oob` gives `phro-MY_NAME_IS_OOB`), registers that copy as its own marketplace and turns it on with `--scope local`, and turns the original off with `--scope local`. The copy loads in place, so an edit needs only `/reload-plugins`. Two projects with one folder name get separate copies, a copy made under the old name `~/phro-project_<project>` keeps that name and stays the project's copy, and a copy refuses to run for any project but its own. Inside the plugin's own folder, no copy is made.
 
 | What | Where |
 |---|---|
-| The project's copy of this plugin | `~/phro-project_<project>`, with `origin.json` recording its project and the original's files |
+| The project's copy of this plugin | `~/phro-<PROJECT>` (or the old name `~/phro-project_<project>`), with `origin.json` recording its project and the original's files |
 | Core documents and their list | `<root>/docs/core` |
 | The `~memory` source | that root's own folder, `~/.claude/projects/<slug>/memory` |
 | Restructure undo data | `<root>/.phro-project/restructure`, ignored by git through its own `.gitignore` |

@@ -27,7 +27,7 @@ const BOARD = {
   generated: NOW,
   counts: { 'needs-owner': 3, doing: 1, ready: 1, blocked: 0 },
   closed_7d: 4,
-  inbox: '/phro-project_e-call:inbox',
+  inbox: '/phro-E_CALL:inbox',
   attention: { gone: 1, returned: 0, stale_ready: 1 },
   sessions: {
     [A]: { title: 'Fire model work', last_active: NOW - 60, gone: false },
@@ -84,7 +84,7 @@ test('sections in order, blocking only in Needs your answer, titles not ids, ans
   expect(text).not.toContain(A)
   expect(text).not.toContain(B)
   await ui.press({ key: 'answer-a' })
-  expect(seen.fills).toEqual(['/phro-project_e-call:inbox a'])
+  expect(seen.fills).toEqual(['/phro-E_CALL:inbox a'])
   expect(seen.submits).toBe(0)
   expect(seen.status.at(-1)).toBe('waiting on you: 2')
   expect(seen.toasts).toEqual([])
@@ -94,7 +94,7 @@ test('sections in order, blocking only in Needs your answer, titles not ids, ans
 test('drop needs a second press, then runs queue.py drop and redraws without the ticket', async ($, on) => {
   const ID = '20261110-pick-a'
   const tickets = [ticket(ID, 'needs-owner', 1), ...BOARD.tickets.slice(1)]
-  const { write, seen } = world(on, { ...BOARD, tickets, script: 'C:/x/phro-project_e-call/scripts/queue.py', root: 'C:/p' })
+  const { write, seen } = world(on, { ...BOARD, tickets, script: 'C:/x/phro-E_CALL/scripts/queue.py', root: 'C:/p' })
   const runs: string[][] = []
   on('process.run', (_: any, e: any) => {
     runs.push([...e.argv])
@@ -108,7 +108,7 @@ test('drop needs a second press, then runs queue.py drop and redraws without the
   expect(await textOf(ui)).toContain(`title ${ID}`)
   await ui.press({ key: `drop-${ID}` })
   expect(seen.toasts).toEqual([])
-  expect(runs).toEqual([['python', '-I', '-X', 'utf8', 'C:/x/phro-project_e-call/scripts/queue.py', 'drop', 'C:/p', ID]])
+  expect(runs).toEqual([['python', '-I', '-X', 'utf8', 'C:/x/phro-E_CALL/scripts/queue.py', 'drop', 'C:/p', ID]])
   const text = await textOf(ui)
   expect(text).not.toContain(`title ${ID}`)
   expect(text).toContain('Needs your answer (1)')

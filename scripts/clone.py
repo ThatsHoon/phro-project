@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A project's own copy of this plugin. Standard library only.
 
-A project's first use copies the plugin to ~/phro-project_<project> and turns it on for that project alone, so what a project builds never enters the original.
+A project's first use copies the plugin to ~/phro-<PROJECT> (the folder name in upper snake case) and turns it on for that project alone, so what a project builds never enters the original.
 
   clone.py ensure <project root> [--dest DIR] [--no-register]   make this project's copy if it has none, and say which plugin to use
   clone.py sync [--from DIR] [--dry-run]                        run from a copy: take a newer original, keeping what the project added or changed
@@ -93,9 +93,11 @@ def short_hash(project):
 
 
 def place_for(project, parent, original):
-    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-._") or f"project-{short_hash(project)}"
-    base = f"{original}_{slug}"
-    for folder in (parent / base, parent / f"{base}-{short_hash(project)}"):
+    for folder in parent.glob(f"{original}_*"):
+        if (folder / ORIGIN).is_file() and same_path(read_json(folder / ORIGIN)["project"], project):
+            return folder, True
+    base = "phro-" + (re.sub(r"[^A-Za-z0-9]+", "_", project.name).strip("_") or f"project_{short_hash(project)}").upper()
+    for folder in (parent / base, parent / f"{base}-{short_hash(project).upper()}"):
         if not folder.exists():
             return folder, False
         if (folder / ORIGIN).is_file() and same_path(read_json(folder / ORIGIN)["project"], project):

@@ -59,14 +59,14 @@ def demo():
         before = tree(original)
         app = project("work/demo-app")
         out = ensure(original, app)
-        copy = home / "phro-project_demo-app"
+        copy = home / "phro-DEMO_APP"
         assert out.returncode == 0 and out.stdout.startswith(f"CREATED\t{copy}"), (out.stdout, out.stderr)
-        assert "/reload-plugins" in out.stdout and "phro-project_demo-app:" in out.stdout, out.stdout
+        assert "/reload-plugins" in out.stdout and "phro-DEMO_APP:" in out.stdout, out.stdout
         assert tree(original) == before, "the original never changes"
         assert sorted(tree(app)) == ["src/app.py"], "the copy lives outside the project, which gains nothing"
 
         manifest = json.loads((copy / clone.MANIFEST).read_text(encoding="utf-8"))
-        assert manifest["name"] == "phro-project_demo-app" and manifest["version"] == version and "repository" not in manifest, manifest
+        assert manifest["name"] == "phro-DEMO_APP" and manifest["version"] == version and "repository" not in manifest, manifest
         market = json.loads((copy / clone.MARKET).read_text(encoding="utf-8"))
         assert market["name"] == manifest["name"] and market["plugins"] == [{"name": manifest["name"], "source": "./", "description": manifest["description"]}], market
         record = json.loads((copy / clone.ORIGIN).read_text(encoding="utf-8"))
@@ -79,18 +79,26 @@ def demo():
         assert same and all((copy / rel).read_bytes() == (original / rel).read_bytes() for rel in same), "a copy is the plugin as it was"
 
         assert ensure(original, app).stdout.startswith(f"EXISTS\t{copy}"), "one project, one copy"
-        assert [p.name for p in home.iterdir()] == ["phro-project_demo-app"]
+        assert [p.name for p in home.iterdir()] == ["phro-DEMO_APP"]
 
         twin = project("other/demo-app")
         out = ensure(original, twin)
-        assert out.returncode == 0 and "phro-project_demo-app-" in out.stdout.split("\t")[1], out.stdout
+        assert out.returncode == 0 and "phro-DEMO_APP-" in out.stdout.split("\t")[1], out.stdout
         assert len(list(home.iterdir())) == 2, "two projects with one folder name stay apart"
         assert json.loads((copy / clone.ORIGIN).read_text(encoding="utf-8"))["project"] == str(app.resolve()), "and the first keeps its copy"
 
         korean = project("work/위성 재난")
         out = ensure(original, korean)
         made = Path(out.stdout.split("\t")[1])
-        assert out.returncode == 0 and made.name.startswith("phro-project_") and made.name.isascii() and clone.NAME.fullmatch(made.name), made.name
+        assert out.returncode == 0 and made.name.startswith("phro-PROJECT_") and made.name.isascii() and clone.NAME.fullmatch(made.name), made.name
+
+        spaced = project("work/my name-is oob")
+        assert ensure(original, spaced).stdout.startswith(f"CREATED	{home / 'phro-MY_NAME_IS_OOB'}"), "the folder name in upper snake case"
+        old = project("work/old-app")
+        ensure(original, old)
+        (home / "phro-OLD_APP").rename(home / "phro-project_old-app")
+        count = len(list(home.iterdir()))
+        assert ensure(original, old).stdout.startswith(f"EXISTS	{home / 'phro-project_old-app'}") and len(list(home.iterdir())) == count, "a copy made under the old name stays the project's copy"
 
         assert ensure(original, home).returncode == 1 and ensure(original, home).stdout.startswith("NO-PROJECT"), "the home folder is not a project"
         count = len(list(home.iterdir()))
@@ -137,7 +145,7 @@ def demo():
             f.write("\nThe project changed this.\n")
         changed = (copy / "skills/audit/SKILL.md").read_text(encoding="utf-8")
         said = hook(copy, app)
-        assert "9.0.0 is newer" in said and "phro-project_demo-app update" in said, "a copy hears of a newer original, and how to take it"
+        assert "9.0.0 is newer" in said and "phro-DEMO_APP update" in said, "a copy hears of a newer original, and how to take it"
 
         before_newer = tree(newer)
         out = run(copy, "sync")
@@ -150,7 +158,7 @@ def demo():
         assert "kept-changed\tskills/audit/SKILL.md\n" in out.stdout, "both changed it: the copy keeps its own and is told the original moved"
         assert "kept\tskills/own/SKILL.md" not in out.stdout, "a file only the project has is its own, not a kept one"
         manifest = json.loads((copy / clone.MANIFEST).read_text(encoding="utf-8"))
-        assert manifest["version"] == "9.0.0" and manifest["name"] == "phro-project_demo-app", manifest
+        assert manifest["version"] == "9.0.0" and manifest["name"] == "phro-DEMO_APP", manifest
         assert "SYNCED\t9.0.0" in out.stdout and "/reload-plugins" in out.stdout, out.stdout
         assert "newer" not in hook(copy, app) and "9.0.0" not in hook(copy, app)
 
@@ -190,7 +198,7 @@ def demo():
         gapp = project("work/git-app")
         shutil.copytree(app / "docs", gapp / "docs")
         out = ensure(base / "repo-wt", gapp)
-        gcopy = home / "phro-project_git-app"
+        gcopy = home / "phro-GIT_APP"
         assert out.returncode == 0 and gcopy.is_dir(), (out.stdout, out.stderr)
         record = json.loads((gcopy / clone.ORIGIN).read_text(encoding="utf-8"))
         assert Path(record["origin_repo"]) == repo.resolve() and record["origin_ref"] == "main" and record["origin_id"] == git("rev-parse", "main"), record
@@ -200,7 +208,7 @@ def demo():
         (repo / "skills/audit/SKILL.md").write_text("Committed later.\n", encoding="utf-8")
         git("commit", "-q", "-am", "two")
         said = hook(gcopy, gapp)
-        assert git("rev-parse", "--short=7", "main") in said and "newer" in said and "phro-project_git-app update" in said, said
+        assert git("rev-parse", "--short=7", "main") in said and "newer" in said and "phro-GIT_APP update" in said, said
         before_dry = tree(gcopy)
         out = run(gcopy, "sync", "--dry-run")
         assert out.returncode == 0 and "update\tskills/audit/SKILL.md" in out.stdout and "DRY-RUN" in out.stdout, out.stdout
@@ -226,7 +234,7 @@ def demo():
             return subprocess.CompletedProcess(args, 0, "", "")
         with mock.patch.object(clone.subprocess, "run", fake), mock.patch.object(clone.shutil, "which", lambda name: "claude"):
             assert clone.register(app, copy, "phro-project") == []
-        name = "phro-project_demo-app"
+        name = "phro-DEMO_APP"
         assert [c[0] for c in calls] == [
             ["plugin", "marketplace", "add", str(copy), "--scope", "local"],
             ["plugin", "install", f"{name}@{name}", "--scope", "local"],

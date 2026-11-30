@@ -35,7 +35,7 @@
  {"id": "r02", "skill": "lean-review", "prompt": "review this PR for over-engineering, what can we delete"},
  {"id": "s01", "skill": "show", "prompt": "phro-project show"},
  {"id": "s02", "skill": "show", "prompt": "핵심 문서들이 어떻게 짜여 있는지 보드로 보여줘"},
- {"id": "u01", "skill": "update", "prompt": "phro-project_e-call update"},
+ {"id": "u01", "skill": "update", "prompt": "phro-E_CALL update"},
  {"id": "u02", "skill": "update", "prompt": "원본 phro-project가 업데이트됐으니 사본에 반영해줘"},
  {"id": "u03", "skill": "update", "prompt": "플러그인 업데이트 반영해"},
  {"id": "u04", "skill": "update", "prompt": "take the latest phro-project original into this project's copy"},

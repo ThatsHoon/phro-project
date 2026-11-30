@@ -132,6 +132,7 @@ def copy_toggle():
     assert run(prompt("/other-plugin:lean off", "s1", cwd), config, cwd)[1] == ""
     assert run(prompt("/phro-project_e-call:lean off", "s1", cwd), config, cwd)[1].strip() == lean.OFF_TEXT
     assert run(sub("s1", cwd), config, cwd)[1] == ""
+    assert "## Build" in run(prompt("/phro-E_CALL:lean on", "s1", cwd), config, cwd)[1], "a copy under the new name switches too"
 
 
 def mention_only():
