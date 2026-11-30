@@ -128,6 +128,16 @@ def test_formulas_read():
     assert "".join(i.text for i in p.inlines) == 'Formulas: B1:B2 =A1+1; C1 =SUM(Other!A1:A3,"a;b")', p
 
 
+def test_matrix_formula_is_marked_over_its_range():
+    f = 'office:value-type="float" office:value="{}"'
+    anchor = f.format(2) + (' table:formula="of:=[.A1:.A2]*2" table:number-matrix-columns-spanned="1"'
+                            ' table:number-matrix-rows-spanned="2"')
+    xml = sheet("S", [row(c("1"), c("2", anchor)), row(c("2"), c("4", f.format(4))), row(c("3"), c("9", f.format(9)))])
+    doc, ctx = parse(ods(xml))
+    p = doc.blocks[0].blocks[-1]
+    assert "".join(i.text for i in p.inlines) == "Formulas: B1:B2 {=A1:A2*2}" and not ctx.skipped, p
+
+
 def test_formula_of_a_cell_without_a_value_is_listed():
     f = 'office:value-type="string" office:string-value="" table:formula="{}"'
     xml = sheet("S", [row(c("1"), c("", f.format("of:=IF([.A1]>4;&quot;&quot;;[.A1]*2)"))),

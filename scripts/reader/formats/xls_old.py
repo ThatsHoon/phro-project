@@ -108,7 +108,7 @@ class _Book:
     def _record(self, rid, body, own, grid, notes, forms, defs, pending):
         """One record of a workbook's globals or a worksheet; the (row, col, format) of a formula waiting for its
         STRING (an ARRAY between them keeps it), else None. A FORMULA's (row, col, tokens, extra) go into forms[0],
-        an ARRAY's (tokens, extra) into forms[1] under the cell of the FORMULA before it; a NAME's DefinedName and
+        an ARRAY's (tokens, extra, True) into forms[1] under the cell of the FORMULA before it; a NAME's DefinedName and
         an EXTERNNAME's None into defs."""
         v = self.v
         if rid == _CODEPAGE:
@@ -135,7 +135,7 @@ class _Book:
             defs.append(None)
         elif rid == _ARRAY[v]:
             if forms[0]:
-                forms[1].setdefault(forms[0][-1][:2], self._tokens(body, 7 if v == 2 else 8))
+                forms[1].setdefault(forms[0][-1][:2], (*self._tokens(body, 7 if v == 2 else 8), True))
             return pending
         elif rid == _FORMULA[v]:
             row, col, fmt, at = self._place(body, own)

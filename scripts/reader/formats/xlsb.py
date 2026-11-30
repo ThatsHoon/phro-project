@@ -423,7 +423,7 @@ class _Sheets:
                     f = biff12.Fields(data, off, size)
                     f.skip(16 if rid == BRT_SHR_FMLA else 17)
                     if last is not None:
-                        anchored.setdefault(last, _formula(f))
+                        anchored.setdefault(last, (*_formula(f), rid == BRT_ARR_FMLA))
                     last = None
                 elif rid == BRT_COL_INFO:
                     f = biff12.Fields(data, off, size)

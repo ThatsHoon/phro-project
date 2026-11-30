@@ -560,7 +560,7 @@ class _Sheets:
         row, col, cells, rows_seen = -1, -1, 0, False  # cells: the `c` elements open
         links = []  # (r1, r2, c1, c2, url, place) of the hyperlinks, applied after the stream
         facts = _Facts()
-        shared = {}
+        shared, arrays = {}, []
         stack, done, names = [], [], {}  # the open path, and the ended children each open element still holds
         marks = self._comments(part, no, relmap, keys)  # (row, col) -> (note key, characters)
         try:
@@ -596,7 +596,7 @@ class _Sheets:
                         cells -= 1
                         c = _col(el.get("r"))
                         col = c if c is not None else col + 1
-                        value, pat = self._cell(el, max(row, 0), col, shared)
+                        value, pat = self._cell(el, max(row, 0), col, shared, arrays)
                         if value and not grid.put(max(row, 0), col, value):
                             break  # the grid is cut: nothing more can be put
                         if pat is not None:
@@ -972,10 +972,12 @@ class _Sheets:
                 continue
             self.budget.scan += grid.link(r1, r2, c1, c2, url, place)
 
-    def _cell(self, el, row: int, col: int, shared: dict):
+    def _cell(self, el, row: int, col: int, shared: dict, arrays: list):
         """The displayed value of a `c` element at (row, col) by its type, and its formula's pattern or None. The
-        cached value is shown; a formula cell without one shows `=` and its formula. A shared formula's master keeps
-        its pattern under its `si`, and the cells that name the `si` take it; a data table's formula is not kept."""
+        cached value is shown; a formula cell without one shows its formula. A shared formula's master keeps its
+        pattern under its `si`, and the cells that name the `si` take it; an array formula's first cell keeps its
+        range and pattern in `arrays` (dropped once the rows pass it), and the other cells of the range, which hold no
+        formula, take it; a data table's formula is not kept."""
         t = el.get("t") or "n"
         v = f = inline = None
         for ch in el:
@@ -994,12 +996,21 @@ class _Sheets:
                 if text:
                     shared[f.get("si")] = sheet_grid.pattern(text, row, col)
                 pat = shared.get(f.get("si"))
+            elif f.get("t") == "array":
+                if text:
+                    pat = sheet_grid.array(text)
+                    rng = _range(f.get("ref"))
+                    if rng is not None and rng != (row, row, col, col):
+                        arrays.append((rng, pat))
             elif text:
                 pat = sheet_grid.pattern(text, row, col)
+        elif f is None and arrays:
+            arrays[:] = [a for a in arrays if a[0][1] >= row]
+            pat = next((p for (r1, _, c1, c2), p in arrays if r1 <= row and c1 <= col <= c2), None)
         if t == "inlineStr" and inline is not None:
             return self.show(_rich(inline), style), pat
         if v is None or not v.text and t != "str":
-            return ("=" + sheet_grid.formula_text(pat, row, col) if pat is not None else ""), pat
+            return (sheet_grid.written(pat, row, col) if pat is not None else ""), pat
         return self._value(v.text or "", t, style), pat
 
     def _value(self, text: str, t: str, style: int):

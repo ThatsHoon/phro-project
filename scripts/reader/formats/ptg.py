@@ -147,10 +147,11 @@ def names(defs, env: Env, ctx) -> tuple:
 
 
 def put(grid, forms: list, anchored: dict, env: Env, ctx) -> None:
-    """Each cell's formula into the sheet's formulas paragraph (`Grid.formula`). `forms` holds each formula's
-    (row, col, tokens, extra); one that is only a PtgExp takes the shared or array formula `anchored` keeps under the
-    cell it names, read once at that cell. A formula not read here is `?` and counted under formula; past the
-    read's time the formulas left are not read, and past an embedded object's they are counted under formula."""
+    """Each cell's formula into the sheet's formulas paragraph (`Grid.formula`). `forms` holds each formula's (row, col,
+    tokens, extra); one that is only a PtgExp takes the shared or array formula `anchored` keeps under the cell it names
+    as (tokens, extra, whether an array formula), read once at that cell. A formula not read here is `?` and counted
+    under formula; past the read's time the formulas left are not read, and past an embedded object's they are counted
+    under formula."""
     done = {}
     objs = ctx.embedded
     shown = [f for f in forms if f[2] and not (grid.cut and (f[0], f[1]) not in grid.cells)]
@@ -166,16 +167,16 @@ def put(grid, forms: list, anchored: dict, env: Env, ctx) -> None:
         else:
             if at not in done:
                 got = anchored.get(at)
-                done[at] = None if got is None else _pattern(*got, env, *at)
+                done[at] = None if got is None else _pattern(*got[:2], env, *at, got[2])
             pat = done[at]
         if pat is None:
             ctx.skipped["formula"] += 1
         grid.formula(row, col, _UNREAD if pat is None else pat, pat is not None)
 
 
-def _pattern(rgce, extra, env, row, col):
+def _pattern(rgce, extra, env, row, col, array=False):
     got = text(rgce, extra, replace(env, row=row, col=col))
-    return None if got is None else sheet_grid.pattern(got, row, col)
+    return None if got is None else sheet_grid.array(got) if array else sheet_grid.pattern(got, row, col)
 
 
 def _sheet(name: str) -> str:
