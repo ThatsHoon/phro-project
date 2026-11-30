@@ -344,6 +344,27 @@ def test_table_after_a_line_with_a_superscript_keeps_its_place():
     assert "species.2,3It is therefore said" in text, text
 
 
+def test_labels_round_a_picture_are_its_text():
+    """The ticks and labels drawn round a picture (a chart pasted as an image) are its text: one `Figure text:` after
+    it, not a paragraph each; the prose above and below stays the page's text."""
+    ticks = b" ".join(text_ops("%d%%" % (150 - 50 * k), x=120, y=545 - 50 * k, size=7) for k in range(4))
+    years = b" ".join(text_ops("20%02d" % (10 + k), x=160 + 60 * k, y=388, size=7) for k in range(5))
+    above = b" ".join(text_ops("Prose above the chart, line %d of the paragraph" % k, x=72, y=640 - 12 * k, size=9)
+                      for k in range(3))
+    below = b" ".join(text_ops("Prose below the chart, line %d of the paragraph" % k, x=72, y=340 - 12 * k, size=9)
+                      for k in range(3))
+    picture = b" q 300 0 0 150 150 400 cm /Im1 Do Q "
+    image = image_xobject(64, 64, data=bytes(range(64)) * 64)
+    text, _, _ = md(with_image(above + b" " + ticks + b" " + years + b" " + below + picture, image))
+    paras = [p for p in text.split("\n\n") if p.strip()]
+    fig = [p for p in paras if p.startswith("Figure text: ")]
+    assert fig == ["Figure text: 150% / 100% / 50% / 0% / 2010 2011 2012 2013 2014"] or (
+        len(fig) == 1 and all(s in fig[0] for s in ("150%", "0%", "2010", "2014"))), paras
+    at = paras.index(fig[0])
+    assert paras[at - 1].startswith("![") and paras[at + 1].startswith("Prose below the chart, line 0"), paras
+    assert "Prose above the chart, line 2" in paras[at - 2], paras
+
+
 def test_picture_between_paragraphs_of_its_column():
     """A picture in the right column goes between that column's paragraphs, not into the left column's text."""
     left = b" ".join(text_ops("Left column line %d of text" % k, x=72, y=700 - 14 * k, size=10) for k in range(30))

@@ -53,7 +53,7 @@ of a file that is not tagged, is read by its layout.
 """
 import math
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -452,6 +452,51 @@ def _cell(x, y, page):
             max(0, min(int((y - page[1]) // FIGURE_CELL), FIGURE_SPAN)))
 
 
+def _labels(box, lines) -> list:
+    """Indexes into `lines` of the labels round a picture in `box` (viewer space): lines smaller than the page's body
+    text (the size of most of its chars), of two words at most or of words that each hold a digit with chars advancing
+    more than FIGURE_ADVANCE ems (a row of ticks), and no line of a paragraph (no other line less than its height
+    above or below it), within FIGURE_CELL and their own height of the picture, or of a label taken, while across or
+    along the picture's extent (a chart's ticks, its rotated dates). One such line alone is no labels (a page number
+    beside a logo)."""
+    sizes = Counter()
+    for ln in lines:
+        sizes[round(ln.size, 1)] += len(ln.text)
+    body = sizes.most_common(1)[0][0] if sizes else 0.0
+    near = []
+    for i, ln in enumerate(lines):
+        b, words = ln.box, ln.text.split()
+        gap = FIGURE_CELL + b[3] - b[1]
+        ticks = (b[2] - b[0] > FIGURE_ADVANCE * ln.size * len(ln.text)
+                 and all(any(c.isdigit() for c in w) for w in words))
+        across = b[0] - gap < box[2] and box[0] - gap < b[2] or b[1] - gap < box[3] and box[1] - gap < b[3]
+        if words and round(ln.size, 1) < body and (len(words) <= 2 or ticks) and across:
+            near.append(i)
+    short = set(near)
+
+    def stacked(i):
+        b = lines[i].box
+        h = b[3] - b[1]
+        return any(j not in short and o.box[0] < b[2] and b[0] < o.box[2]
+                   and (0 <= b[1] - o.box[3] < h or 0 <= o.box[1] - b[3] < h)
+                   for j, o in enumerate(lines))
+    near = [i for i in near if not stacked(i)]
+    got, reach, grew = [], box, True
+    while grew:
+        grew, rest = False, []
+        for i in near:
+            b = lines[i].box
+            gap = FIGURE_CELL + b[3] - b[1]
+            if b[0] - gap <= reach[2] and reach[0] - gap <= b[2] and b[1] - gap <= reach[3] and reach[1] - gap <= b[3]:
+                got.append(i)
+                reach = (min(reach[0], b[0]), min(reach[1], b[1]), max(reach[2], b[2]), max(reach[3], b[3]))
+                grew = True
+            else:
+                rest.append(i)
+        near = rest
+    return sorted(got) if len(got) > 1 else []
+
+
 def _is_figure(box, pieces, page, lines) -> bool:
     """Whether a group of paths in `box` drawing `pieces` line and curve pieces is a figure: FIGURE_PATHS pieces or
     more, FIGURE_COVER of the page or more, and lines of prose (`lines` at least FIGURE_LINE of its width wide or of
@@ -839,7 +884,7 @@ class _Reader:
         """The page's pictures as items. Decision 8: one the page's text lies under (a scan under
         its text layer), one of a single colour and one drawn wholly outside the page's crop are
         left out, uncounted; a picture's pixels are decoded and encoded only once it is chosen."""
-        shown = []
+        shown, pictures = [], []
         crop = pd.box
         tags = self.native.tags if keep.tags is not None else None
         figures = {}
@@ -859,6 +904,8 @@ class _Reader:
             data, flat = im.picture()
             if flat:
                 continue
+            vb = _view_box(im.box, turn, pd.box)
+            pictures.append((vb, 1000 + i))
             if data is None or self.image_bytes + len(data) > limits.IMAGE_BYTES:
                 self.ctx.skipped["image"] += 1
                 continue
@@ -867,8 +914,14 @@ class _Reader:
             if tags is not None and im.mcid in keep.tags:
                 figure = tags.nearest(tags.page(pd.number - 1)[im.mcid][1], ("Figure",))
                 alt = figures.pop(figure, "") if figure >= 0 else ""
-            vb = _view_box(im.box, turn, pd.box)
             shown.append((vb[3], vb[0], 1000 + i, Image(data, alt=alt), vb[2]))
+        for vb, seq in pictures:
+            taken = _labels(vb, keep.lines)
+            if taken:
+                text = " / ".join(" ".join(keep.lines[i].text.split()) for i in taken)
+                shown.append((vb[3], vb[0], seq + 0.5, Para([Text("Figure text: " + text)]), vb[2]))
+                drop = set(taken)
+                keep.lines = [ln for i, ln in enumerate(keep.lines) if i not in drop]
         keep.items.extend(shown)
         keep.alts = figures
 
