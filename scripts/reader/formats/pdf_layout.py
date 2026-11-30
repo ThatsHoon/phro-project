@@ -516,8 +516,11 @@ def _make_line(frags, chars, vertical=False):
     main = max(frags, key=lambda f: len(f.text))
     last = max(frags, key=lambda f: along(f) + f.width)
     lean = min(abs(main.dir_x), abs(main.dir_y)) > SLANT * max(abs(main.dir_x), abs(main.dir_y))
-    return Line("".join(t for t, _ in runs), runs, box_of(frags), main.size, min(f.order for f in frags),
-                vertical, writing_direction(main), spaced=last.text[-1:].isspace(), slanted=lean)
+    sizes = Counter()
+    for f in frags:
+        sizes[f.size] += sum(1 for ch in f.text if not ch.isspace())
+    return Line("".join(t for t, _ in runs), runs, box_of(frags), max(sizes, key=sizes.get),
+                min(f.order for f in frags), vertical, writing_direction(main), spaced=last.text[-1:].isspace(), slanted=lean)
 
 
 def _glyphs(f, urls):
