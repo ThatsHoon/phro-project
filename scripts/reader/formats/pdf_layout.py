@@ -76,26 +76,17 @@ def writing_direction(frag: Fragment) -> str:
 
 
 def along(frag: Fragment) -> float:
-    """The fragment start projected on the axis whose positive side is the reading direction."""
-    direction = writing_direction(frag)
-    if direction == "ltr":
-        return frag.x
-    if direction == "rtl":
-        return -frag.x
-    if direction == "down":
-        return -frag.y
-    return frag.y
+    """The fragment start projected on its own text direction, the reading direction."""
+    ux, uy = _unit(frag.dir_x, frag.dir_y, (1.0, 0.0))
+    return frag.x * ux + frag.y * uy
 
 
 def across(frag: Fragment) -> float:
-    """The between-lines coordinate; it falls on the next line (text turned 180 degrees has
-    the next line above)."""
-    direction = writing_direction(frag)
-    if direction == "ltr":
-        return frag.y
-    if direction == "rtl":
-        return -frag.y
-    return frag.x if direction == "down" else -frag.x
+    """The fragment start projected on its text direction turned a quarter left: the
+    between-lines coordinate, which falls on the next line (text turned 180 degrees has the next
+    line above). Glyphs set on a slant, as chart labels are, keep one across on their baseline."""
+    ux, uy = _unit(frag.dir_x, frag.dir_y, (1.0, 0.0))
+    return frag.y * ux - frag.x * uy
 
 
 @dataclass
@@ -336,6 +327,7 @@ GAP_WORDS = 8
 GAP_SPACES = 0.5
 UPWARD = 0.3     # reading order is rebuilt when this share of line steps go up
 LINE_TOLERANCE = 0.5   # fragments within this many sizes of one baseline are one line
+SLANT = 0.05   # text whose direction leans off its axis by over this share of it is set on a slant
 LEADING = 1.2
 PARA_GAP = 1.25
 PITCH_BIN = 0.05
@@ -386,6 +378,7 @@ class Line:
     direction: str = "ltr"
     tag: int = -1   # the structure element whose block it is, on a tagged page (`tagged_place`)
     spaced: bool = False   # its last fragment along the line ends with a space, which `text` leaves out
+    slanted: bool = False   # set on a slant (SLANT), as chart labels are
 
 
 def _unit(x, y, default):
@@ -522,8 +515,9 @@ def _make_line(frags, chars, vertical=False):
     runs = _runs(chars)
     main = max(frags, key=lambda f: len(f.text))
     last = max(frags, key=lambda f: along(f) + f.width)
-    return Line("".join(t for t, _ in runs), runs, box_of(frags), main.size,
-                min(f.order for f in frags), vertical, writing_direction(main), spaced=last.text[-1:].isspace())
+    lean = min(abs(main.dir_x), abs(main.dir_y)) > SLANT * max(abs(main.dir_x), abs(main.dir_y))
+    return Line("".join(t for t, _ in runs), runs, box_of(frags), main.size, min(f.order for f in frags),
+                vertical, writing_direction(main), spaced=last.text[-1:].isspace(), slanted=lean)
 
 
 def _glyphs(f, urls):
@@ -1014,9 +1008,11 @@ ALONG_SPACE = 0.15
 
 def _along(prev, ln) -> bool:
     """Whether `ln` goes on along the visual line of `prev`: on its baseline within half a size,
-    starting where it ends, under a size apart (a piece set off by a superscript or a font change)."""
+    starting where it ends, under a size apart (a piece set off by a superscript or a font change).
+    Lines set on a slant are left apart: their boxes do not follow their baselines."""
     step = _step(prev, ln)
-    if step is None or abs(step) >= 0.5 or prev.direction != "ltr" or ln.direction != "ltr":
+    if (step is None or abs(step) >= 0.5 or prev.direction != "ltr" or ln.direction != "ltr"
+            or prev.slanted or ln.slanted):
         return False
     gap = prev.box[1] - ln.box[3] if ln.vertical else ln.box[0] - prev.box[2]
     return -0.5 * prev.size < gap < prev.size

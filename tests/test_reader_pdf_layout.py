@@ -329,6 +329,24 @@ def test_rotated_page_order():
     assert not any(ln.vertical for ln in out)
 
 
+def _slanted(text, x, y, cos, sin, size=7.4):
+    out, at = [], 0.0
+    for ch in text:
+        w = (0.34 if ch == "/" else 0.55) * size
+        out.append(frag(ch, x + cos * at, y + sin * at, size, width=w, dir_x=cos, dir_y=sin, up_x=-sin, up_y=cos))
+        at += w + 0.03 * size
+    return out
+
+
+def test_slanted_glyphs_are_one_line():
+    c = 0.7071
+    fr = _slanted("10/29/09", 86.7, 107.4, c, c) + _slanted("4/29/10", 115.6, 107.4, c, c)
+    assert texts(L.lines(numbered(fr))) == ["10/29/09", "4/29/10"]
+    c, s = 0.866, 0.5
+    fr = _slanted("Q1 2020", 300, 100, c, s) + _slanted("Q2 2020", 340, 100, c, s)
+    assert texts(L.lines(numbered(fr))) == ["Q1 2020", "Q2 2020"]
+
+
 def test_rotate_into_view_directions():
     f = frag("x", 10, 20, dir_x=1.0, dir_y=0.0, up_x=0.0, up_y=1.0)
     box = (0, 0, 100, 200)
