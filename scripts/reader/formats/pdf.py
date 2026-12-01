@@ -455,10 +455,11 @@ def _cell(x, y, page):
 def _labels(box, lines) -> list:
     """Indexes into `lines` of the labels round a picture in `box` (viewer space): lines smaller than the page's body
     text (the size of most of its chars), of two words at most or of words that each hold a digit with chars advancing
-    more than FIGURE_ADVANCE ems (a row of ticks), and no line of a paragraph (no other line less than its height
-    above or below it), within FIGURE_CELL and their own height of the picture, or of a label taken, while across or
-    along the picture's extent (a chart's ticks, its rotated dates). One such line alone is no labels (a page number
-    beside a logo)."""
+    more than FIGURE_ADVANCE ems (a row of ticks), and no line of a paragraph (no other line less than its height, its
+    size when set on a slant, above or below it), within FIGURE_CELL and their own height of the picture, or of a
+    label taken, while across or along the picture's extent (a chart's ticks, its rotated dates). One such line alone
+    is no labels (a page number beside a logo). Once two are taken (a chart), lines at the body's size whose words each
+    hold a digit (its values) are taken the same way."""
     sizes = Counter()
     for ln in lines:
         sizes[round(ln.size, 1)] += len(ln.text)
@@ -470,31 +471,43 @@ def _labels(box, lines) -> list:
         ticks = (b[2] - b[0] > FIGURE_ADVANCE * ln.size * len(ln.text)
                  and all(any(c.isdigit() for c in w) for w in words))
         across = b[0] - gap < box[2] and box[0] - gap < b[2] or b[1] - gap < box[3] and box[1] - gap < b[3]
-        if words and round(ln.size, 1) < body and (len(words) <= 2 or ticks) and across:
+        size = round(ln.size, 1)
+        value = size == body and all(any(c.isdigit() for c in w) for w in words)
+        if words and (size < body or value) and (len(words) <= 2 or ticks) and across:
             near.append(i)
     short = set(near)
 
     def stacked(i):
         b = lines[i].box
-        h = b[3] - b[1]
+        h = lines[i].size if lines[i].slanted else b[3] - b[1]
         return any(j not in short and o.box[0] < b[2] and b[0] < o.box[2]
                    and (0 <= b[1] - o.box[3] < h or 0 <= o.box[1] - b[3] < h)
                    for j, o in enumerate(lines))
     near = [i for i in near if not stacked(i)]
-    got, reach, grew = [], box, True
-    while grew:
-        grew, rest = False, []
-        for i in near:
-            b = lines[i].box
-            gap = FIGURE_CELL + b[3] - b[1]
-            if b[0] - gap <= reach[2] and reach[0] - gap <= b[2] and b[1] - gap <= reach[3] and reach[1] - gap <= b[3]:
-                got.append(i)
-                reach = (min(reach[0], b[0]), min(reach[1], b[1]), max(reach[2], b[2]), max(reach[3], b[3]))
-                grew = True
-            else:
-                rest.append(i)
-        near = rest
-    return sorted(got) if len(got) > 1 else []
+    got, reach = [], box
+
+    def grow(near):
+        nonlocal reach
+        grew = True
+        while grew:
+            grew, rest = False, []
+            for i in near:
+                b = lines[i].box
+                gap = FIGURE_CELL + b[3] - b[1]
+                if (b[0] - gap <= reach[2] and reach[0] - gap <= b[2] and b[1] - gap <= reach[3]
+                        and reach[1] - gap <= b[3]):
+                    got.append(i)
+                    reach = (min(reach[0], b[0]), min(reach[1], b[1]), max(reach[2], b[2]), max(reach[3], b[3]))
+                    grew = True
+                else:
+                    rest.append(i)
+            near = rest
+        return near
+    rest = grow([i for i in near if round(lines[i].size, 1) < body])
+    if len(got) < 2:
+        return []
+    grow(rest + [i for i in near if round(lines[i].size, 1) == body])
+    return sorted(got)
 
 
 def _is_figure(box, pieces, page, lines) -> bool:
