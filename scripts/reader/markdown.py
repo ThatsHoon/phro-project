@@ -1385,8 +1385,9 @@ def render(doc: Doc, assets_dir: Path, hidden: bool = False, skipped=None, info=
 
     `skipped` is the parse context's skip counter; what it says was lost becomes a "(could not read: ...)" line. A dict
     passed as `info` receives "unread" (that line's items), "lost" (the counted ones among them), "empty" (no content
-    rendered at all), "images" (how many viewable images the output links to), "figures" and "figures_left" (pictures
-    converted to PNG, and figure kinds kept as the original file), "warnings" (the figure warnings, sorted) and "pages"
+    rendered at all), "images" (how many viewable images the output links to), "figures", "figures_left" and
+    "figures_empty" (pictures converted to PNG, figure kinds kept as the original file, and figures with nothing drawn
+    on them, which the output leaves out), "warnings" (the figure warnings, sorted) and "pages"
     (the line numbers of the page heads it wrote, for stats; None when it wrote none, or a head did not survive to the
     output), "ocr" (doc.meta["ocr"]'s counts with "pictures_left", "pictures_doubtful" and "pictures_blank"; None with
     neither those counts nor an OCR session or `ocr`) and "ocr_hint" (the Korean hint was written).
@@ -1422,6 +1423,7 @@ def render(doc: Doc, assets_dir: Path, hidden: bool = False, skipped=None, info=
         info.update(late=r.late, unread=r.unread, lost=r.lost,
                     empty=r.empty and not r.hidden_count and not r.too_deep, images=len(r.linked),
                     pages=pages, figures=r.assets.figures, figures_left=r.assets.figures_left,
+                    figures_empty=r.assets.empty,
                     warnings=sorted(r.assets.warnings), ocr=r.ocr, ocr_hint=r.ocr_hint)
     return md
 

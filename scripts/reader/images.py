@@ -299,6 +299,7 @@ class Assets:
         self.picture: dict[str, str] = {}  # picture text (OCR) by the path add returned
         self.figures = 0  # pictures converted to PNG
         self.figures_left = 0  # figure kinds kept as the original file
+        self.empty = 0  # figures with nothing drawn on them: no file, no link
         self.warnings: set[str] = set()  # the figure warnings raster raised
         self._kept: dict[str, tuple[str, bool]] = {}  # unconverted figures by bytes and code page: one copy each
 
@@ -328,6 +329,10 @@ class Assets:
                 lines = list(fig.lines)
                 self.warnings |= fig.warnings
                 png = fig.png
+                if fig.empty:
+                    self.empty += 1
+                    self._seen[key] = ("", False)
+                    return self._seen[key]
             except Exception:  # noqa: BLE001 - a picture never makes a document fail
                 lines, png = [], None
             if png is not None:

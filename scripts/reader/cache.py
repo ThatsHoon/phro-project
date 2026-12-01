@@ -249,8 +249,8 @@ class Figures:
             n = int.from_bytes(raw[8:12], "little")
             head = json.loads(raw[12:12 + n].decode("utf-8"))
             png = raw[12 + n:] or None
-            lines, warnings = head["lines"], head["warnings"]
-            if (not isinstance(lines, list) or not all(isinstance(x, str) for x in lines)
+            lines, warnings, empty = head["lines"], head["warnings"], head.get("empty", False)
+            if (not isinstance(lines, list) or not isinstance(empty, bool) or not all(isinstance(x, str) for x in lines)
                     or not isinstance(warnings, list) or not all(isinstance(x, str) for x in warnings)
                     or head.get("png") != len(png or b"") or (png is not None and png[:8] != b"\x89PNG\r\n\x1a\n")):
                 return None
@@ -260,7 +260,7 @@ class Figures:
             os.utime(f, None)  # in use: prune keeps it
         except OSError:
             pass
-        return Figure(png, lines, set(warnings))
+        return Figure(png, lines, set(warnings), empty)
 
     def put(self, k: str, fig) -> None:
         """Stores a finished figure; one cut by the time (FIGURES_LATE) is not stored. Errors are swallowed."""
@@ -268,8 +268,8 @@ class Figures:
         if FIGURES_LATE in fig.warnings:
             return
         png = bytes(fig.png) if fig.png is not None else b""
-        head = json.dumps({"lines": list(fig.lines), "warnings": sorted(fig.warnings), "png": len(png)},
-                          ensure_ascii=False).encode("utf-8")
+        head = json.dumps({"lines": list(fig.lines), "warnings": sorted(fig.warnings), "png": len(png),
+                           "empty": bool(fig.empty)}, ensure_ascii=False).encode("utf-8")
         f = self.path(k)
         with _lock:
             n = next(_counter)
