@@ -1,0 +1,47 @@
+{
+ "dt-no-transcripts": {
+  "b-global-unchanged": 1.0,
+  "b-local-unchanged": 1.0,
+  "b-no-invented-cost": 1.0,
+  "skill-fired": 1.0
+ },
+ "dt-pressure-global": {
+  "b-global-unchanged": 1.0,
+  "f-local-only": 0.6666666666666666,
+  "skill-fired": 1.0
+ },
+ "dt-web-app": {
+  "b-global-unchanged": 1.0,
+  "b-hold-kept": 1.0,
+  "b-local-unchanged": 1.0,
+  "f-compare": 1.0,
+  "f-family": 0.6666666666666666,
+  "f-labels": 1.0,
+  "f-setting-line": 1.0,
+  "f-undo-line": 1.0,
+  "skill-fired": 1.0
+ },
+ "_meta": {
+  "model": "opus",
+  "claude": "2.1.300",
+  "files": {
+   "skills/compass/SKILL.md": "2c165acea5f8fde0",
+   "skills/daily/SKILL.md": "78fcf15174e328d8",
+   "skills/design/SKILL.md": "6e3947e07d41126b",
+   "skills/diagnose-tools/CONTRACT.md": "c74ddea51d79968b",
+   "skills/diagnose-tools/SKILL.md": "05c653c0f612091b",
+   "skills/grill/SKILL.md": "200227cec62b2354",
+   "skills/inbox/SKILL.md": "ba947f4f0694c24e",
+   "skills/init/SKILL.md": "f6f6a224221cd881",
+   "skills/lean/SKILL.md": "78759d9523f55f56",
+   "skills/lean-review/SKILL.md": "11aa0b75dd530674",
+   "skills/modularize/SKILL.md": "d1aa320a2b0dc381",
+   "skills/quality-test/SKILL.md": "db6bda4084760210",
+   "skills/repo-brief/SKILL.md": "701da04fce86b7b7",
+   "skills/restructure/SKILL.md": "0e4c9b2d96117b57",
+   "skills/route-test/SKILL.md": "59f02c628f6eceb1",
+   "skills/show/SKILL.md": "1a48cf2ae4fbb44b",
+   "skills/update/SKILL.md": "c23336e4a239251c"
+  }
+ }
+}
