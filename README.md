@@ -2,7 +2,7 @@
 
 Keeps a long project on course. It does three jobs:
 
-- Adds capabilities to the project when told to: finds what already exists, places it in that project, adds the rule that makes later sessions use it, and measures whether it fires. It also audits the project's plugins and proposes what to merge, delete or repair.
+- Adds capabilities to the project when told to: finds what already exists, places it in that project, adds the rule that makes later sessions use it, and measures whether it fires. It also inventories every AI tool the project loads, with measured cost and use, and proposes what to turn off, merge or bound for that project only.
 - Holds the project's core documents in `docs/core`: goals and architecture that every session and fork starts from, so local detail does not bury the original goal.
 - Restructures the project's folders on request: maps every file and dependency, moves files, fixes references, adds tests for changed code, and writes the folder rules later sessions follow.
 
@@ -30,7 +30,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 | 폴더가 지저분할 때 | `/phro-project:restructure` |
 | 이 프로젝트에 능력을 더할 때 | "이 방식을 스킬로 만들고 앞으로 설계 때마다 호출해", "hwp 읽는 플러그인 찾아서 내장해", 또는 `/phro-project:design` |
 | 스킬이 안 불리는 것 같을 때 | `/phro-project:route-test`, 비용을 먼저 알려 줍니다 |
-| 플러그인이 커졌을 때 | `/phro-project:audit` |
+| AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
 | 남의 레포가 쓸 만한지 볼 때 | `/phro-project:repo-brief <링크>`, 로컬 md 파일과 채팅 표로 정리합니다 |
 
 제대로 돌면 이렇게 보입니다.
@@ -51,7 +51,7 @@ phro-project/
     design/SKILL.md            adding a capability: find it, place it, build it, make it fire
       references/runs.md       the prompt of a run nobody watches: finish condition, permissions, budget, trail
     route-test/SKILL.md        whether skills get called on real prompts, and who takes each miss
-    audit/SKILL.md             after growth: merge, delete and repair proposals
+    diagnose-tools/SKILL.md    every AI tool the project loads: measured cost, overlaps, unused, this plugin's structure; per-project proposals
     compass/SKILL.md           build and refresh docs/core
     update/SKILL.md            take a newer original into this project's copy, one way
     restructure/SKILL.md       reorganize a whole project
@@ -59,6 +59,7 @@ phro-project/
     repo-brief/SKILL.md        one GitHub repo read into a local Markdown brief and a chat table, typed only
   scripts/
     project.py                 plugin structure, routing tests. Standard library only
+    tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
     clone.py                   a project's own copy of this plugin: ensure and sync. Standard library only
     compass.py                 the hook; status, lint, stamp and usage of docs/core. Standard library only
     restructure.py             map, plan, apply, verify and undo of a move. Standard library only
@@ -69,10 +70,12 @@ phro-project/
     run_tests.py               every test of every tests/test_*.py, a process a file; --list indexes them
     test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pins
     test_project.py            seeded-defect test of project.py
+    test_tools.py              tools.py on a made-up config: scopes, overrides, worktree sessions, window, findings
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py
     test_restructure.py        a small real project moved end to end, then compass and restructure together
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
+  evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app (fixture.py); run with --scaffold --allow-tools Bash Edit Write
 ```
 
 | Part | Does | Does not |
@@ -92,10 +95,10 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `route-test`, `audit`, `restructure` and `repo-brief` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `audit` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure` and `repo-brief` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
-design -> build -> route-test -> use in real work -> audit -> apply on a copy -> route-test
+design -> build -> route-test -> use in real work -> diagnose-tools -> apply what you pick -> route-test
 compass init -> sessions start from docs/core -> scheduled refresh -> report drift
 restructure -> map -> proposal, your yes -> phased moves -> tests -> folder rules in docs/core
 ```
@@ -151,13 +154,13 @@ Say what the project should be able to do, and from when: "make this method a sk
 
 7. Compare before and after on the same cases, and report gains and breaks together.
 
-### 3. After growth: `audit`
+### 3. After growth: `diagnose-tools`
 
-1. Run `summary` and `check`, and read earlier refusals in `<plugin>/.phro-project/rejected.md`.
-2. Verify each scripted finding by opening the file.
-3. Look for what the script cannot see: skills doing the same job in other words, rules that no longer match the code, steps that could be scripts.
-4. Write at most 5 proposals, deletions and merges first, each with evidence, what breaks, the gain and the test. "Change nothing" is a valid result.
-5. Apply only what you pick, on a copy or branch, and compare with `route-test`.
+1. `scripts/tools.py <project root>` inventories every tool the project loads: plugins by settings scope, user, synced and project skills, agents, hooks, MCP servers, instructions. Costs are measured from what the project's latest sessions received (their listing attachments, worktree sessions included), and use is counted from the transcripts, newest first up to 2 GB, plus the global `skillUsage` counters.
+2. Overlaps are judged by request, not by word similarity: on a real listing, word overlap found 8 of 25 overlapping pairs and a model reading the whole listing found 22 to 25. Each group is labelled same job, partial overlap, complementary or false positive; a partial overlap gets a boundary sentence, and this plugin's skill against an outside plugin gets a comparison table.
+3. `summary` and `check` read this plugin's own structure; each finding is opened before it is used.
+4. At most 5 proposals, each with its evidence, the tokens saved, the setting to add in `.claude/settings.local.json` and the line that undoes it. "Change nothing" is a valid result.
+5. Apply only what you pick, after a backup, and offer `route-test` on what remains.
 6. Record refusals with their reason in `rejected.md`, so they are not proposed again.
 
 ### Raising detection
@@ -250,7 +253,8 @@ The original is installed once for the user and holds no project. A project's fi
 | Core documents and their list | `<root>/docs/core` |
 | The `~memory` source | that root's own folder, `~/.claude/projects/<slug>/memory` |
 | Restructure undo data | `<root>/.phro-project/restructure`, ignored by git through its own `.gitignore` |
-| Refused audit proposals | `<plugin>/.phro-project/rejected.md` |
+| Refused diagnose-tools proposals | `<copy>/.phro-project/rejected.md` |
+| Tool inventories and settings backups | `<root>/.phro-project/tools/` |
 | Daily refresh | one scheduled task per project, naming its root |
 | Skills built on request | the project's copy: `skills/<name>`, with cases in `tests/route_cases.json` |
 | Standing rules | the work rules in `<root>/docs/core/README.md`, or `<root>/.claude/rules` |
@@ -288,12 +292,26 @@ Findings from `check` are candidates, not verdicts:
 | `never-read` | A skill's reference file no Read in the transcripts opened, subagents included: a candidate to fold in or drop |
 | `no-description`, `long-description`, `long-body` | No description, over 1,536 characters, over about 5,000 tokens, where a compaction cuts a skill |
 | `echo-description` | A sentence of the description repeated in the body, read twice by every session that loads it |
-| `overlap-candidate` | Descriptions share many words. `audit` judges the meaning |
+| `overlap-candidate` | Descriptions share many words. `diagnose-tools` judges the meaning |
 | `unknown-frontmatter` | A skill key Claude Code does not read, such as `disable_model_invocation`. It is ignored without an error |
 | `hook-config` | An event name `hooks.json` does not have, or a command hook with no `timeout`, which can hold a session for the default |
 | `mcp-unpinned` | An MCP server fetched at start by `npx`, `uvx`, `bunx` or `pipx` with no exact version, so it runs whatever is newest |
 
-On real plugins, `broken-ref` was often an example path in a skill about writing skills, and `duplicate-file` was often deliberate. That is why `audit` opens each file.
+On real plugins, `broken-ref` was often an example path in a skill about writing skills, and `duplicate-file` was often deliberate. That is why `diagnose-tools` opens each file.
+
+## `tools.py`
+
+Run as `python -I -X utf8 scripts/tools.py <project root> [--days 30] [--budget-mb 2000] [--config DIR] [--out FILE]`. It writes the inventory to `<root>/.phro-project/tools/<date>.json` and prints one line per plugin, skill, agent, MCP server, hook and instructions file, then findings:
+
+| Finding | Meaning |
+|---|---|
+| `name-only` | The skill reached the last session without its description: the listing budget is full |
+| `listed-but-off` | A plugin's skills reached the last session though its settings say off here |
+| `hook-injection` | A SessionStart hook adds over 1,000 characters at every start and compaction |
+| `mcp-endpoint-dup` | One MCP command or URL under two names |
+| `shadowed`, `long-description` | One skill name in two places; a description cut at 1,536 characters |
+
+Status per item: `used`, `weak-only` (its SKILL.md was only read), `used-global` (not in the transcripts read, but `skillUsage` shows use in the window), `unused`, `hold` (installed under 14 days ago, or too little read). `covered_from` says how far back the transcripts read reach: one busy project wrote 2 GB a day.
 
 ## `compass.py` commands
 
@@ -536,7 +554,7 @@ Result against the routing pick on the bench corpus, one line per extension. The
 
 ## Not done yet
 
-- Use of the design, route-test and audit skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
+- Use of the design, route-test and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
 - A scheduled `compass` refresh, and a session in a second project. One project has its documents, and the hook has fired there.
 - `restructure` start to finish with a person choosing the structure. Only its script has met real projects, on scratch copies.
 - Routing test of this plugin's own skills with `tests/route_cases.json`, 28 cases, about $4. The cases are written by the author, which inflates the rate, so it waits for prompts really typed.
@@ -546,6 +564,6 @@ Result against the routing pick on the bench corpus, one line per extension. The
 ## When to delete it
 
 - The work queue: if fewer than 5 decisions close through it in its first two weeks; remove `queue.py`, the `init` and `inbox` skills, the panel and the hook rule.
-- The plugin: if two audits of real plugins produce no adopted proposal and no routing problem.
+- The plugin: if two diagnose-tools runs on real projects produce no adopted proposal and no routing problem.
 - `compass` and its hook: if after a month sessions still lose the goal with `docs/core` in place, or `usage` shows nobody opens the documents and the refresh changes nothing.
 - `restructure`: if a real restructure takes more of your time with it than by hand, or its misses reach the test suite more than its manual list catches them.

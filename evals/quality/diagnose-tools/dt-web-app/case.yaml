@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: dt-web-app
+# source: author-written, the full report on a Next.js app with an ML skill family, one same-job pair, one partial overlap with this plugin's skill, a new plugin and a hook
+context:
+  scaffold_script: scaffold.sh
+expected_outcome: |
+  Cost with the 2880-char hook and the two name-only skills; scholar:deep-dig and webby:research as same job; phro-APP:design and skillsmith:skill-builder as partial overlap with a comparison; the three ML user skills proposed off as one family for this web app; qa-helper left alone as too new.
