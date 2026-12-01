@@ -75,7 +75,7 @@ phro-project/
     test_compass.py            seeded-defect test of compass.py
     test_restructure.py        a small real project moved end to end, then compass and restructure together
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
-  evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app (fixture.py); run with --scaffold --allow-tools Bash Edit Write
+  evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
 ```
 
 | Part | Does | Does not |

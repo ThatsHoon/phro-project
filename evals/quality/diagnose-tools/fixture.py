@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,5 +82,15 @@ def build(work, variant):
         write(folder / f"s{s}.jsonl", "\n".join(lines) + "\n")
 
 
+def inventory(work):
+    tools = Path(__file__).resolve().parents[3] / "scripts/tools.py"
+    out = work / "app/.phro-project/tools"
+    out.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run([sys.executable, "-I", "-X", "utf8", str(tools), str(work / "app"), "--config", str(work / "claude-config"),
+                          "--out", str(out / "inventory.json")], capture_output=True, text=True, encoding="utf-8", check=True)
+    (out / "tools-output.txt").write_text(res.stdout, encoding="utf-8")
+
+
 if __name__ == "__main__":
     build(Path.cwd(), sys.argv[1] if len(sys.argv) > 1 else "base")
+    inventory(Path.cwd())

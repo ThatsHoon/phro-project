@@ -31,6 +31,8 @@ Read the `judge` list in the inventory. Word similarity misses most real overlap
 | complementary | same domain, different stage | keep both, no change |
 | false positive | only words shared | drop the group |
 
+Report one row per group: the items, the label, the request that fires both, and for every partial overlap its sentence "A when …; B when …" in its own column, so no partial overlap goes out without one.
+
 When a group pairs a skill of this plugin with an outside plugin's skill, open both SKILL.md files. If this plugin's skill does not cover everything the other does, give a table: what each does best, where they differ, where they overlap. Say which to use for which request, and leave the choice to the user.
 
 ## 4. Unused and unfit
