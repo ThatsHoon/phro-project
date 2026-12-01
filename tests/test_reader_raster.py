@@ -180,6 +180,21 @@ def test_text_without_backend():
     assert f.png is None and f.lines == ["Hello"] and f.warnings == set()
 
 
+def test_drawing_with_nothing_on_it_is_empty():
+    """A metafile with no record that draws (a header and its end, as an empty Excel 95 picture is) is empty: no PNG
+    is made of it, and the cache keeps it empty."""
+    for kind, data in (("wmf", wmf([])), ("wmf", wmf([], placeable=None)), ("emf", emf([]))):
+        f = raster.convert(kind, data)
+        assert f.empty and f.png is None and f.lines == [], (kind, f)
+    assert not raster.convert("wmf", wmf([wmf_rect(10, 10, 900, 900)])).empty
+    assert not raster.convert("wmf", wmf([wmf_text(100, 200, b"Hi")])).empty
+    from reader import cache
+    with tempfile.TemporaryDirectory() as d:
+        store = cache.Figures(Path(d))
+        store.put("ab" + "0" * 38, raster.Figure(None, [], set(), empty=True))
+        assert store.get("ab" + "0" * 38).empty
+
+
 def test_deadline_reserve_skips_render():
     data = wmf([wmf_text(100, 200, b"Hello")])
     f = raster.convert("wmf", data, deadline=time.time() + 1)

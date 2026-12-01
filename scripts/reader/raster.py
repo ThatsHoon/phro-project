@@ -62,6 +62,7 @@ class Figure:
     png: bytes | None
     lines: list = field(default_factory=list)
     warnings: set = field(default_factory=set)
+    empty: bool = False  # the parser read every record and none draws: nothing to show
 
 
 _backend = None
@@ -166,7 +167,8 @@ def _parse(kind: str, data: bytes, codepage: str, mono):
 
 
 def convert(kind: str, data: bytes, *, codepage: str = "", page: int = 0, deadline: float | None = None) -> Figure:
-    """The PNG (or None) and text lines of one picture, with the document warnings it raises. `deadline` is a
+    """The PNG (or None) and text lines of one picture, with the document warnings it raises, or an empty figure
+    (a drawing whose records all read and none draws: no PNG is made of it). `deadline` is a
     wall-clock time (time.time()); None reads PHRO_READER_DEADLINE. Never raises."""
     fig = Figure(None, [], set())
     if kind not in KINDS or not isinstance(data, (bytes, bytearray, memoryview)):
@@ -205,6 +207,10 @@ def convert(kind: str, data: bytes, *, codepage: str = "", page: int = 0, deadli
                 fig.warnings.add("figure text cut")
             if fonts.UNMAPPED:
                 fig.warnings.add("figure glyphs unmapped")
+            if not (d.items or d.damaged or d.skipped or fig.lines):
+                fig.empty = True
+                fonts.UNMAPPED = False
+                return fig
         fonts.UNMAPPED = False
     if late or (mono is not None and time.monotonic() >= mono):  # less than FIGURE_RESERVE left
         fig.warnings.add(limits.FIGURES_LATE)

@@ -16,7 +16,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from reader.formats import mtef  # noqa: E402
 from reader.formats.mtef import DEPTH, to_tex  # noqa: E402  (ModuleNotFoundError before mtef.py exists)
-from reader import markdown  # noqa: E402
+from reader import markdown, raster  # noqa: E402
+from metafile_fix import emf, emf_rect  # noqa: E402
+from unittest import mock  # noqa: E402
 from reader.containers.cfb import CfbError, Compound  # noqa: E402
 from reader.formats import doc, doc_objects, doc_pictures  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
@@ -29,7 +31,7 @@ AT = 16  # where the tests put the preview's PICF in the Data stream
 EMBED = "\x13 EMBED Equation.3 \x14\x01\x15"  # Word's EMBED field: instruction, separator, the preview \x01, end
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(24)
-EMF = struct.pack("<II", 1, 88) + bytes(32) + b" EMF" + bytes(44)
+EMF = emf([emf_rect(0, 0, 100, 100)])
 PNG_PREVIEW = picf_inline(blip_png(PNG))
 EMF_PREVIEW = picf_inline(blip_metafile(0xF01A, 0x3D4, EMF))
 WORKBOOK = struct.pack("<HHHH", 0x0809, 4, 0x0600, 0x0020) + struct.pack("<HH", 0x000A, 0)  # BOF, EOF
@@ -263,7 +265,8 @@ def test_other_object_png_preview_kept():
 def test_other_object_emf_preview_counted():
     out = tmp()
     p = embed_doc({1: {"\x01Ole10Native": bytes(8)}}, preview=EMF_PREVIEW)
-    got = md(p, out=out)
+    with mock.patch.object(raster, "backend", lambda: "none"):
+        got = md(p, out=out)
     assert got == "(could not read: 1 embedded object)\n\nNot viewable here: assets/img-001.emf\n", got
     assert (out / "assets" / "img-001.emf").read_bytes() == EMF
     # no preview, or one that does not decode: counted once, under object, not image
