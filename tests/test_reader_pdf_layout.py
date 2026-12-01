@@ -113,6 +113,18 @@ def test_join_hangul_model():
     assert L.join_break("국가안", "보장", m) == "국가안보장"
 
 
+def test_hangul_line_ending_with_a_space_joins_with_one():
+    """A Hangul word processor that breaks a line between words leaves the space at the line's end; one that breaks
+    inside a word leaves none, and the model decides (a pdf from Hangul, 301936fe18: `총괄책임자 내지 / 업무담당의`)."""
+    m = L.SpacingModel(prior=0.25, pairs={"지업": 0.07, "안보": 0.5})
+    fr = numbered([frag("총괄책임자 ", 72, 700, width=60.0), frag("내지 ", 132, 700, width=24.0),
+                   frag("업무담당의 협조", 72, 686), frag("국가안", 72, 660), frag("보장", 72, 646)])
+    lns = L.lines(fr)
+    assert lns[0].spaced and not lns[2].spaced, lns
+    assert [para_text(p) for p in L.paragraphs(lns[:2], m)] == ["총괄책임자 내지 업무담당의 협조"]
+    assert [para_text(p) for p in L.paragraphs(lns[2:], m)] == ["국가안보장"]
+
+
 def test_spacing_table_loads():
     m = L.load_model()
     assert 0 < m.prior < 1 and len(m.pairs) > 1000
@@ -196,6 +208,15 @@ def test_joined_line_has_the_size_of_most_of_its_text():
         x += 5 * len(text) + 0.5
     got = L._whole(pieces)
     assert len(got) == 1 and got[0].size == 10.0, got
+
+
+def test_line_of_fragments_has_the_size_of_most_of_its_text():
+    frags, x = [], 72.0
+    for text, size in (("a body piece ", 10), ("A Larger Title ", 20), ("another piece", 10)):
+        frags.append(frag(text, x, 700, size=size))
+        x += len(text) * size * 0.5
+    got = L.lines(numbered(frags))
+    assert len(got) == 1 and got[0].size == 10, [(ln.text, ln.size) for ln in got]
 
 
 def test_joined_line_keeps_the_space_its_piece_ended_with():
@@ -327,6 +348,24 @@ def test_rotated_page_order():
     ordered = L.reading_order(out, 792)
     assert texts(ordered) == texts(out)
     assert not any(ln.vertical for ln in out)
+
+
+def _slanted(text, x, y, cos, sin, size=7.4):
+    out, at = [], 0.0
+    for ch in text:
+        w = (0.34 if ch == "/" else 0.55) * size
+        out.append(frag(ch, x + cos * at, y + sin * at, size, width=w, dir_x=cos, dir_y=sin, up_x=-sin, up_y=cos))
+        at += w + 0.03 * size
+    return out
+
+
+def test_slanted_glyphs_are_one_line():
+    c = 0.7071
+    fr = _slanted("10/29/09", 86.7, 107.4, c, c) + _slanted("4/29/10", 115.6, 107.4, c, c)
+    assert texts(L.lines(numbered(fr))) == ["10/29/09", "4/29/10"]
+    c, s = 0.866, 0.5
+    fr = _slanted("Q1 2020", 300, 100, c, s) + _slanted("Q2 2020", 340, 100, c, s)
+    assert texts(L.lines(numbered(fr))) == ["Q1 2020", "Q2 2020"]
 
 
 def test_rotate_into_view_directions():

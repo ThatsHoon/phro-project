@@ -13,7 +13,8 @@ sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import reader  # noqa: E402
-from reader import limits, markdown  # noqa: E402
+from reader import limits, markdown, raster  # noqa: E402
+from metafile_fix import emf, emf_rect  # noqa: E402
 from reader.containers.officecrypt import PPT_DEFAULT  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
 from reader.model import Context  # noqa: E402
@@ -26,7 +27,7 @@ SLIDES = [{"title": "Quarterly plan", "body": ["first point", "second point"]},
           {"title": "Second slide", "body": ["more text"]}]
 NOTES = {1: "speaker words"}
 JPEG = bytes([0xFF, 0xD8, 0xFF, 0xE0]) + bytes(28)
-EMF = struct.pack("<II", 1, 88) + bytes(32) + b" EMF" + bytes(44)
+EMF = emf([emf_rect(0, 0, 100, 100)])
 
 
 def build(slides=SLIDES, **kw):
@@ -180,7 +181,8 @@ def test_missing_crypt_ref_denied():
 def test_two_uid_and_metafile_blips():
     pictures = [blip_bitmap(0xF01D, 0x46B, JPEG), blip_metafile(0xF01A, 0x3D5, EMF), blip_png(PNG)]
     shapes = [{"kind": "picture", "pib": k, "box": (0, 100 * k, 400, 100 * k + 50)} for k in (1, 2, 3)]
-    out, ctx, assets, _ = build([{"shapes": shapes}], pictures=pictures, encrypt=PPT_DEFAULT)
+    with mock.patch.object(raster, "backend", lambda: "none"):
+        out, ctx, assets, _ = build([{"shapes": shapes}], pictures=pictures, encrypt=PPT_DEFAULT)
     assert sorted(assets.values(), key=len) == sorted([JPEG, EMF, PNG], key=len), (assets, out)
     assert not ctx.skipped, dict(ctx.skipped)
 

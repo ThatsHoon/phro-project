@@ -21,6 +21,7 @@ from reader.containers.cfb import Compound  # noqa: E402
 from reader.formats import cfb_route, pub, pub_2k, pub_contents, pub_quill, vsdx, zip_route  # noqa: E402
 from reader.formats.pub_contents import Block, ChunkRef  # noqa: E402
 from reader import raster  # noqa: E402
+from metafile_fix import wmf, wmf_rect  # noqa: E402
 
 raster.backend = lambda: "none"  # these tests keep metafiles as files; drawing them is test_reader_raster's
 from reader.limits import ReadError  # noqa: E402
@@ -1452,7 +1453,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + bytes(24)
 JPEG = b"\xff\xd8\xff\xe0" + bytes(28)
 # a 1x1 24-bit DIB: BITMAPINFOHEADER, then one row of one red pixel padded to 4 bytes
 DIB = struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 24, 0, 4, 0, 0, 0, 0) + b"\x00\x00\xff\x00"
-WMF = struct.pack("<HHHIHIH", 1, 9, 0x300, 20, 0, 3, 0) + struct.pack("<IH", 3, 0) + bytes(16)
+WMF = wmf([wmf_rect(0, 0, 100, 100)])
 TABLE_TEXT = "Head\rA\rB\r"   # cells end at the \r closing each: 4, 6 and the story's end, 9
 TABLE_BOUNDS = [0, 4, 6, 9]
 MERGED = [(0, 0, 0, 1), (1, 1, 0, 0), (1, 1, 1, 1)]   # a 2x2 table whose first row is one cell
