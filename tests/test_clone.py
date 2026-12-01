@@ -132,7 +132,7 @@ def demo():
         (newer / clone.MANIFEST).write_text(json.dumps(data), encoding="utf-8")
         with (newer / "skills/design/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nA new line in the original.\n")
-        with (newer / "skills/audit/SKILL.md").open("a", encoding="utf-8") as f:
+        with (newer / "skills/diagnose-tools/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nThe original changed this too.\n")
         (newer / "skills/fresh").mkdir()
         (newer / "skills/fresh/SKILL.md").write_text("---\nname: fresh\n---\nNew.\n", encoding="utf-8")
@@ -141,9 +141,9 @@ def demo():
         (copy / "skills/own").mkdir()
         own = "---\nname: own\n---\nThe project's skill.\n"
         (copy / "skills/own/SKILL.md").write_text(own, encoding="utf-8")
-        with (copy / "skills/audit/SKILL.md").open("a", encoding="utf-8") as f:
+        with (copy / "skills/diagnose-tools/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nThe project changed this.\n")
-        changed = (copy / "skills/audit/SKILL.md").read_text(encoding="utf-8")
+        changed = (copy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8")
         said = hook(copy, app)
         assert "9.0.0 is newer" in said and "phro-DEMO_APP update" in said, "a copy hears of a newer original, and how to take it"
 
@@ -154,8 +154,8 @@ def demo():
         assert "A new line in the original." in (copy / "skills/design/SKILL.md").read_text(encoding="utf-8"), out.stdout
         assert (copy / "skills/fresh/SKILL.md").exists() and not (copy / "skills/route-test/SKILL.md").exists(), out.stdout
         assert (copy / "skills/own/SKILL.md").read_text(encoding="utf-8") == own, "what the project added stays"
-        assert (copy / "skills/audit/SKILL.md").read_text(encoding="utf-8") == changed, out.stdout
-        assert "kept-changed\tskills/audit/SKILL.md\n" in out.stdout, "both changed it: the copy keeps its own and is told the original moved"
+        assert (copy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8") == changed, out.stdout
+        assert "kept-changed\tskills/diagnose-tools/SKILL.md\n" in out.stdout, "both changed it: the copy keeps its own and is told the original moved"
         assert "kept\tskills/own/SKILL.md" not in out.stdout, "a file only the project has is its own, not a kept one"
         manifest = json.loads((copy / clone.MANIFEST).read_text(encoding="utf-8"))
         assert manifest["version"] == "9.0.0" and manifest["name"] == "phro-DEMO_APP", manifest
@@ -164,11 +164,11 @@ def demo():
 
         after = tree(copy)
         out = run(copy, "sync")
-        assert tree(copy) == {**after, clone.ORIGIN: tree(copy)[clone.ORIGIN]} and "kept-changed\tskills/audit/SKILL.md" in out.stdout, "a second sync changes nothing, and still names the change not taken"
-        merged = run(copy, "merged", "skills/audit/SKILL.md", "skills/own/SKILL.md")
-        assert "MERGED\tskills/audit/SKILL.md" in merged.stdout and "SKIPPED\tskills/own/SKILL.md" in merged.stdout, merged.stdout
+        assert tree(copy) == {**after, clone.ORIGIN: tree(copy)[clone.ORIGIN]} and "kept-changed\tskills/diagnose-tools/SKILL.md" in out.stdout, "a second sync changes nothing, and still names the change not taken"
+        merged = run(copy, "merged", "skills/diagnose-tools/SKILL.md", "skills/own/SKILL.md")
+        assert "MERGED\tskills/diagnose-tools/SKILL.md" in merged.stdout and "SKIPPED\tskills/own/SKILL.md" in merged.stdout, merged.stdout
         dry = run(copy, "sync", "--dry-run")
-        assert "keep\tskills/audit/SKILL.md\n" in dry.stdout and "keep-changed" not in dry.stdout, "once merged, only a later change of the original is named"
+        assert "keep\tskills/diagnose-tools/SKILL.md\n" in dry.stdout and "keep-changed" not in dry.stdout, "once merged, only a later change of the original is named"
         assert "pending" not in json.loads((copy / clone.ORIGIN).read_text(encoding="utf-8"))
         assert "updated\t0" in out.stdout and "added\t0" in out.stdout and "removed\t0" in out.stdout, out.stdout
 
@@ -193,7 +193,7 @@ def demo():
         git("add", "-A")
         git("commit", "-q", "-m", "one")
         git("worktree", "add", "-q", str(base / "repo-wt"), "-b", "side")
-        with (repo / "skills/audit/SKILL.md").open("a", encoding="utf-8") as f:
+        with (repo / "skills/diagnose-tools/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nNot committed.\n")
         gapp = project("work/git-app")
         shutil.copytree(app / "docs", gapp / "docs")
@@ -202,30 +202,30 @@ def demo():
         assert out.returncode == 0 and gcopy.is_dir(), (out.stdout, out.stderr)
         record = json.loads((gcopy / clone.ORIGIN).read_text(encoding="utf-8"))
         assert Path(record["origin_repo"]) == repo.resolve() and record["origin_ref"] == "main" and record["origin_id"] == git("rev-parse", "main"), record
-        assert "Not committed." not in (gcopy / "skills/audit/SKILL.md").read_text(encoding="utf-8"), "a copy takes what was committed, not a working tree"
+        assert "Not committed." not in (gcopy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8"), "a copy takes what was committed, not a working tree"
         assert not (gcopy / ".git").exists() and "newer" not in hook(gcopy, gapp)
 
-        (repo / "skills/audit/SKILL.md").write_text("Committed later.\n", encoding="utf-8")
+        (repo / "skills/diagnose-tools/SKILL.md").write_text("Committed later.\n", encoding="utf-8")
         git("commit", "-q", "-am", "two")
         said = hook(gcopy, gapp)
         assert git("rev-parse", "--short=7", "main") in said and "newer" in said and "phro-GIT_APP update" in said, said
         before_dry = tree(gcopy)
         out = run(gcopy, "sync", "--dry-run")
-        assert out.returncode == 0 and "update\tskills/audit/SKILL.md" in out.stdout and "DRY-RUN" in out.stdout, out.stdout
+        assert out.returncode == 0 and "update\tskills/diagnose-tools/SKILL.md" in out.stdout and "DRY-RUN" in out.stdout, out.stdout
         assert tree(gcopy) == before_dry, "a dry run writes nothing"
         shutil.rmtree(base / "repo-wt")
         out = run(gcopy, "sync")
-        assert out.returncode == 0 and (gcopy / "skills/audit/SKILL.md").read_text(encoding="utf-8") == "Committed later.\n", (out.stdout, out.stderr)
+        assert out.returncode == 0 and (gcopy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8") == "Committed later.\n", (out.stdout, out.stderr)
         assert "newer" not in hook(gcopy, gapp), "the worktree it came from is gone, and the copy still follows the repository"
         two = git("rev-parse", "--short=7", "main")
-        with (gcopy / "skills/audit/SKILL.md").open("a", encoding="utf-8") as f:
+        with (gcopy / "skills/diagnose-tools/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("The project's line.\n")
-        (repo / "skills/audit/SKILL.md").write_text("Committed later.\nAnd again.\n", encoding="utf-8")
+        (repo / "skills/diagnose-tools/SKILL.md").write_text("Committed later.\nAnd again.\n", encoding="utf-8")
         git("commit", "-q", "-am", "three")
         out = run(gcopy, "sync")
         three = git("rev-parse", "--short=7", "main")
-        assert f"kept-changed\tskills/audit/SKILL.md\t{two}..{three}" in out.stdout, "the range to read is the original's own history"
-        assert "And again." not in (gcopy / "skills/audit/SKILL.md").read_text(encoding="utf-8")
+        assert f"kept-changed\tskills/diagnose-tools/SKILL.md\t{two}..{three}" in out.stdout, "the range to read is the original's own history"
+        assert "And again." not in (gcopy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8")
 
         calls = []
 
