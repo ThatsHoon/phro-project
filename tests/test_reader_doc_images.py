@@ -19,6 +19,7 @@ from reader.containers import flate  # noqa: E402
 from reader.containers.cfb import Compound  # noqa: E402
 from reader.formats import doc  # noqa: E402
 from reader import raster  # noqa: E402
+from metafile_fix import emf, emf_rect, wmf, wmf_rect  # noqa: E402
 
 raster.backend = lambda: "none"  # these tests keep metafiles as files; drawing them is test_reader_raster's
 from reader.model import Cell, Context, Image, Para, Table, Text  # noqa: E402
@@ -33,8 +34,8 @@ PNG = b"\x89PNG\r\n\x1a\n" + bytes(24)
 JPEG = b"\xff\xd8\xff\xe0" + bytes(28)
 # a 1x1 24-bit DIB: BITMAPINFOHEADER, then one row of one red pixel padded to 4 bytes
 DIB = struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 24, 0, 4, 0, 0, 0, 0) + b"\x00\x00\xff\x00"
-EMF = struct.pack("<II", 1, 88) + bytes(32) + b" EMF" + bytes(44)
-WMF = struct.pack("<HHHIHIH", 1, 9, 0x300, 20, 0, 3, 0) + struct.pack("<IH", 3, 0) + bytes(16)
+EMF = emf([emf_rect(0, 0, 100, 100)])
+WMF = wmf([wmf_rect(0, 0, 100, 100)])
 PICT = struct.pack(">H4h", 0, 0, 0, 10, 10) + b"\x00\x11\x02\xff\x0c\x00" + bytes(30)  # without its 512-byte head
 
 

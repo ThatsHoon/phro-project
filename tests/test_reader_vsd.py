@@ -18,7 +18,9 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from reader import diagram, limits, markdown  # noqa: E402
+from reader import diagram, limits, markdown, raster  # noqa: E402
+from metafile_fix import emf, emf_rect  # noqa: E402
+from unittest import mock  # noqa: E402
 from reader.formats import vsd, vsd_stream, vsdx  # noqa: E402
 from reader.formats.vsd_stream import Chunk, Pointer  # noqa: E402
 from reader.limits import ReadError  # noqa: E402
@@ -459,7 +461,7 @@ def test_chunk_cap():
 # -- vsd.py: the drawing (pages, shapes, text, fields, pictures)
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(24)
-EMF = struct.pack("<II", 1, 88) + bytes(32) + b" EMF" + bytes(44)
+EMF = emf([emf_rect(0, 0, 100, 100)])
 NONE = 0xFFFFFFFF
 
 
@@ -897,7 +899,8 @@ def test_pictures():
     assert not ctx.skipped
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        md = markdown.render(doc, out / "assets", False, ctx.skipped)
+        with mock.patch.object(raster, "backend", lambda: "none"):
+            md = markdown.render(doc, out / "assets", False, ctx.skipped)
         assert "![](assets/img-001.png)" in md and "Not viewable here: assets/img-002.emf" in md, md
         assert (out / "assets" / "img-002.emf").read_bytes() == EMF
     # an OLE object (type 2) is counted, not shown; a picture with no data or of no kind is counted

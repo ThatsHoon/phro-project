@@ -280,6 +280,14 @@ def test_emf_becomes_png_with_text():
         assert a.lines[path] == ["Hello"] and a.figures == 1 and a.figures_left == 0
 
 
+def test_empty_figure_is_counted_not_written():
+    """A figure with nothing drawn on it is no picture: no file, no link, counted under `empty`."""
+    with tempfile.TemporaryDirectory() as d:
+        a = images.Assets(Path(d) / "assets")
+        assert a.add(wmf([])) == ("", False) and a.add(wmf([])) == ("", False)
+        assert a.empty == 1 and a.figures == 0 and a.figures_left == 0 and not (Path(d) / "assets").exists()
+
+
 def test_same_bytes_convert_once():
     data = wmf([wmf_text(100, 200, b"Hi")])
     with fake_convert(lambda k, b, **kw: raster.Figure(PNG, ["Hi"], {"figure damaged"})) as fc:

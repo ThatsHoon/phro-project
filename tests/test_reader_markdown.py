@@ -1210,6 +1210,14 @@ def test_meta_figures_counts():
     assert info["figures"] == 0 and info["figures_left"] == 1 and info["images"] == 0, info
 
 
+def test_empty_figure_counted_in_meta():
+    info = {}
+    with tempfile.TemporaryDirectory() as d:
+        out = markdown.render(Doc(blocks=[Para([Text("Before")]), Image(wmf([]))]), Path(d), info=info)
+    assert "Before" in out and "img-" not in out and "[image" not in out, out
+    assert info["figures_empty"] == 1 and info["figures"] == 0 and info["images"] == 0, info
+
+
 def test_figure_warnings_in_meta():
     info = {}
     with figs(["a"], warnings=["figure text cut", "figure damaged"]):

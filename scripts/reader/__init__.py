@@ -170,6 +170,7 @@ def convert(src, out_dir, hidden=False, backend=None, **opts) -> dict:
         "warnings": warnings,
         "figures": info["figures"],  # metafile, PICT, WPG and TIFF pictures written as PNG
         "figures_left": info["figures_left"],  # those kept as the original file
+        "figures_empty": info["figures_empty"],  # those with nothing drawn on them, left out
     }
     if READ_LATE in warnings:
         meta["read_budget"] = round(ctx.stop - STARTED)  # seconds from the process start the read was given
