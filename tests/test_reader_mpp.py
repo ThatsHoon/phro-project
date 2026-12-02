@@ -28,8 +28,7 @@ from reader_fix import cfb_bytes, comp_obj  # noqa: E402
 
 MSPROJECT = comp_obj(b"MSProject.MPP9", b"Microsoft Project")
 HEADER = "\nID|Outline|Name|Duration|Start|Finish|% Complete|Predecessors|Resources\n"
-BENCH = Path("C:/Users/hunje/research/ai-document-reader-plugins/bench")
-JUNIT = BENCH / "engines" / "mpxj" / "src" / "junit" / "data"
+JUNIT = Path("C:/Users/hunje/research/doc-corpus/keep/tests/mpxj")
 JUNIT_REF = Path(__file__).parent / "fixtures" / "mpp" / "junit.json"
 BASELINES = Path(__file__).parent / "fixtures" / "mpp" / "baselines.json"
 CALENDARS = Path(__file__).parent / "fixtures" / "mpp" / "calendars.json"

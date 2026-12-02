@@ -18,7 +18,7 @@ from reader.limits import ReadError  # noqa: E402
 from reader.model import Context  # noqa: E402
 from reader_fix import _doc_fkp, doc6_stsh, make_cfb, make_doc6  # noqa: E402
 
-CORPUS = Path("C:/Users/hunje/research/ai-document-reader-plugins/bench/corpus/public/word/tika__testWORD6.doc")
+CORPUS = Path("C:/Users/hunje/research/doc-corpus/keep/tests/word/tika__testWORD6.doc")
 
 # Word 6 sprms: one-byte codes
 ISTD, IN_TABLE, TTP, BOLD, VANISH, SPEC, RMARK, CISTD, DEF_TABLE = 2, 24, 25, 85, 92, 117, 66, 80, 190
