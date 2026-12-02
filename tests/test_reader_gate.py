@@ -1704,7 +1704,7 @@ def reason_of(d):
     return o["permissionDecisionReason"]
 
 
-MPXJ_DATA = Path("C:/Users/hunje/research/ai-document-reader-plugins/bench/engines/mpxj/src/junit/data")
+MPXJ_DATA = Path("C:/Users/hunje/research/doc-corpus/keep/tests/mpxj")
 
 
 def test_mpp_read_natively():
