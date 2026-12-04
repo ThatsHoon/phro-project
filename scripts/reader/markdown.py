@@ -18,8 +18,10 @@ from .model import (
 )
 
 _PAGE_ONLY = re.compile(r"^[\s\-–—]*(page\s*)?\d+(\s*(of|/)\s*\d+)?\s*(쪽)?[\s\-–—]*$", re.I)
-_LINE_START = re.compile(r"^( {0,3})(#|>|[-*+] |\d+\. )")  # up to three spaces may come before a block's mark
-_MARK = re.compile(r" {0,3}(?:#|>|[-*+] |\d+\. )")  # _LINE_START where a broken line would start
+_BLOCK_MARK = r"#|>|<[A-Za-z/!?]|```|~~~|[-*+] |\d{1,9}[.)](?: |$)"  # CommonMark: what a line can open a block with
+_LINE_START = re.compile(r"^( {0,3})(" + _BLOCK_MARK + ")")  # up to three spaces may come before a block's mark
+_MARK = re.compile(r" {0,3}(?:" + _BLOCK_MARK + ")")  # _LINE_START where a broken line would start
+_DIGITS = re.compile(r"\d+")
 _RULE_LINE = re.compile(r"^( {0,3})([-=*_][-=*_ \t]*)$")  # a setext underline or a rule (CommonMark 4.1, 4.3)
 _NEWLINE = re.compile(r"\r\n?|\n")  # what ends a markdown line (_normalize turns a CR into LF)
 _TITLE_BREAK = re.compile(r"[\r\n\t]")  # a heading title's line breaks (and tabs) become spaces...
@@ -356,6 +358,12 @@ def _column(letters: str) -> int:
     return n - 1
 
 
+def _base(origin: str) -> tuple[int, int]:
+    """The zero-based row and column of a sheet table's origin, an A1 address (model.Table.origin)."""
+    m = _A1.fullmatch(origin)
+    return int(m.group(2)) - 1, _column(m.group(1))
+
+
 def _a1(r: int, c: int) -> str:
     s, n = "", c + 1
     while n:
@@ -406,7 +414,8 @@ def one_line(s: str) -> str:
 def _esc_start(mo):
     lead, mark = mo.group(1), mo.group(2)
     if mark[0].isdigit():
-        return lead + mark[:-2] + "\\. "
+        n = _DIGITS.match(mark).end()
+        return lead + mark[:n] + "\\" + mark[n:]
     return lead + "\\" + mark
 
 
@@ -713,11 +722,13 @@ class _Render:
 
     def _fit(self, s: str, lead: int = 0) -> str:
         """`s` with each of its lines over what Read shows (LINE_CHARS, less the `lead` characters of mark before
-        it and two for each quote it is in) broken by _broken."""
+        it, two for each quote it is in, and one for the backslash _esc_lines puts before a line's block mark) broken
+        by _broken."""
         width = limits.LINE_CHARS - lead - 2 * self.quoted
-        if len(s) <= width:
+        if len(s) < width:
             return s
-        return "\n".join(_broken(ln, width) for ln in _NEWLINE.split(s))
+        return "\n".join(_broken(ln, width - 1 if _LINE_START.match(ln) or _RULE_LINE.match(ln) else width)
+                         for ln in _NEWLINE.split(s))
 
     def _tag(self, b, s):
         return f"(hidden) {s}" if b.hidden and self.show else s
@@ -1183,13 +1194,12 @@ class _Render:
         width = limits.LINE_CHARS - 2 * self.quoted
         if max(len(_pipe_row(r)) for r in rows) <= width:
             return "\n".join([_pipe_row(rows[0]), "|".join("-" * ncols), *map(_pipe_row, rows[1:])])
-        m = _A1.fullmatch(t.origin)
-        r0, c0 = (int(m.group(2)) - 1, _column(m.group(1))) if m else (0, 0)
+        r0, c0 = _base(t.origin) if t.origin else (0, 0)
         below, room = [], (width - 4) // 2  # a band of the first column and one other cell then fits
         for k, row in enumerate(rows):
             for c, s in enumerate(row):
                 if len(s) > room:
-                    at = _a1(r0 + written[k], c0 + c) if m else _a1(k, c)
+                    at = _a1(r0 + written[k], c0 + c) if t.origin else _a1(k, c)
                     lead = f"Cell {at}: "
                     below.append(lead + _esc_lines(self._fit(s, len(lead)), True))
                     row[c] = f"(cell {at} below)"
@@ -1204,7 +1214,7 @@ class _Render:
             a = b
 
         def name(c):
-            return _a1(0, c0 + c)[:-1] if m else str(c + 1)
+            return _a1(0, c0 + c)[:-1] if t.origin else str(c + 1)
         parts = []
         for a, b in bands:
             keep = ([0] if a else []) + list(range(a, b))
@@ -1212,7 +1222,7 @@ class _Render:
             body = [_pipe_row(cut[0]), "|".join("-" * len(keep)), *map(_pipe_row, cut[1:])]
             if len(bands) > 1:
                 span = f"{name(a)}-{name(b - 1)}" if b - a > 1 else name(a)
-                with_first = f", with {'column ' if not m else ''}{name(0)}" if a else ""
+                with_first = f", with {'column ' if not t.origin else ''}{name(0)}" if a else ""
                 body.insert(0, f"Columns {span} of {name(0)}-{name(ncols - 1)}{with_first}")
             parts.append("\n".join(body))
         return "\n\n".join(parts + ["\n".join(below)] * bool(below))
@@ -1224,8 +1234,7 @@ class _Render:
         with one cell written is left out."""
         out = []
         if t.origin:
-            m = _A1.fullmatch(t.origin)
-            r0, c0 = (int(m.group(2)) - 1, _column(m.group(1))) if m else (0, 0)
+            r0, c0 = _base(t.origin)
             for k, (c, rs, cs) in sorted(whole.items()):
                 r, (up, left) = k[0], origins[k][0].lead
                 out.append(f"{_a1(r0 + r - up, c0 + c - left)}:{_a1(r0 + r + rs - 1, c0 + c + cs - 1)}")
