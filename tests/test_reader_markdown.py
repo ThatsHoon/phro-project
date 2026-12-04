@@ -129,6 +129,14 @@ def test_escape_line_start():
     assert R(Doc(blocks=[Para([Text("> q")])])) == "\\> q\n"
     assert R(Doc(blocks=[Para([Text("1. x")])])) == "1\\. x\n"
     assert R(Doc(blocks=[Para([Text("a - b")])])) == "a - b\n"
+    assert R(Doc(blocks=[Para([Text("1) x")])])) == "1\\) x\n"
+    assert R(Doc(blocks=[Para([Text("12. x")])])) == "12\\. x\n"
+    for fence in ("```py", "~~~"):
+        assert R(Doc(blocks=[Para([Text("a"), Break(), Text(fence)])])) == f"a\n\\{fence}\n"
+    for tag in ("<div>", "<table>x", "</td>", "<!-- c -->", "<?xml"):
+        assert R(Doc(blocks=[Para([Text(tag)])])) == f"\\{tag}\n"
+    for plain in ("<표 1>", "< 3", "1)x", "``a``"):
+        assert R(Doc(blocks=[Para([Text(plain)])])) == f"{plain}\n"
     # a line that would underline the one before as a heading, or be a rule
     for rule in ("---", "-", "===", "***", "_ _ _", " ---"):
         assert R(Doc(blocks=[Para([Text("a"), Break(), Text(rule)])])) == f"a\n{rule[:-len(rule.lstrip())]}\\{rule.lstrip()}\n"
@@ -961,6 +969,15 @@ def test_every_long_line_fits_what_read_shows():
         lines = out.split("\n")
         assert max(map(len, lines)) <= limits.LINE_CHARS, sorted((len(x), x[:12]) for x in lines)[-3:]
         assert re.findall(r"w\d+\.", out) == re.findall(r"w\d+\.", s) * 5 and "\\" not in out, out[:300]
+
+
+def test_a_line_its_escape_would_push_past_what_read_shows_is_broken():
+    tail = "y " * ((limits.LINE_CHARS - 3) // 2)
+    for start in ("1. ", "# ", "<div "):
+        line = (start + tail)[:limits.LINE_CHARS].rstrip()
+        out = R(Doc(blocks=[Para([Text("a"), Break(), Text(line)])]))
+        assert max(map(len, out.split("\n"))) <= limits.LINE_CHARS and out.count("y") == line.count("y"), \
+            (start, sorted(map(len, out.split("\n")))[-2:])
 
 
 def test_a_wide_table_is_cut_into_bands_of_columns_that_fit():
