@@ -6,6 +6,7 @@ import re
 import secrets
 import sys
 import time
+import unicodedata
 from bisect import bisect_left, bisect_right
 from pathlib import Path
 
@@ -21,6 +22,7 @@ _PAGE_ONLY = re.compile(r"^[\s\-–—]*(page\s*)?\d+(\s*(of|/)\s*\d+)?\s*(쪽)?
 _BLOCK_MARK = r"#|>|<[A-Za-z/!?]|```|~~~|[-*+] |\d{1,9}[.)](?: |$)"  # CommonMark: what a line can open a block with
 _LINE_START = re.compile(r"^( {0,3})(" + _BLOCK_MARK + ")")  # up to three spaces may come before a block's mark
 _MARK = re.compile(r" {0,3}(?:" + _BLOCK_MARK + ")")  # _LINE_START where a broken line would start
+_ESCAPABLE = re.compile(r" {0,3}(?:[-=*_]|" + _BLOCK_MARK + ")")  # a line _esc_lines may put a backslash before
 _DIGITS = re.compile(r"\d+")
 _RULE_LINE = re.compile(r"^( {0,3})([-=*_][-=*_ \t]*)$")  # a setext underline or a rule (CommonMark 4.1, 4.3)
 _NEWLINE = re.compile(r"\r\n?|\n")  # what ends a markdown line (_normalize turns a CR into LF)
@@ -419,19 +421,53 @@ def _esc_start(mo):
     return lead + "\\" + mark
 
 
+_OPENS, _CLOSES = "[(<`^\\", "])>`"  # what opens and closes inline markup, a backslash escaping
+_NOTE_ID = 64  # the longest footnote reference id _cut looks back over
 _SENTENCE_END = re.compile(r"[.!?…][\"')\]”’]*(\s)|[。！？][」』”’)]*")
-_FORWARD = re.compile(r"( )|" + _SENTENCE_END.pattern)  # a space or a sentence end, whichever comes first
+
+
+def _cut(line: str, half: int, stop: int) -> int:
+    """Where a run with no space or sentence end is cut, at most `stop` and over `half`: the last place between two
+    letters or digits outside a footnote reference ([^n]), or between two footnote references; with none, the last
+    place between a letter or digit and a mark that is not a backslash and neither opens nor closes inline markup
+    (_OPENS, _CLOSES); with neither, `stop`. Never where the next line would start with a block mark (_MARK), after a
+    backslash, or before a combining mark."""
+    def fits(a):
+        return not (_MARK.match(line, a) or line[a - 1] == "\\" or unicodedata.combining(line[a]))
+    a = stop
+    while a > half:
+        x, y = line[a - 1], line[a]
+        if x == "]" and line.startswith("[^", a):
+            return a
+        if x.isalnum() and y.isalnum() and fits(a):
+            k = line.rfind("[^", max(0, a - _NOTE_ID), a)
+            if k < 0 or not line[k + 2:a].isalnum():
+                return a
+            a = k + 1
+        a -= 1
+    for a in range(stop, half, -1):
+        x, y = line[a - 1], line[a]
+        if x.isalnum() != y.isalnum() and x not in _OPENS and y not in _CLOSES and fits(a):
+            return a
+    a = stop
+    while a > half and not fits(a):
+        a -= 1
+    return a
 
 
 def _broken(line: str, width: int) -> str:
-    """A paragraph's line over `width` broken into lines within it (a line break inside a paragraph is read as
-    a space): at the last sentence end that fits, the space after it becoming the break; with none, at the last
-    space; with neither, at the first sentence end or space after, that one line staying long. A break the next line
-    would start with a block mark at (_MARK, which _esc_lines escapes) moves back to the last sentence end, else the
-    last space, in the line's second half that it does not start; with none, it stays."""
+    """A paragraph's line over `width`, one less for a line _esc_lines may put a backslash before (_ESCAPABLE), broken
+    into lines within it (a line break inside a paragraph is read as a space): at the last sentence end that fits, the
+    space after it becoming the break; with none, at the last space; with neither, inside the run where _cut puts it,
+    the break then being read as a space it did not have. A break the next line would start with a block mark at
+    (_MARK, which _esc_lines escapes) moves back to the last sentence end, else the last space, in the line's second
+    half that it does not start; with none, it stays."""
     out, start, n = [], 0, len(line)
-    while n - start > width:
-        stop, half = start + width, start + width // 2
+    while True:
+        lim = width - 1 if _ESCAPABLE.match(line, start) else width
+        if n - start <= lim:
+            break
+        stop, half = start + lim, start + lim // 2
         end = clear = None
         for m in _SENTENCE_END.finditer(line, start, stop + 1):
             if m.group(1) is not None or m.end() <= stop:
@@ -458,16 +494,17 @@ def _broken(line: str, width: int) -> str:
                 if b >= 0:
                     a = b
             if a < 0:
-                m = _FORWARD.search(line, stop)
-                a = m.start() if m is not None and m.group(1) else -1
-                end = _SENTENCE_END.match(line, m.start()) if m is not None and not m.group(1) else None
+                a = _cut(line, half, stop)
+                out.append(line[start:a])
+                start = a
+                continue
         if end is not None and end.group(1) is not None:
             a, b = end.span(1)
         elif end is not None:
             a = b = end.end()
         else:
             b = a + 1
-        if a < 0 or b >= n:
+        if b >= n:
             break
         out.append(line[start:a])
         start = b
@@ -722,13 +759,11 @@ class _Render:
 
     def _fit(self, s: str, lead: int = 0) -> str:
         """`s` with each of its lines over what Read shows (LINE_CHARS, less the `lead` characters of mark before
-        it, two for each quote it is in, and one for the backslash _esc_lines puts before a line's block mark) broken
-        by _broken."""
+        it and two for each quote it is in) broken by _broken."""
         width = limits.LINE_CHARS - lead - 2 * self.quoted
         if len(s) < width:
             return s
-        return "\n".join(_broken(ln, width - 1 if _LINE_START.match(ln) or _RULE_LINE.match(ln) else width)
-                         for ln in _NEWLINE.split(s))
+        return "\n".join(_broken(ln, width) for ln in _NEWLINE.split(s))
 
     def _tag(self, b, s):
         return f"(hidden) {s}" if b.hidden and self.show else s

@@ -317,7 +317,7 @@ def test_many_ranges_are_linear():
     doc, ctx = parse(p)
     took = time.process_time() - t0
     out = markdown.render(doc, tmp() / "a", False, ctx.skipped)
-    assert out == f"({n // 2} hidden places left out)\n\n" + "가" * (n // 2) + "\n"
+    assert out == f"({n // 2} hidden places left out)\n\n" + "\n".join(["가" * 2000] * 50) + "\n"
     assert took < 5, took
 
 
