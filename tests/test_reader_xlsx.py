@@ -1431,3 +1431,12 @@ def test_chart_keeps_its_table_when_a_sheet_its_name_answers_to_was_not_read():
         assert len(t.rows) == 2 and ctx.skipped["sheet"] == 1, (failed, t.rows, ctx.skipped)
     t, out, ctx = charted([top, {"name": "Data", "chartsheet": True}, sheet(PLOTTED, name="data")], ranged("Data"))
     assert len(t.rows) == 2 and not ctx.skipped, (t.rows, ctx.skipped)
+
+
+def test_chart_keeps_its_table_when_a_sheet_its_name_answers_to_was_dropped_by_the_workbook():
+    top = sheet(xlsx_row(1, xlsx_cell("A1", "top", t="str")), name="First")
+    macro = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet"
+    for order in ((0, 1), (1, 0)):
+        pair = [sheet(PLOTTED, name="Data", rel_type=macro), sheet(PLOTTED, name="data")]
+        t, out, ctx = charted([top] + [pair[i] for i in order], ranged("Data"))
+        assert len(t.rows) == 2 and ctx.skipped["sheet"] == 1, (order, t.rows, ctx.skipped)
