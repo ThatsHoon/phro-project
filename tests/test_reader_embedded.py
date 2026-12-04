@@ -272,9 +272,8 @@ def test_embedded_xls_workbooks_share_the_record_count():
     finally:
         limits.BIN_RECORDS = old
     assert [len(cells(g[1])) for g in got[:2]] == [200, 200], got[:2]
-    assert embedded.of(ctx).records == used * 2 + used // 2 and ctx.skipped["record"] >= 1, \
-        (embedded.of(ctx).records, ctx.skipped)
-    assert not got[3][1], got[3]
+    assert got[2:] == [None, None] and embedded.of(ctx).records == used * 2 + used // 2, got[2:]
+    assert not ctx.skipped, ctx.skipped
 
 
 def test_embedded_packages_inflate_under_one_total():

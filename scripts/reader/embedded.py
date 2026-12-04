@@ -338,17 +338,21 @@ def _storage(cf, ctx, sheets):
         own = of(ctx).inner()
         vba.compound(cf, own, "_VBA_PROJECT_CUR/")
         _macros(own, ctx, "Excel workbook")
-    before, warned = ctx.skipped["chart"], len(ctx.warnings)
+    bank = of(ctx)
+    if bank.records >= limits.BIN_RECORDS:
+        return None
+    before, warned, records = ctx.skipped["chart"], len(ctx.warnings), ctx.skipped["record"]
     out = xls_embedded.blocks(cf, ctx, sheets)
     if out:
         return "table", out, _NONE
     if out is not None:
         del ctx.warnings[warned:]  # the guard's warning goes with its count
-        if before:
-            ctx.skipped["chart"] = before
-        else:
-            ctx.skipped.pop("chart", None)
-        return CHART
+        for key, n in (("chart", before), ("record", records)):
+            if n:
+                ctx.skipped[key] = n
+            else:
+                ctx.skipped.pop(key, None)
+        return None if bank.records >= limits.BIN_RECORDS else CHART
     if cf.exists(_COMP_OBJ) and cf.size(_COMP_OBJ) <= _COMP_OBJ_MAX and b"MSGraph" in cf.read(_COMP_OBJ):
         return CHART
     return None
