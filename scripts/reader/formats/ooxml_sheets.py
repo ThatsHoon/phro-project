@@ -269,6 +269,7 @@ class _Wb:
         self.xf_fmt: list[int] = []
         self.formats: dict[int, str] = {}
         self.chartsheets: set[str] = set()  # sheet parts whose relationship is a chartsheet
+        self.dropped: list[str] = []  # names of sheets whose relationship is not a worksheet's or a chartsheet's
         self.part = ""  # the workbook part
         self.at: dict[int, int] = {}
         self.active = 0  # the first workbookView's activeTab: a position in the `sheets` element
@@ -349,6 +350,7 @@ def _workbook(root, rels, wb, ctx):
                 rel = rels.get(attr(sh, "id") or "")
                 if rel is None or rel.external or not rel.type.endswith(("/worksheet", "/chartsheet")):
                     ctx.skipped["sheet"] += 1
+                    wb.dropped.append(_unescape(attr(sh, "name") or ""))
                     continue
                 wb.at[i] = len(wb.sheets)
                 if rel.type.endswith("/chartsheet"):
@@ -493,6 +495,8 @@ class _Sheets:
 
     def sections(self) -> list:
         read = []
+        for name in self.wb.dropped:
+            self.draw.wrote(name, False)
         for no, (name, part, state) in enumerate(self.wb.sheets, 1):
             if self.ctx.late():
                 break
