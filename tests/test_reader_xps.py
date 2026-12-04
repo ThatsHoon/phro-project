@@ -340,7 +340,7 @@ def test_many_glyphs_fast():
 
 
 def test_long_run_capped():
-    assert len(text(xps_doc([g("x" * 300_000, 1, 1)]))) == 100_000
+    assert text(xps_doc([g("x" * 300_000, 1, 1)])).split() == ["x" * 2000] * 50
 
 
 def main():

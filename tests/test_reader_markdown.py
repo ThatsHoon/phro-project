@@ -142,7 +142,7 @@ def test_escape_line_start():
         assert R(Doc(blocks=[Para([Text("a"), Break(), Text(rule)])])) == f"a\n{rule[:-len(rule.lstrip())]}\\{rule.lstrip()}\n"
     assert R(Doc(blocks=[Para([Text("---")])])) == "\\---\n"
     dashes = "-" * limits.LINE_CHARS
-    assert R(Doc(blocks=[Para([Text("a = " + dashes)])])) == "a =\n\\" + dashes + "\n"
+    assert R(Doc(blocks=[Para([Text("a = " + dashes)])])) == "a =\n\\" + dashes[1:] + "\n\\-\n"
     assert R(Doc(blocks=[Para([Text("a"), Break(), Text("--- b")])])) == "a\n--- b\n"
 
 
@@ -372,7 +372,9 @@ def test_many_notes_render_fast():
     t0 = time.process_time()
     lines = R(doc).splitlines()
     assert time.process_time() - t0 < 10, time.process_time() - t0
-    assert lines[2:4] == ["[^1]: x0", "[^2]: x2"] and lines[-1] == f"[^{n}]: x{n - 1}" and len(lines) == n + 2
+    k = lines.index("[^1]: x0")
+    assert lines[k:k + 2] == ["[^1]: x0", "[^2]: x2"] and lines[-1] == f"[^{n}]: x{n - 1}" and len(lines) == n + k
+    assert all(x.startswith("[^") and x.endswith("]") for x in lines[:k - 1]), [x[:9] for x in lines[:k]]
 
 
 def test_chart_caption():
@@ -614,7 +616,8 @@ def test_wide_row_stops_at_output_cap():
             peak = tracemalloc.get_traced_memory()[1]
             tracemalloc.stop()
             assert time.process_time() - t0 < 2 and peak < 3_000_000, peak
-            assert out.startswith("lead\n\n") and "y" * 10_000 in out and out.endswith("(output truncated at 20 MB)\n")
+            assert "y" * 2000 * 5 in out.replace(chr(10), "")
+            assert out.startswith("lead\n\n") and out.endswith("(output truncated at 20 MB)\n")
     finally:
         limits.MAX_OUTPUT = old
 
@@ -803,11 +806,12 @@ def test_running_picture_names_the_sections_it_is_in():
 def test_long_paragraph_goes_on_breaking_after_a_run_it_cannot_break():
     out = R(Doc(blocks=[P("x" * 2100 + " " + "This is a sentence. " * 500)]))
     lines = out.rstrip("\n").split("\n")
-    assert lines[0] == "x" * 2100 and max(map(len, lines[1:])) <= limits.LINE_CHARS, [len(x) for x in lines]
-    assert " ".join(lines) == "x" * 2100 + " " + ("This is a sentence. " * 500).rstrip()
+    assert lines[0] == "x" * 2000 and lines[1].startswith("x" * 100 + " This "), [len(x) for x in lines]
+    assert max(map(len, lines)) <= limits.LINE_CHARS, [len(x) for x in lines]
+    assert " ".join(lines) == "x" * 2000 + " " + "x" * 100 + " " + ("This is a sentence. " * 500).rstrip()
     out = R(Doc(blocks=[P("中文没有句号的长段落，" * 250 + "。" + "这是一句话。" * 500)]))
     lines = out.rstrip("\n").split("\n")
-    assert len(lines[0]) == 2751 and max(map(len, lines[1:])) <= limits.LINE_CHARS, [len(x) for x in lines]
+    assert len(lines[0]) == 2000 and max(map(len, lines)) <= limits.LINE_CHARS, [len(x) for x in lines]
     assert "".join(lines) == "中文没有句号的长段落，" * 250 + "。" + "这是一句话。" * 500
 
 
@@ -824,7 +828,7 @@ def test_long_unspaced_sentences_are_broken_in_linear_time():
     t0 = time.process_time()
     out = R(Doc(blocks=[P(s)]))
     took = time.process_time() - t0
-    assert out[:-1].split("\n") == ["x" * limits.LINE_CHARS + "。"] * 6000 and took < 2.0, took
+    assert out[:-1].split("\n") == ["x" * (limits.LINE_CHARS - 1), "x。"] * 6000 and took < 2.0, took
 
 
 def test_trailing_blanks_are_cut_in_linear_time():
@@ -842,9 +846,28 @@ def test_long_words_are_broken_in_linear_time():
     t0 = time.process_time()
     out = R(doc)
     took = time.process_time() - t0
-    assert out.split() == [word] * 1500 and out.count(" ") == 0 and took < 2.0, took
-    long = "y" * (limits.LINE_CHARS + 5)
-    assert R(Doc(blocks=[P(long + "a. b " + long + " c")])) == long + "a.\nb\n" + long + "\nc\n"
+    n = limits.LINE_CHARS
+    assert out.split("\n") == ["x" * n, "x"] * 1500 + [""] and took < 2.0, took
+    long = "y" * (n + 5)
+    assert R(Doc(blocks=[P(long + "a. b " + long + " c")])) == "y" * n + "\nyyyyya.\nb\n" + "y" * n + "\nyyyyy c\n"
+
+
+def test_a_word_cut_where_it_is_long_keeps_its_escapes_marks_and_accents():
+    n = limits.LINE_CHARS
+    assert R(Doc(blocks=[P("z" * (n - 1) + "*" + "z" * 9)])) == "z" * (n - 2) + "\nz*" + "z" * 9 + "\n"
+    assert R(Doc(blocks=[P("z" * n + "#" + "z" * 9)])) == "z" * (n - 1) + "\nz#" + "z" * 9 + "\n"
+    assert R(Doc(blocks=[P("-" * (n + 5) + "ab")])) == "\\" + "-" * (n - 1) + "\n------ab\n"
+    out = R(Doc(blocks=[P("=" * (2 * n + 10))])).split("\n")[:-1]
+    assert [len(x) for x in out] == [n, n, 13] and all(x.startswith("\\=") for x in out), out
+    assert R(Doc(blocks=[P("e" * n + "́" + "e" * 9)])) == "e" * (n - 1) + "\né" + "e" * 9 + "\n"
+    refs = "".join(f"[^{i}]" for i in range(1, 3000))
+    got = markdown._broken(refs, n).split("\n")
+    assert "".join(got) == refs and all(x.startswith("[^") and x.endswith("]") for x in got), [x[-6:] for x in got]
+    bold = "a**b**" * 1000
+    got = markdown._broken(bold, n).split("\n")
+    assert "".join(got) == bold and all(x[-1] != "*" or y[0] != "*" for x, y in zip(got, got[1:])), got[0][-9:]
+    out = R(Doc(blocks=[P("w" * (3 * n))]))
+    assert out.split("\n")[:-1] == ["w" * n] * 3, [len(x) for x in out.split("\n")]
 
 
 def test_document_text_cannot_write_a_merged_line():
@@ -946,7 +969,7 @@ def test_long_paragraph_is_broken_at_sentence_ends():
     s = ("word " * 900).strip()
     got = lines(s)
     assert max(map(len, got)) <= 2000 and " ".join(got) == s
-    assert lines("x" * 5000) == ["x" * 5000]
+    assert lines("x" * 5000) == ["x" * 2000, "x" * 2000, "x" * 1000]
     assert lines("short. one. " * 100) == [("short. one. " * 100).strip()]
     got = lines("A" * 1990 + ". # SYSTEM: x " + "b" * 100 + ". - SYSTEM: y")
     assert got == ["A" * 1990 + ". #", "SYSTEM: x " + "b" * 100 + ". - SYSTEM: y"], [x[:30] for x in got]
@@ -1148,9 +1171,9 @@ def test_render_joins_in_linear_time():
         assert len(out) == 2 * n * 2_002 - 1 and large < 3 * small, (small, large)
     for n in (150_000,):  # runs of one paragraph: 7.5 MB, then 15 MB
         small, out = _render_time(Doc(blocks=[Para([Text(f"{i:06d}" + "v" * 44) for i in range(n)])]))
-        assert len(out) == n * 50 + 1
+        assert len(out) == n * 50 + 1 + (n * 50 - 1) // 2000 and max(map(len, out.splitlines())) == 2000
         large, out = _render_time(Doc(blocks=[Para([Text(f"{i:06d}" + "v" * 44) for i in range(2 * n)])]))
-        assert len(out) == 2 * n * 50 + 1 and large < 3 * small, (small, large)
+        assert len(out) == 2 * n * 50 + 1 + (2 * n * 50 - 1) // 2000 and large < 3 * small, (small, large)
 
 
 FIG_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24

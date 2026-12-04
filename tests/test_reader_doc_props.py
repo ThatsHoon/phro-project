@@ -396,7 +396,8 @@ def test_runs_and_pieces_linear():
     t0 = time.process_time()
     out = md(p)
     took = time.process_time() - t0
-    assert out == "a**b**" * (n // 2) + "\n" and took < 10, took
+    got = out[:-1].split("\n")
+    assert "".join(got) == "a**b**" * (n // 2) and max(map(len, got)) <= 2000 and took < 10, took
 
 
 def test_cp_runs_linear():
@@ -426,7 +427,7 @@ def test_big_prc_on_many_runs_linear():
     t0 = time.process_time()
     out = md(p)
     took = time.process_time() - t0
-    assert out == "a" * n + "\n" and took < 10, took
+    assert out == "\n".join(["a" * 2000] * 10) + "\n" and took < 10, took
 
 
 def test_huge_papx_reads_bounded():
