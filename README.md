@@ -12,6 +12,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 - One skill description, `design`, about 80 tokens. The other four skills are not listed, so they cost nothing until you type them.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
+- One more `SessionStart` hook, `graph.py hook`, in a git checkout that holds code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing from the graph enters the context until the model runs `find` or `impact`. See [Code graph](#code-graph).
 
 ## 새 프로젝트에서 쓰기
 
@@ -67,6 +68,8 @@ phro-project/
     tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
     clone.py                   a project's own copy of this plugin: ensure and sync. Standard library only
     compass.py                 the hook; status, lint, stamp and usage of docs/core. Standard library only
+    graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
+    requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
     restructure.py             map, plan, apply, verify and undo of a move. Standard library only
   fixtures/
     midwork.jsonl              synthetic mid-task conversation that route-test resumes
@@ -78,6 +81,7 @@ phro-project/
     test_tools.py              tools.py on a made-up config: scopes, overrides, worktree sessions, window, findings
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py
+    test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hook
     test_restructure.py        a small real project moved end to end, then compass and restructure together
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
   evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
@@ -556,6 +560,35 @@ Result against the routing pick on the bench corpus, one line per extension. The
 - `oxps`: NODATA, no corpus files; it goes through the `xps` module.
 - `djvu`: NODATA, no other engine reads it. The one corpus file converts with its 12 pages as 12 sections, each with its text layer.
 - `mpp`: NODATA through the MPXJ venv of that run: mpxj is the only other engine and one library is one vote, so fidelity has no reference. Nothing fails that mpxj reads (both deny the one read-password file), and tokens are 257 against 379. The reader now reads Project files natively, with the same Markdown that venv gave.
+
+## Code graph
+
+`scripts/graph.py` keeps a graph of one checkout: every function, class and method, who calls it, which documents name it, and which subsystem its file belongs to. It answers two questions a session otherwise answers by grepping and reading: what depends on this symbol, and where something is done.
+
+```bash
+python -I -X utf8 <copy>/scripts/graph.py impact table_def
+python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an encrypted Office file"
+```
+
+- No daemon. One SQLite file per checkout under the user's cache folder (`%LOCALAPPDATA%/phro-project/graph`, or `PHRO_GRAPH_DIR`), never inside the repository. Every query first re-reads the files whose size or modification time changed, so an answer follows the edits on disk.
+- `impact <name | path::name>` prints the definition, its subsystem, direct callers, how far the change reaches two calls away, the tests that reach it and the documents that name it. A name several symbols share exits 3 with the candidates.
+- `find "<name or words>"` prints an exact name first, then a ranked list (SQLite FTS5 over names, docstrings, the words of each body and document sections), at most two lines a file. Documents and tests rank below code.
+- Every edge is marked: EXTRACTED when the source states it (a local definition, an import, `self`), INFERRED when only the name matches. INFERRED callers are printed with that mark.
+- Python is read with `ast`, with no install. JavaScript, TypeScript, Go, Rust and Java need `graph.py setup` once: a venv beside the cache with tree-sitter and six grammars, pinned with hashes in `scripts/requirements-graph.txt`. Until then those files are counted in a note under each answer.
+- Documents: Markdown, reStructuredText and AsciiDoc are read as they are. A document the reader converts (Word, pdf, Hangul and the rest) is converted only by the background `index`, 90 seconds a file and 180 seconds a run; the rest wait for the next run. A heading becomes a section; a backticked name or path in it becomes a link to the symbol or file. No model reads the documents.
+- Subsystems are Louvain communities over the calls, imports and uses between code files, named by their most common folder and their most connected file.
+- An answer is cut at 2,400 characters, about 600 tokens.
+
+Measured on a copy of this repository (498 files) with 20 queries, 10 exact names and 10 paraphrases of a docstring, counting whether the defining file is among the first five files of the answer (`research/graphify-vs-gortex/bench`, 2026-12-05):
+
+| | exact, first five | exact, median tokens | paraphrase, first five | paraphrase, median tokens | index | size on disk |
+|---|---|---|---|---|---|---|
+| `graph.py` | 10 of 10 | 132 | 8 of 10 | 300 | 9.9 s | 77 MB |
+| gortex 0.64.12 | 10 of 10 | 282 | 7 of 10 | 2,558 | 31.9 s | 264 MB and a daemon |
+| graphify 0.9.126, no LLM | 10 of 10 | 1,832 | 4 of 10 | 1,864 | 54.3 s | 18.5 MB |
+| grep | 8 of 10 | 305 | 2 of 10 | 416 | | |
+
+The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a fitted number, not a held-out one. A query takes about 0.4 seconds, two Python starts included.
 
 ## Not done yet
 

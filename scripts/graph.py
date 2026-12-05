@@ -1,0 +1,1022 @@
+"""The code graph of one checkout: symbols, who calls them, the documents that name them, and the subsystems they
+form. One SQLite file per checkout in the user's cache, no daemon; every query first re-reads the files that changed.
+
+  graph.py find "<name or words>" [--root DIR] [--limit N]   ranked places in the code and documents
+  graph.py impact "<name | path::name>" [--root DIR] [--depth N]   callers, tests, documents and subsystem of a symbol
+  graph.py index [DIR] [--full]     build or refresh the index (the SessionStart hook runs it in the background)
+  graph.py status [DIR]             what the index holds
+  graph.py setup                    the venv with tree-sitter, for languages other than Python
+  graph.py hook                     SessionStart: start a refresh, print the standing rule
+
+Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
+An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
+matches."""
+import ast
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", "venv", ".venv", "dist", "build", "target",
+             ".mypy_cache", ".ruff_cache", ".phro-project", "graphify-out"}
+CODE = {".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+        ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx", ".go": "go", ".rs": "rust",
+        ".java": "java"}
+TEXT_DOCS = {".md", ".mdx", ".rst", ".adoc"}
+SKIP_FORMATS = {"picture", "pst", "mbox", "jet"}
+MAX_BYTES = 1_500_000
+CONVERT_SECONDS = 90
+CONVERT_BUDGET = 180
+LOCK_STALE = 900
+BUDGET_CHARS = 2400
+PER_FILE = 2
+EXTRA_AFTER_EXACT = 3
+CHILD = "PHRO_GRAPH_CHILD"
+RULE = ("Code graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or method that "
+        "other code may use, run `impact <name>` and read its callers, tests and documents; to find where something "
+        "is done, run `find \"<name or words>\"` before grepping.")
+STOP = set("a an and are as at be by for from how in into is it its of on or that the this to was were what when "
+           "where which who with does do did".split())
+SCHEMA = """
+create table if not exists files(path text primary key, mtime integer, size integer, kind text, cluster integer);
+create table if not exists nodes(id integer primary key, kind text, name text, qual text, file text, line integer,
+  end integer, doc text);
+create index if not exists nodes_file on nodes(file);
+create index if not exists nodes_name on nodes(name);
+create table if not exists imports(file text, local text, module text, name text);
+create index if not exists imports_file on imports(file);
+create table if not exists uses(file text, src text, name text, recv text, rel text, line integer);
+create index if not exists uses_file on uses(file);
+create table if not exists edges(src integer, dst integer, rel text, conf text, line integer);
+create index if not exists edges_dst on edges(dst);
+create index if not exists edges_src on edges(src);
+create table if not exists clusters(id integer primary key, label text, size integer);
+create table if not exists meta(key text primary key, value text);
+create virtual table if not exists fts using fts5(name, qual, doc, body, path, tokenize='porter unicode61');
+"""
+
+
+def cache_base() -> Path:
+    env = os.environ.get("PHRO_GRAPH_DIR")
+    if env:
+        return Path(env)
+    sys.path.append(str(HERE))
+    from reader import cache
+    return cache.venv_base() / "graph"
+
+
+def db_path(root) -> Path:
+    key = hashlib.sha256(os.path.normcase(str(Path(root).resolve())).encode("utf-8")).hexdigest()[:16]
+    return cache_base() / f"{key}.sqlite"
+
+
+def venv_python() -> Path:
+    venv = cache_base().parent / "graph-venv"
+    return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python3")
+
+
+def connect(root, create=True):
+    path = db_path(root)
+    if not create and not path.is_file():
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(str(path), timeout=15)
+    db.execute("pragma journal_mode=wal")
+    db.execute("pragma synchronous=normal")
+    db.executescript(SCHEMA)
+    return db
+
+
+def is_test(path: str) -> bool:
+    parts = path.lower().split("/")
+    name = parts[-1]
+    return (any(p in ("tests", "test", "__tests__", "testdata", "fixtures") for p in parts[:-1])
+            or name.startswith("test_") or re.search(r"(_test|\.test|\.spec)\.\w+$", name) is not None)
+
+
+def words(name: str) -> str:
+    return " ".join(re.findall(r"[A-Za-z][a-z]+|[A-Z]+(?![a-z])|\d+", name))
+
+
+def listing(root: Path):
+    """{relative posix path: (mtime_ns, size)} of the checkout's files: git's view when it is a repository (ignored
+    files and nested checkouts left out), else a walk."""
+    names = None
+    if (root / ".git").exists():
+        try:
+            r = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
+                               capture_output=True, timeout=30)
+            if r.returncode == 0:
+                names = [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n and not n.endswith("/")]
+        except (OSError, subprocess.TimeoutExpired):
+            names = None
+    if names is None:
+        names = []
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(d, x) / ".git").exists()]
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            names += [f if rel == "." else f"{rel}/{f}" for f in files]
+    out = {}
+    for n in names:
+        if any(p in SKIP_DIRS for p in n.split("/")[:-1]):
+            continue
+        try:
+            st = os.stat(root / n)
+        except OSError:
+            continue
+        out[n] = (st.st_mtime_ns, st.st_size)
+    return out
+
+
+def kind_of(path: str):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in CODE:
+        return "code"
+    if ext in TEXT_DOCS:
+        return "doc"
+    return "bin" if formats().get(ext[1:]) not in (None, *SKIP_FORMATS) else None
+
+
+_FORMATS = None
+
+
+def formats():
+    global _FORMATS
+    if _FORMATS is None:
+        scope = {}
+        try:
+            exec((HERE / "reader" / "exts.py").read_text(encoding="utf-8"), scope)
+        except OSError:
+            pass
+        _FORMATS = scope.get("FORMATS", {})
+    return _FORMATS
+
+
+def body_words(lines, start, end) -> str:
+    seen = []
+    for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", "\n".join(lines[start - 1:end])):
+        if token not in seen:
+            seen.append(token)
+            if len(seen) == 80:
+                break
+    return " ".join(f"{t} {words(t)}" for t in seen)
+
+
+def py_extract(src: str, path: str):
+    tree = ast.parse(src)
+    lines = src.split("\n")
+    defs = [dict(kind="file", name=Path(path).stem, qual="", line=1, end=len(lines),
+                 doc=(ast.get_docstring(tree) or "")[:600], body="")]
+    imports, uses = [], []
+
+    def target(node):
+        if isinstance(node, ast.Name):
+            return node.id, None
+        if isinstance(node, ast.Attribute):
+            return node.attr, node.value.id if isinstance(node.value, ast.Name) else "?"
+        return None, None
+
+    def walk(node, quals, in_class):
+        for child in ast.iter_child_nodes(node):
+            src_qual = ".".join(quals)
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                is_class = isinstance(child, ast.ClassDef)
+                qual = ".".join(quals + [child.name])
+                end = getattr(child, "end_lineno", child.lineno)
+                defs.append(dict(kind="class" if is_class else ("method" if in_class else "function"),
+                                 name=child.name, qual=qual, line=child.lineno, end=end,
+                                 doc=(ast.get_docstring(child) or "")[:600],
+                                 body=body_words(lines, child.lineno, end)))
+                for base in (child.bases if is_class else []):
+                    name, recv = target(base)
+                    if name:
+                        uses.append((qual, name, recv, "inherits", child.lineno))
+                for dec in child.decorator_list:
+                    walk(ast.Expr(dec), quals, in_class)
+                walk(child, quals + [child.name], is_class)
+            elif isinstance(child, ast.Import):
+                for a in child.names:
+                    imports.append((a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0], None))
+            elif isinstance(child, ast.ImportFrom):
+                module = "." * child.level + (child.module or "")
+                for a in child.names:
+                    imports.append((a.asname or a.name, module, a.name))
+            else:
+                if isinstance(child, ast.Call):
+                    name, recv = target(child.func)
+                    if name:
+                        uses.append((src_qual, name, recv, "calls", child.lineno))
+                elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                    uses.append((src_qual, child.id, None, "uses", child.lineno))
+                walk(child, quals, in_class)
+
+    walk(tree, [], False)
+    return defs, imports, uses
+
+
+TS_LANGS = {"javascript": ("tree_sitter_javascript", "language"), "typescript": ("tree_sitter_typescript", "language_typescript"),
+            "tsx": ("tree_sitter_typescript", "language_tsx"), "go": ("tree_sitter_go", "language"),
+            "rust": ("tree_sitter_rust", "language"), "java": ("tree_sitter_java", "language")}
+TS_DEFS = {"function_declaration": "function", "generator_function_declaration": "function", "function_item": "function",
+           "method_definition": "method", "method_declaration": "method", "constructor_declaration": "method",
+           "class_declaration": "class", "abstract_class_declaration": "class", "interface_declaration": "class",
+           "enum_declaration": "class", "record_declaration": "class", "struct_item": "class", "enum_item": "class",
+           "trait_item": "class", "type_spec": "class"}
+TS_CALLS = {"call_expression": "function", "new_expression": "constructor", "method_invocation": "name",
+            "object_creation_expression": "type"}
+_PARSERS = {}
+
+
+def parser_for(lang):
+    if lang not in _PARSERS:
+        try:
+            import importlib
+            from tree_sitter import Language, Parser
+            module, fn = TS_LANGS[lang]
+            _PARSERS[lang] = Parser(Language(getattr(importlib.import_module(module), fn)()))
+        except Exception:
+            _PARSERS[lang] = None
+    return _PARSERS[lang]
+
+
+def ts_extract(src: str, path: str, lang: str):
+    parser = parser_for(lang)
+    if parser is None:
+        return None
+    data = src.encode("utf-8")
+    tree = parser.parse(data)
+    lines = src.split("\n")
+    text = lambda n: data[n.start_byte:n.end_byte].decode("utf-8", "replace")
+    defs = [dict(kind="file", name=Path(path).stem, qual="", line=1, end=len(lines), doc="", body="")]
+    imports, uses = [], []
+
+    def comment(node):
+        holder = node.parent if node.parent is not None and node.parent.type in ("export_statement", "decorated_definition") else node
+        prev = holder.prev_named_sibling
+        if prev is not None and "comment" in prev.type:
+            return re.sub(r"^[\s/*#!]+|[\s/*]+$", "", re.sub(r"\n\s*[*/]+ ?", "\n", text(prev)))[:600]
+        return ""
+
+    def callee(node):
+        if node is None:
+            return None, None
+        t = node.type
+        if t in ("identifier", "type_identifier", "field_identifier", "property_identifier"):
+            return text(node), None
+        for name_field, recv_field in (("property", "object"), ("field", "operand"), ("field", "value"), ("name", "path")):
+            name = node.child_by_field_name(name_field)
+            if name is not None and t in ("member_expression", "selector_expression", "field_expression", "scoped_identifier"):
+                recv = node.child_by_field_name(recv_field)
+                simple = recv is not None and recv.type in ("identifier", "this", "self", "type_identifier")
+                return text(name), (text(recv) if simple else "?")
+        if t == "generic_type" and node.named_child_count:
+            return callee(node.named_children[0])
+        return None, None
+
+    def add_def(node, kind, name, quals, in_class):
+        qual = ".".join(quals + [name])
+        line, end = node.start_point[0] + 1, node.end_point[0] + 1
+        if kind == "function" and in_class:
+            kind = "method"
+        defs.append(dict(kind=kind, name=name, qual=qual, line=line, end=end, doc=comment(node),
+                         body=body_words(lines, line, end)))
+        return qual
+
+    def js_import(node):
+        source = node.child_by_field_name("source")
+        if source is None:
+            return
+        spec = text(source).strip("\"'`")
+        stack = list(node.named_children)
+        while stack:
+            n = stack.pop()
+            if n.type == "import_specifier":
+                name, alias = n.child_by_field_name("name"), n.child_by_field_name("alias")
+                imports.append((text(alias or name), spec, text(name)))
+            elif n.type == "namespace_import":
+                imports.extend((text(c), spec, None) for c in n.named_children if c.type == "identifier")
+            elif n.type == "identifier" and n.parent.type == "import_clause":
+                imports.append((text(n), spec, "default"))
+            else:
+                stack += n.named_children
+
+    def walk(node, quals, in_class):
+        for child in node.named_children:
+            t = child.type
+            src_qual = ".".join(quals)
+            if t == "import_statement":
+                js_import(child)
+                continue
+            if t == "impl_item":
+                owner = child.child_by_field_name("type")
+                walk(child, quals + [text(owner).split("<")[0]] if owner is not None else quals, True)
+                continue
+            if t in TS_DEFS:
+                name = child.child_by_field_name("name")
+                if name is not None:
+                    kind = TS_DEFS[t]
+                    scope = quals
+                    receiver = child.child_by_field_name("receiver")
+                    if receiver is not None:
+                        owner = re.findall(r"[A-Za-z_]\w*", text(receiver))
+                        scope = quals + owner[-1:]
+                    qual = add_def(child, kind, text(name), scope, in_class or receiver is not None)
+                    for field in ("superclass",):
+                        base = child.child_by_field_name(field)
+                        name_, recv = callee(base.named_children[-1] if base is not None and base.named_child_count else base)
+                        if name_:
+                            uses.append((qual, name_, recv, "inherits", child.start_point[0] + 1))
+                    walk(child, qual.split("."), kind == "class")
+                    continue
+            if t == "variable_declarator":
+                name, value = child.child_by_field_name("name"), child.child_by_field_name("value")
+                if (name is not None and name.type == "identifier" and value is not None
+                        and value.type in ("arrow_function", "function_expression", "function")):
+                    qual = add_def(child, "function", text(name), quals, False)
+                    walk(value, qual.split("."), False)
+                    continue
+            if t in TS_CALLS:
+                name, recv = callee(child.child_by_field_name(TS_CALLS[t]))
+                if name:
+                    uses.append((src_qual, name, recv, "calls", child.start_point[0] + 1))
+            walk(child, quals, in_class)
+
+    walk(tree.root_node, [], False)
+    return defs, imports, uses
+
+
+HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+TICKED = re.compile(r"`([^`\n]{2,120})`")
+LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+
+
+def doc_extract(src: str, path: str):
+    lines = src.split("\n")
+    defs = [dict(kind="file", name=Path(path).name, qual="", line=1, end=len(lines), doc="", body="")]
+    uses, trail, fence = [], [], False
+    current = defs[0]
+    text = []
+
+    def close():
+        current["doc"] = current["doc"] or re.sub(r"\s+", " ", " ".join(text))[:400]
+        current["body"] = re.sub(r"\s+", " ", " ".join(text))[:3000]
+
+    for i, line in enumerate(lines, 1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        m = None if fence else HEADING.match(line)
+        if m:
+            close()
+            current["end"] = i - 1
+            level = len(m.group(1))
+            trail[:] = [t for t in trail if t[0] < level] + [(level, m.group(2))]
+            current = dict(kind="section", name=m.group(2), qual=" > ".join(t[1] for t in trail), line=i, end=len(lines),
+                           doc="", body="")
+            defs.append(current)
+            text = []
+            continue
+        text.append(line)
+        for token in TICKED.findall(line):
+            uses.append((current["qual"], token.strip(), None, "mentions", i))
+        if not fence:
+            for token in LINK.findall(line):
+                if "://" not in token:
+                    uses.append((current["qual"], token, None, "links", i))
+    close()
+    return defs, [], uses
+
+
+def convert_doc(root: Path, rel: str):
+    """A document the reader converts, as Markdown text; None when it cannot be read in time."""
+    import shutil
+    import tempfile
+    out = Path(tempfile.mkdtemp(prefix="phro-graph-"))
+    try:
+        r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / "read.py"), "convert", str(root / rel),
+                            "--out", str(out)], capture_output=True, timeout=CONVERT_SECONDS)
+        md = out / "out.md"
+        return md.read_text(encoding="utf-8", errors="replace") if r.returncode == 0 and md.is_file() else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+def extract(root: Path, rel: str, kind: str):
+    """(defs, imports, uses), "skip" for a file no parser here reads, or None when it does not parse."""
+    try:
+        if kind == "bin":
+            src = convert_doc(root, rel)
+            return None if src is None else doc_extract(src, rel)
+        if os.path.getsize(root / rel) > MAX_BYTES:
+            return None
+        src = (root / rel).read_text(encoding="utf-8", errors="replace")
+        if kind == "doc":
+            return doc_extract(src, rel)
+        lang = CODE[os.path.splitext(rel)[1].lower()]
+        if lang == "python":
+            return py_extract(src, rel)
+        return ts_extract(src, rel, lang) or "skip"
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def drop_file(db, rel):
+    ids = [r[0] for r in db.execute("select id from nodes where file=?", (rel,))]
+    db.executemany("delete from fts where rowid=?", [(i,) for i in ids])
+    for table, column in (("nodes", "file"), ("imports", "file"), ("uses", "file"), ("files", "path")):
+        db.execute(f"delete from {table} where {column}=?", (rel,))
+
+
+def store(db, rel, stat, kind, result):
+    drop_file(db, rel)
+    db.execute("insert into files(path, mtime, size, kind) values(?,?,?,?)", (rel, stat[0], stat[1], kind))
+    if not isinstance(result, tuple):
+        return
+    defs, imports, uses = result
+    for d in defs:
+        cur = db.execute("insert into nodes(kind, name, qual, file, line, end, doc) values(?,?,?,?,?,?,?)",
+                         (d["kind"], d["name"], d["qual"], rel, d["line"], d["end"], d["doc"]))
+        db.execute("insert into fts(rowid, name, qual, doc, body, path) values(?,?,?,?,?,?)",
+                   (cur.lastrowid, f"{d['name']} {words(d['name'])}", d["qual"], d["doc"], d["body"], rel))
+    db.executemany("insert into imports values(?,?,?,?)", [(rel, *i) for i in imports])
+    db.executemany("insert into uses values(?,?,?,?,?,?)", [(rel, *u) for u in uses])
+
+
+JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"]
+
+
+def link(db):
+    """Rebuild every edge from the stored definitions, imports and uses."""
+    nodes = db.execute("select id, kind, name, qual, file from nodes").fetchall()
+    by_qual, by_name, file_node, lang_of = {}, {}, {}, {}
+    for i, kind, name, qual, file in nodes:
+        by_qual[(file, qual)] = i
+        if kind == "file":
+            file_node[file] = i
+            lang_of[file] = CODE.get(os.path.splitext(file)[1].lower(), "doc")
+        elif kind != "section":
+            by_name.setdefault(name, []).append((i, kind, file))
+    modules, stems = {}, {}
+    for file in file_node:
+        stems.setdefault(file.split("/")[-1], []).append(file)
+        if file.endswith(".py"):
+            parts = file[:-3].split("/")
+            if parts[-1] == "__init__":
+                parts = parts[:-1]
+            for k in range(len(parts)):
+                modules.setdefault(".".join(parts[k:]), []).append(file)
+    imports = {}
+    for file, local, module, name in db.execute("select file, local, module, name from imports"):
+        imports.setdefault(file, {})[local] = (module, name)
+
+    def closest(importer, files):
+        if len(files) <= 1:
+            return files[0] if files else None
+        base = importer.split("/")
+        score = lambda f: sum(1 for a, b in zip(base, f.split("/")) if a == b)
+        return max(sorted(files), key=score)
+
+    def module_file(importer, module):
+        if lang_of.get(importer) == "python":
+            if module.startswith("."):
+                level = len(module) - len(module.lstrip("."))
+                base = importer.split("/")[:-1]
+                base = base[:len(base) - (level - 1)] if level > 1 else base
+                dotted = ".".join(base + [p for p in module.lstrip(".").split(".") if p])
+                return closest(importer, [f for f in modules.get(dotted, []) if f[:-3].replace("/", ".").removesuffix(".__init__") == dotted])
+            return closest(importer, modules.get(module, []))
+        if module.startswith("."):
+            path = os.path.normpath(os.path.join(os.path.dirname(importer), module)).replace(os.sep, "/")
+            for cand in [path] + [path + e for e in JS_EXTS] + [f"{path}/index{e}" for e in JS_EXTS]:
+                if cand in file_node:
+                    return cand
+        return None
+
+    def imported(importer, local):
+        """The node an imported name stands for, and the file it comes from."""
+        if local not in imports.get(importer, {}):
+            return None, None
+        module, name = imports[importer][local]
+        target = module_file(importer, module)
+        if name is None:
+            return (file_node.get(target), target) if target else (None, None)
+        if target:
+            hit = by_qual.get((target, name)) or by_qual.get((target, local))
+            if hit:
+                return hit, target
+        sub = module_file(importer, f"{module}.{name}" if not module.endswith(".") else module + name)
+        if sub:
+            return file_node[sub], sub
+        return (file_node.get(target), target) if target and name == "default" else (None, None)
+
+    def guess(importer, name, kinds):
+        cands = [c for c in by_name.get(name, []) if c[1] in kinds]
+        if not is_test(importer):
+            cands = [c for c in cands if not is_test(c[2])] or cands
+        same_dir = [c for c in cands if os.path.dirname(c[2]) == os.path.dirname(importer)]
+        if same_dir and lang_of.get(importer) == "go":
+            return [(c[0], "EXTRACTED") for c in same_dir]
+        return [(c[0], "INFERRED") for c in cands] if len(cands) <= 3 else []
+
+    edges = {}
+
+    def add(src, dst, rel, conf, line):
+        if src is None or dst is None or src == dst:
+            return
+        key = (src, dst, rel)
+        if key not in edges or (conf == "EXTRACTED" and edges[key][0] != "EXTRACTED"):
+            edges[key] = (conf, line)
+
+    for file, table in imports.items():
+        for local in table:
+            node, target = imported(file, local)
+            if target and target != file:
+                add(file_node.get(file), file_node[target], "imports", "EXTRACTED", 0)
+    stem_of = {}
+    for name_, files in stems.items():
+        stem_of.setdefault(os.path.splitext(name_)[0], []).extend(files)
+    for file, src, name, recv, rel, line in db.execute("select file, src, name, recv, rel, line from uses"):
+        source = by_qual.get((file, src))
+        if rel in ("mentions", "links"):
+            if rel == "links" or "/" in name or os.path.splitext(name)[1].lower() in (*CODE, *TEXT_DOCS):
+                path = name.split("::")[0].lstrip("./")
+                near = os.path.normpath(os.path.join(os.path.dirname(file), name.split("::")[0])).replace(os.sep, "/")
+                hits = [f for f in (near, path) if f in file_node] or [f for f in file_node if f.endswith("/" + path)]
+                if len(hits) == 1 or (hits and hits[0] in (near, path)):
+                    symbol = by_qual.get((hits[0], name.split("::")[1].rstrip("()"))) if "::" in name else None
+                    add(source, symbol or file_node[hits[0]], "mentions", "EXTRACTED", line)
+                continue
+            token = re.sub(r"\(.*\)$", "", name)
+            if not re.fullmatch(r"[A-Za-z_][\w.]*", token):
+                continue
+            parts = token.split(".")
+            cands = by_name.get(parts[-1], [])
+            if len(parts) > 1:
+                owners = [c for c in cands if os.path.splitext(c[2].split("/")[-1])[0] == parts[-2]
+                          or by_qual.get((c[2], ".".join(parts[-2:]))) == c[0]]
+                for c in owners[:3]:
+                    add(source, c[0], "mentions", "EXTRACTED", line)
+                if owners:
+                    continue
+            cands = [c for c in cands if not is_test(c[2])] or cands
+            if len(cands) <= 3:
+                for c in cands:
+                    add(source, c[0], "mentions", "INFERRED", line)
+            continue
+        if recv is None:
+            chain = src.split(".") if src else []
+            hit = next((by_qual[(file, ".".join(chain[:k] + [name]))] for k in range(len(chain), -1, -1)
+                        if (file, ".".join(chain[:k] + [name])) in by_qual), None)
+            if hit is None:
+                hit, _ = imported(file, name)
+            if hit is not None:
+                add(source, hit, rel, "EXTRACTED", line)
+            elif rel != "uses":
+                for dst, conf in guess(file, name, ("function", "class")):
+                    add(source, dst, rel, conf, line)
+            continue
+        if rel == "uses":
+            continue
+        hit = None
+        if recv in ("self", "this", "cls"):
+            chain = src.split(".")
+            hit = next((by_qual[(file, ".".join(chain[:k] + [name]))] for k in range(len(chain) - 1, 0, -1)
+                        if (file, ".".join(chain[:k] + [name])) in by_qual), None)
+        elif recv != "?":
+            hit = by_qual.get((file, f"{recv}.{name}"))
+            if hit is None:
+                node, target = imported(file, recv)
+                if target:
+                    module, orig = imports[file][recv]
+                    hit = by_qual.get((target, name if orig is None or node == file_node.get(target) else f"{orig}.{name}"))
+        if hit is not None:
+            add(source, hit, rel, "EXTRACTED", line)
+        else:
+            for dst, conf in guess(file, name, ("method", "function")):
+                add(source, dst, rel, conf, line)
+    called = {(s, d) for (s, d, rel) in edges if rel == "calls"}
+    db.execute("delete from edges")
+    db.executemany("insert into edges values(?,?,?,?,?)",
+                   [(s, d, rel, conf, line) for (s, d, rel), (conf, line) in edges.items()
+                    if not (rel == "uses" and (s, d) in called)])
+    cluster(db)
+
+
+def louvain(adj):
+    """Community of each node of a weighted undirected graph {u: {v: w}}, by Louvain's local moves and merges."""
+    total = sum(sum(d.values()) for d in adj.values())
+    part = {u: u for u in adj}
+    if not total:
+        return part
+    graph = adj
+    while True:
+        deg = {u: sum(graph[u].values()) for u in graph}
+        comm = {u: u for u in graph}
+        tot = dict(deg)
+        moved = False
+        improved = True
+        while improved:
+            improved = False
+            for u in sorted(graph):
+                own = comm[u]
+                tot[own] -= deg[u]
+                weight = {}
+                for v, w in graph[u].items():
+                    if v != u:
+                        weight[comm[v]] = weight.get(comm[v], 0) + w
+                best, gain = own, weight.get(own, 0) - tot[own] * deg[u] / total
+                for c, w in sorted(weight.items()):
+                    g = w - tot[c] * deg[u] / total
+                    if g > gain + 1e-12:
+                        best, gain = c, g
+                comm[u] = best
+                tot[best] += deg[u]
+                if best != own:
+                    improved = moved = True
+        if not moved:
+            return part
+        part = {n: comm[c] for n, c in part.items()}
+        merged = {comm[u]: {} for u in graph}
+        for u in graph:
+            for v, w in graph[u].items():
+                merged[comm[u]][comm[v]] = merged[comm[u]].get(comm[v], 0) + w
+        graph = merged
+
+
+def cluster(db):
+    """Group the code files into subsystems by the calls, imports and uses between them, and name each group."""
+    file_of = dict(db.execute("select id, file from nodes"))
+    code = {f for (f,) in db.execute("select path from files where kind='code'")}
+    adj = {f: {} for f in code}
+    for src, dst in db.execute("select src, dst from edges where rel in ('calls','imports','uses','inherits')"):
+        a, b = file_of.get(src), file_of.get(dst)
+        if a != b and a in code and b in code:
+            adj[a][b] = adj[a].get(b, 0) + 1
+            adj[b][a] = adj[b].get(a, 0) + 1
+    part = louvain(adj)
+    groups = {}
+    for f, c in part.items():
+        groups.setdefault(c, []).append(f)
+    db.execute("delete from clusters")
+    db.execute("update files set cluster=null")
+    for n, members in enumerate(sorted(groups.values(), key=lambda m: (-len(m), m[0])), 1):
+        if len(members) < 2:
+            continue
+        count = {}
+        for m in members:
+            count[os.path.dirname(m)] = count.get(os.path.dirname(m), 0) + 1
+        folder = min(count, key=lambda d: (-count[d], d))
+        hub = max(sorted(members), key=lambda f: sum(adj[f].values()))
+        label = f"{folder or '.'} ({os.path.splitext(os.path.basename(hub))[0]})"
+        db.execute("insert into clusters values(?,?,?)", (n, label, len(members)))
+        db.executemany("update files set cluster=? where path=?", [(n, m) for m in members])
+
+
+def take_lock(path: Path) -> bool:
+    try:
+        if path.exists() and time.time() - path.stat().st_mtime > LOCK_STALE:
+            path.unlink()
+        os.close(os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        return True
+    except OSError:
+        return False
+
+
+def refresh(root: Path, full=False, slow=False):
+    """Bring the index up to the files on disk. Returns (db, state): state is "ok", "busy" when another process is
+    indexing, with the counts of what changed in db's meta. Documents the reader must convert are read only when
+    `slow` (the background index), inside a time budget; the rest wait for the next run."""
+    db = connect(root)
+    lock = db_path(root).with_suffix(".lock")
+    if not take_lock(lock):
+        return db, "busy"
+    try:
+        now = listing(root)
+        known = {p: (m, s, k) for p, m, s, k in db.execute("select path, mtime, size, kind from files")}
+        if full:
+            known = {}
+        gone = [p for p in db.execute("select path from files").fetchall() if p[0] not in now or kind_of(p[0]) is None]
+        todo = []
+        for rel, stat in now.items():
+            kind = kind_of(rel)
+            if kind and known.get(rel, (None, None))[:2] != stat:
+                todo.append((rel, stat, kind))
+        if not todo and not gone:
+            return db, "ok"
+        started, skipped, pending = time.monotonic(), 0, 0
+        for (rel,) in gone:
+            drop_file(db, rel)
+        for rel, stat, kind in sorted(todo):
+            if kind == "bin" and (not slow or time.monotonic() - started > CONVERT_BUDGET):
+                pending += 1
+                continue
+            result = extract(root, rel, kind)
+            skipped += result == "skip"
+            store(db, rel, stat, kind if result != "skip" else "skip", result)
+        link(db)
+        for key, value in (("skipped", skipped), ("pending", pending), ("indexed_at", int(time.time())),
+                           ("root", str(root))):
+            if key != "skipped" or full or skipped:
+                db.execute("insert or replace into meta values(?,?)", (key, str(value)))
+        db.commit()
+        if slow:
+            db.execute("pragma wal_checkpoint(truncate)")
+        return db, "ok"
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def where(db, row):
+    i, kind, name, qual, file, line = row[:6]
+    return f"{file}:{line}  {kind} {heading(qual) if kind == 'section' else qual or name}"
+
+
+def heading(qual):
+    parts = qual.split(" > ")
+    return " > ".join(p if len(p) <= 60 else p[:57] + "..." for p in parts[-2:])
+
+
+def exact(db, token):
+    path, _, name = token.rpartition("::")
+    name = name.rstrip("()").split(".")[-1] if "." in name and not path else name.rstrip("()")
+    owner = token.rpartition("::")[2].rstrip("()")
+    rows = db.execute("select id, kind, name, qual, file, line, doc from nodes where kind not in ('file','section') "
+                      "and (name=? or qual=?)", (name, owner)).fetchall()
+    if "." in owner:
+        rows = [r for r in rows if r[3] == owner or r[3].endswith("." + owner)] or rows
+    if path:
+        rows = [r for r in rows if r[4] == path or r[4].endswith("/" + path.lstrip("./"))]
+    order = {"class": 0, "function": 1, "method": 2}
+    return sorted(rows, key=lambda r: (is_test(r[4]), order.get(r[1], 3), r[4], r[5]))
+
+
+def search(db, query, limit):
+    token = query.strip()
+    rows = exact(db, token) if re.fullmatch(r"[\w./:\\-]*[A-Za-z_]\w*(\(\))?", token) else []
+    seen = {r[0] for r in rows}
+    terms = [t for t in re.findall(r"[A-Za-z0-9_]+", query.lower()) if t not in STOP and len(t) > 1]
+    extra = []
+    for t in list(terms):
+        extra += [w.lower() for w in words(t).split() if w.lower() != t]
+    terms = list(dict.fromkeys(terms + extra))
+    if terms and len(rows) < limit:
+        match = " OR ".join(f'"{t}"' for t in terms)
+        found = db.execute(
+            "select n.id, n.kind, n.name, n.qual, n.file, n.line, n.doc, bm25(fts, 8.0, 4.0, 3.0, 1.0, 1.0) "
+            "from fts join nodes n on n.id = fts.rowid where fts match ? order by 8 limit 300", (match,)).fetchall()
+        code = {f for (f,) in db.execute("select path from files where kind='code'")}
+        scored = sorted(found, key=lambda r: r[7] * (0.6 if is_test(r[4]) else 1.0) * (1.0 if r[4] in code else 0.6))
+        room = min(limit - len(rows), EXTRA_AFTER_EXACT) if rows else limit
+        per_file = {}
+        for r in scored:
+            if room <= 0:
+                break
+            if r[0] in seen or per_file.get(r[4], 0) >= PER_FILE:
+                continue
+            per_file[r[4]] = per_file.get(r[4], 0) + 1
+            rows.append(r)
+            room -= 1
+    return rows[:limit]
+
+
+def clip(lines, budget=BUDGET_CHARS):
+    out, used = [], 0
+    for n, line in enumerate(lines):
+        if used + len(line) + 1 > budget:
+            out.append(f"(+{len(lines) - n} more lines cut at the {budget // 4}-token budget)")
+            break
+        out.append(line)
+        used += len(line) + 1
+    return "\n".join(out)
+
+
+def note(db, state):
+    notes = []
+    meta = dict(db.execute("select key, value from meta"))
+    if state == "busy":
+        notes.append("note: another process is refreshing the index; this answer may miss the latest edits")
+    if int(meta.get("skipped", 0)):
+        notes.append(f"note: {meta['skipped']} code files in languages other than Python are not indexed; run "
+                     f"`python -I -X utf8 \"{Path(__file__).resolve().as_posix()}\" setup` once")
+    return notes
+
+
+def find(root, query, limit):
+    db, state = refresh(root)
+    if not db.execute("select 1 from nodes limit 1").fetchone():
+        print("The index is not built yet (a first build runs in the background); retry in a minute.")
+        return 2
+    rows = search(db, query, limit)
+    if not rows:
+        print(f"Nothing matches {query!r}.")
+        return 4
+    lines = []
+    for r in rows:
+        doc = re.sub(r"\s+", " ", r[6] or "")[:90]
+        lines.append(where(db, r) + (f"  - {doc}" if doc else ""))
+    print(clip(lines + note(db, state)))
+    return 0
+
+
+def impact(root, token, depth):
+    db, state = refresh(root)
+    if not db.execute("select 1 from nodes limit 1").fetchone():
+        print("The index is not built yet (a first build runs in the background); retry in a minute.")
+        return 2
+    rows = exact(db, token)
+    if not rows:
+        print(f"No symbol named {token!r}. Try: find \"{token}\"")
+        return 4
+    real = [r for r in rows if not is_test(r[4])] or rows
+    if len(real) > 1:
+        print(f"Ambiguous: {token!r} names {len(real)} symbols. Ask again as <path>::<name>:")
+        print(clip([f"  {r[4]}::{r[3]}  ({r[1]}, line {r[5]})" for r in real]))
+        return 3
+    target = real[0]
+    ids = [target[0]]
+    if target[1] == "class":
+        ids += [r[0] for r in db.execute("select id from nodes where file=? and qual like ? and kind='method'",
+                                         (target[4], target[3] + ".%"))]
+    label = db.execute("select c.label, c.size from files f join clusters c on c.id=f.cluster where f.path=?",
+                       (target[4],)).fetchone()
+    lines = [f"{where(db, target)}" + (f"  [subsystem: {label[0]}, {label[1]} files]" if label else "")]
+    marks = ",".join("?" * len(ids))
+    direct = db.execute(
+        f"select n.id, n.kind, n.name, n.qual, n.file, e.line, e.conf, e.rel from edges e join nodes n on n.id=e.src "
+        f"where e.dst in ({marks}) and e.rel in ('calls','uses','inherits') and n.kind != 'section' "
+        f"order by e.conf, n.file, e.line", ids).fetchall()
+    direct = [r for r in direct if r[0] not in ids]
+    code = [r for r in direct if not is_test(r[4])]
+    tests = {r[4] for r in direct if is_test(r[4])}
+    lines.append(f"direct callers: {len(code)} in code, {len(tests)} test files")
+    for r in code[:14]:
+        tag = "" if r[6] == "EXTRACTED" else "  (INFERRED: name match only)"
+        verb = "" if r[7] == "calls" else f" [{r[7]}]"
+        lines.append(f"  {r[4]}:{r[5]}  {r[3] or '<module>'}{verb}{tag}")
+    if len(code) > 14:
+        lines.append(f"  (+{len(code) - 14} more)")
+    seen, frontier, far = set(ids) | {r[0] for r in direct}, {r[0] for r in direct}, []
+    for _ in range(max(0, depth - 1)):
+        if not frontier:
+            break
+        marks = ",".join("?" * len(frontier))
+        nxt = db.execute(f"select distinct n.id, n.file from edges e join nodes n on n.id=e.src where e.dst in ({marks}) "
+                         f"and e.rel in ('calls','inherits') and n.kind != 'section'", list(frontier)).fetchall()
+        frontier = {i for i, _ in nxt if i not in seen}
+        far += [(i, f) for i, f in nxt if i in frontier]
+        seen |= frontier
+    if far:
+        files = {}
+        for _, f in far:
+            files[f] = files.get(f, 0) + 1
+        tests |= {f for f in files if is_test(f)}
+        top = sorted((f for f in files if not is_test(f)), key=lambda f: (-files[f], f))
+        lines.append(f"indirect (up to {depth} calls away): {len(far)} symbols in {len(files)} files"
+                     + (": " + ", ".join(top[:5]) + (" ..." if len(top) > 5 else "") if top else ""))
+    if tests:
+        shown = sorted(tests)
+        lines.append("tests that reach it: " + ", ".join(shown[:6]) + (f" (+{len(shown) - 6})" if len(shown) > 6 else ""))
+    else:
+        lines.append("tests that reach it: none found")
+    file_id = db.execute("select id from nodes where file=? and kind='file'", (target[4],)).fetchone()
+    marks = ",".join("?" * len(ids))
+    docs = db.execute(
+        f"select distinct n.file, n.line, n.qual, e.conf, e.dst from edges e join nodes n on n.id=e.src "
+        f"where e.rel='mentions' and e.dst in ({marks},?) order by (e.dst = ?), n.file, n.line",
+        ids + [file_id[0] if file_id else -1, file_id[0] if file_id else -1]).fetchall()
+    named = [d for d in docs if d[4] in ids]
+    of_file = [d for d in docs if d[4] not in ids]
+    if named or of_file:
+        lines.append(f"documents: {len(named)} name it, {len(of_file)} name its file")
+        for d in (named + of_file)[:5]:
+            lines.append(f"  {d[0]}:{d[1]}  {heading(d[2]) or '(top)'}" + ("" if d[3] == "EXTRACTED" else "  (INFERRED)"))
+    else:
+        lines.append("documents: none name it")
+    print(clip(lines + note(db, state)))
+    return 0
+
+
+def status(root):
+    db = connect(root, create=False)
+    if db is None:
+        print(f"no index for {root}")
+        return 2
+    counts = dict(db.execute("select kind, count(*) from files group by kind"))
+    nodes = db.execute("select count(*) from nodes where kind not in ('file','section')").fetchone()[0]
+    edges = dict(db.execute("select conf, count(*) from edges group by conf"))
+    meta = dict(db.execute("select key, value from meta"))
+    size = sum(p.stat().st_size for p in db_path(root).parent.glob(db_path(root).name + "*"))
+    print(f"index\t{db_path(root)}\t{size / 1e6:.1f} MB")
+    print(f"files\t{counts.get('code', 0)} code\t{counts.get('doc', 0) + counts.get('bin', 0)} documents\t"
+          f"{counts.get('skip', 0)} waiting for setup\t{meta.get('pending', 0)} documents waiting to be converted")
+    print(f"symbols\t{nodes}\tedges\t{edges.get('EXTRACTED', 0)} extracted\t{edges.get('INFERRED', 0)} inferred")
+    for i, label, n in db.execute("select id, label, size from clusters order by size desc limit 12"):
+        print(f"subsystem\t{n} files\t{label}")
+    return 0
+
+
+def setup():
+    """The venv that holds tree-sitter and its grammars, from the pinned, hashed requirements file."""
+    python = venv_python()
+    venv = python.parent.parent
+    try:
+        venv.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([sys.executable, "-I", "-m", "venv", str(venv)], capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"FAIL\tvenv\t{(r.stderr or r.stdout).strip()[-300:]}")
+            return 1
+        r = subprocess.run([str(python), "-I", "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
+                            "--only-binary", ":all:", "--require-hashes", "--no-deps", "-r",
+                            str(HERE / "requirements-graph.txt")], capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            print(f"FAIL\tpip\t{(r.stderr or r.stdout).strip()[-300:]}")
+            return 1
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"FAIL\tinstall\t{e}")
+        return 1
+    print(f"READY\t{venv}\trun `graph.py index --full` in each project to read the other languages")
+    return 0
+
+
+def hook():
+    """A hook must never break a session, so every failure ends silently."""
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        event = {}
+    try:
+        root = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
+        if not root or not (Path(root) / ".git").exists() or os.environ.get(CHILD):
+            return
+        flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
+        subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=flags, start_new_session=sys.platform != "win32", close_fds=True)
+        db = connect(root, create=False)
+        if db is not None and db.execute("select 1 from meta where key='indexed_at'").fetchone() \
+                and not db.execute("select 1 from files where kind in ('code','skip') limit 1").fetchone():
+            return
+        print(RULE.format(script=Path(__file__).resolve().as_posix()))
+    except Exception:
+        return
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    command, rest = argv[1], argv[2:]
+    if command == "hook":
+        hook()
+        return 0
+    if command == "setup":
+        return setup()
+    python = venv_python()
+    if python.is_file() and not os.environ.get(CHILD) and Path(sys.executable).resolve() != python.resolve():
+        return subprocess.run([str(python), "-I", "-X", "utf8", str(Path(__file__).resolve()), *argv[1:]],
+                              env=dict(os.environ, **{CHILD: "1"})).returncode
+
+    def option(name, default):
+        if name in rest:
+            i = rest.index(name)
+            value = rest[i + 1] if i + 1 < len(rest) else default
+            del rest[i:i + 2]
+            return value
+        return default
+
+    root_opt = option("--root", None)
+    limit, depth, full = int(option("--limit", 8)), int(option("--depth", 2)), "--full" in rest
+    args = [a for a in rest if a != "--full"]
+    if command in ("index", "status"):
+        root = Path(args[0] if args else root_opt or os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
+    else:
+        root = Path(root_opt or os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
+    if not root.is_dir():
+        print(f"FAILED\tnot a folder: {root}")
+        return 1
+    if command == "index":
+        started = time.monotonic()
+        db, state = refresh(root, full=full, slow=True)
+        if state == "busy":
+            print("BUSY\tanother process is indexing this checkout")
+            return 0
+        print(f"INDEXED\t{time.monotonic() - started:.1f}s")
+        return status(root)
+    if command == "status":
+        return status(root)
+    if command in ("find", "impact") and args:
+        return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth)
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
