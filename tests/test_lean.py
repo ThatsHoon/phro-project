@@ -175,17 +175,9 @@ def prune():
 def hooks_json():
     cmd = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/lean.py" hook'
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
-    starts = hooks["SessionStart"]
-    assert any("compass.py" in h["command"] and e["matcher"] == "startup|resume|clear|compact" for e in starts for h in e["hooks"])
-    assert any(e.get("matcher") == "startup|resume|clear|compact" and e["hooks"] == [{"type": "command", "command": cmd, "timeout": 5}]
-               for e in starts), starts
-    lean = {"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}
-    assert hooks["SubagentStart"] == [lean], hooks.get("SubagentStart")
-    assert hooks["UserPromptSubmit"][0] == lean, "lean first; the queue hook may follow"
-    queue = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/queue.py" hook'
-    daily = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/daily.py" hook'
-    assert hooks["UserPromptSubmit"][1:] == [{"hooks": [{"type": "command", "command": c, "timeout": 5}]} for c in (queue, daily)], hooks["UserPromptSubmit"]
-    assert any(h["command"] == queue for e in starts for h in e["hooks"]), starts
+    assert hooks["SubagentStart"] == [{"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}], hooks.get("SubagentStart")
+    for event in ("SessionStart", "UserPromptSubmit"):
+        assert any("hook.py" in h["command"] and " lean " in h["command"] for e in hooks[event] for h in e["hooks"]), event
 
 
 def has_all(rel, strings):

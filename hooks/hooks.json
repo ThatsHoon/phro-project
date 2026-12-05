@@ -6,48 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/compass.py\" hook",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/lean.py\" hook",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/queue.py\" hook",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/daily.py\" hook",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/graph.py\" hook",
-            "timeout": 5
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" compass lean queue daily graph",
+            "timeout": 30
           }
         ]
       }
@@ -68,26 +28,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/lean.py\" hook",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/queue.py\" hook",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/daily.py\" hook",
-            "timeout": 5
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" lean queue daily",
+            "timeout": 15
           }
         ]
       }

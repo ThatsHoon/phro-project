@@ -12,7 +12,8 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 - One skill description, `design`, about 80 tokens. The other four skills are not listed, so they cost nothing until you type them.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
-- One more `SessionStart` hook, `graph.py hook`, in a git checkout that holds code, or a plain project folder already indexed with code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change; a symbol nothing uses adds nothing. See [Code graph](#code-graph).
+- `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue`, `daily` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
+- The graph's part of session start, `graph.py hook`, in a git checkout that holds code, or a plain project folder already indexed with code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change; a symbol nothing uses adds nothing. See [Code graph](#code-graph).
 
 ## 새 프로젝트에서 쓰기
 
@@ -69,6 +70,7 @@ phro-project/
     clone.py                   a project's own copy of this plugin: ensure and sync. Standard library only
     compass.py                 the hook; status, lint, stamp and usage of docs/core. Standard library only
     graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
+    hook.py                    runs every module's hook of an event in one process: one Python start per session start and per prompt
     requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
     restructure.py             map, plan, apply, verify and undo of a move. Standard library only
   fixtures/

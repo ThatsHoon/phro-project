@@ -259,7 +259,7 @@ def test_silent_where_it_must_be():
     assert daily(original, "on").stdout.startswith("SKIPPED\t"), "the original cannot be switched on"
     hooks = json.loads((HERE / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
     for event in ("SessionStart", "UserPromptSubmit"):
-        assert any("daily.py" in h["command"] for g in hooks[event] for h in g["hooks"]), event
+        assert any("hook.py" in h["command"] and " daily" in h["command"] for g in hooks[event] for h in g["hooks"]), event
 
 
 def test_off_until_switched_on():
