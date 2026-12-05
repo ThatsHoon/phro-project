@@ -13,7 +13,7 @@ Precedence, highest first: the user's own words and CLAUDE.md (language rules in
 
 - Read the task and every file the change touches, and trace the real flow, before choosing a solution. Minimal applies to the solution, never to the reading.
 - Then take the first rung that holds: (1) is the change needed at all; (2) does it already exist in this codebase; (3) does the standard library do it; (4) does a native platform feature cover it; (5) does an installed dependency solve it; (6) can it be one line; (7) only then, the minimum code that works.
-- Bug: fix the root cause. Grep every caller of the function before editing it, and fix the shared place once. A guard, retry, fallback or swallowed error that makes the symptom go away is not a fix. Before the first fix, search the git log and the project's problem log for earlier attempts, and start where the last one failed.
+- Bug: fix the root cause. Before editing a function, read its callers (`impact`, else grep), and fix the shared place once. A guard, retry, fallback or swallowed error that makes the symptom go away is not a fix. Before the first fix, search the git log and the project's problem log for earlier attempts, and start where the last one failed.
 - When two fixes have failed on the same premise, write the premise down and test it directly before a third.
 - No unrequested abstractions, scaffolding or configuration. Deletion over addition, boring over clever, fewest files.
 - A design change lands as if it had always been there: move every caller and delete the old path in the same change, with no shim or fallback unless the user asks.
