@@ -767,6 +767,7 @@ def refresh(root: Path, full=False, slow=False):
         if now is None:
             return db, "loose"
         known = {p: (m, s, k) for p, m, s, k in db.execute("select path, mtime, size, kind from files")}
+        read = known
         if full:
             known = {}
         gone = [p for p in db.execute("select path from files").fetchall() if p[0] not in now or kind_of(p[0]) is None]
@@ -782,7 +783,7 @@ def refresh(root: Path, full=False, slow=False):
             drop_file(db, rel)
         for rel, stat, kind in sorted(todo):
             if kind == "bin" and time.monotonic() - started > CONVERT_BUDGET:
-                pending += 1
+                pending += read.get(rel, (None, None))[:2] != stat
                 continue
             result = extract(root, rel, kind)
             skipped += result == "skip"

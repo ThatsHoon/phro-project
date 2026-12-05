@@ -307,6 +307,24 @@ def test_find_opens_with_the_core_document_section_that_covers_the_words():
     assert "area:" not in out, "a section that holds only some of the words is not the area"
 
 
+def test_a_full_rebuild_does_not_count_a_document_it_already_read_as_waiting():
+    spec = importlib.util.spec_from_file_location("graph_under_test_full", GRAPH)
+    graph = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(graph)
+    root, env = checkout()
+    (root / "docs/scan.pdf").write_bytes(b"not a pdf")
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        graph.refresh(root, slow=True)[0].close()
+        graph.CONVERT_BUDGET = -1
+        db, state = graph.refresh(root, full=True, slow=True)
+        waiting = db.execute("select value from meta where key='pending'").fetchone()
+        db.close()
+        assert state == "ok" and waiting == ("0",), waiting
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
+
+
 def test_louvain_keeps_a_file_without_edges():
     spec = importlib.util.spec_from_file_location("graph_under_test", GRAPH)
     graph = importlib.util.module_from_spec(spec)
