@@ -394,6 +394,11 @@ def test_heading_by_size():
     assert L.heading_level("Chapter one", 12, 10) is None
     assert L.heading_level("x" * 130, 15, 10) is None
     assert L.heading_level("1.", 15, 10) is None
+    for formula in ("FX ,R = ⋅F", "ABS ×", "F k r w d v xc = c •1/ .• • c • ρ•", "In", "k v", "exp", "ln", "0.5 C A v"):
+        assert L.heading_level(formula, 15, 10) is None, formula
+    for title in ("Classroom + Duolingo instruction", "< 목 차 >", "a b s t r a c t", "Q&A", "TC-26-01", "목 차",
+                  "II", "UE", "1. 개요", "□ 소비자물가지수는 106.1(2010년=100)로 하락", "Pregnancy issue < 20 weeks"):
+        assert L.heading_level(title, 15, 10) == 3, title
     lns = L.lines(numbered([frag("Body text of the page that goes on and on " * 3, 72, 700 - 14 * k) for k in range(60)]
                            + [frag("Section two of the book", 72, 760, size=14)]))
     floor = L.heading_floor(lns, L.body_size(lns))
