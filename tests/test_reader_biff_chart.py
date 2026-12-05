@@ -234,6 +234,17 @@ def test_failed_sheet_leaves_no_cells():
     assert texts == [["", "V"], ["top", ""]], texts  # sheet 0 failed: no values; sheet 1 gives the category
 
 
+def test_chart_whose_range_is_on_a_failed_sheet_keeps_its_table():
+    bad = biff(0x0809, struct.pack("<HHHHII", 0x0600, 0x0040, 0, 0, 0, 0)) + biff(0x000A)
+    series = [{"ref": [(0, area3d(0, 0, 0, 1, 1)), (1, area3d(0, 1, 2, 1, 1)), (2, area3d(0, 1, 2, 0, 0))]}]
+    sheets = [{"name": "Bad", "raw": bad}, DATA, chart_sheet(biff_chart(series, cache=False))]
+    ctx = Context()
+    secs = xls.Workbook(biff_workbook(sheets, globals_extra=externsheet(0)), ctx, sheet_grid.Budget()).sections()
+    assert [s.title for s in secs] == ["Data", "Chart1"] and ctx.skipped["sheet"] == 1, (secs, ctx.skipped)
+    table = secs[1].blocks[0]
+    assert table.source[0] == "Bad" and len(table.rows) == 1, (table.source, table.rows)
+
+
 def test_extern_minus_one_and_short_externsheet():
     # a reference through an XTI of sheet -1 has no cells; one past a short EXTERNSHEET has none either, while an
     # XTI the record does hold still resolves
