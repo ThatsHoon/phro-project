@@ -21,6 +21,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -161,8 +162,15 @@ def listing(root: Path):
         names = git_names("--git-dir", str(empty_repo()), "--work-tree", str(root))
         if names is None:
             return None
-        for sub in [n for n in names if n.endswith("/")]:
-            names += [sub + n for n in git_names("-C", str(root / sub)) or []]
+        subs = [n for n in names if n.endswith("/")]
+        inner = {}
+        threads = [threading.Thread(target=lambda s=s: inner.update({s: git_names("-C", str(root / s))})) for s in subs]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        for s in subs:
+            names += [s + n for n in inner.get(s) or []]
     else:
         names = None
     out = {}
