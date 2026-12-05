@@ -7,6 +7,7 @@ A project's first use copies the plugin to ~/phro-<PROJECT> (the folder name in 
   clone.py sync [--from DIR] [--dry-run]                        run from a copy: take a newer original, keeping what the project added or changed
   clone.py merged <path>...                                     run from a copy: the original's change to a kept file is now in it
 
+`tests/route_cases.json` is a union by id: the project's cases stay and the original's new ones are added (`merged`).
 A kept file the original also changed prints `kept-changed` (with `<base>..<new>` commits of the original's repository when
 known) and stays listed until `merged`; one the original deleted prints `kept-removed`.
 
@@ -30,6 +31,7 @@ ORIGIN = "origin.json"
 MANIFEST = ".claude-plugin/plugin.json"
 MARKET = ".claude-plugin/marketplace.json"
 OWN = {ORIGIN, MANIFEST, MARKET}
+CASES = "tests/route_cases.json"
 IGNORE = {".git", ".in_use", "__pycache__", ".phro-project", "results", ".venv", "node_modules", ".superpowers", ".worktrees"}  # folder or file names; a worktree's .git is a file
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -206,6 +208,15 @@ def base_of(repo, ref, rel, recorded):
     return None
 
 
+def missing_cases(mine, theirs):
+    try:
+        mine, theirs = read_json(mine), read_json(theirs)
+        have = {case["id"] for case in mine}
+        return mine, [case for case in theirs if case["id"] not in have]
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def newer(record):
     found = repo_of(record)
     if found:
@@ -248,6 +259,7 @@ def take(record, source, where, dry_run, history=None):
     changed = {}
     pending = {}
     planned = []
+    merged = []
 
     def act(kind, rel):
         counts[kind] += 1
@@ -266,6 +278,15 @@ def take(record, source, where, dry_run, history=None):
             act("added", rel)
         else:
             current = digest(target)
+            found = rel == CASES and current != wanted and old.get(rel) != current and missing_cases(target, source / rel)
+            if found:
+                if found[1]:
+                    planned.append(f"merge\t{rel}\t{len(found[1])}")
+                    merged.append(f"merged\t{rel}\t{len(found[1])}")
+                    if not dry_run:
+                        target.write_text("[\n" + ",\n".join(" " + json.dumps(case, ensure_ascii=False) for case in sum(found, [])) + "\n]\n", encoding="utf-8", newline="")
+                files[rel] = wanted
+                continue
             if current != wanted and old.get(rel) != current:
                 kept.append(rel)
                 if rel in old:
@@ -304,6 +325,8 @@ def take(record, source, where, dry_run, history=None):
     write_json(HERE / ORIGIN, record)
     for name, number in counts.items():
         print(f"{name}\t{number}")
+    for line in merged:
+        print(line)
     for rel in sorted(kept):
         print(kept_line("kept", rel, changed))
     print(f"SYNCED\t{version}\ttell the user to type /reload-plugins")

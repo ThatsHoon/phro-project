@@ -184,6 +184,23 @@ def demo():
         assert (copy / "skills/fresh/SKILL.md").exists() and "kept-removed\tskills/fresh/SKILL.md" in out.stdout, "nor deleted, and the removal is named"
         assert "kept-changed\tskills/design/SKILL.md" in out.stdout, out.stdout
 
+        cases = "tests/route_cases.json"
+
+        def add_case(root, ident):
+            listed = json.loads((root / cases).read_text(encoding="utf-8")) + [{"id": ident, "skill": None, "prompt": ident}]
+            (root / cases).write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
+        add_case(copy, "project-own")
+        add_case(newer, "original-new")
+        dry = run(copy, "sync", "--dry-run")
+        assert f"merge\t{cases}\t1" in dry.stdout and "original-new" not in (copy / cases).read_text(encoding="utf-8"), dry.stdout
+        out = run(copy, "sync")
+        ids = [c["id"] for c in json.loads((copy / cases).read_text(encoding="utf-8"))]
+        assert ids[-2:] == ["project-own", "original-new"] and len(ids) == len(set(ids)), "routing cases are a union by id: the project's stay, the original's new ones arrive"
+        assert f"merged\t{cases}\t1" in out.stdout and f"kept\t{cases}" not in out.stdout and f"kept-changed\t{cases}" not in out.stdout, out.stdout
+        before = (copy / cases).read_bytes()
+        out = run(copy, "sync")
+        assert (copy / cases).read_bytes() == before and cases not in out.stdout, "with nothing new to bring, the file is left alone and not named"
+
         repo = base / "repo"
         shutil.copytree(original, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", ".superpowers", ".worktrees"))
 

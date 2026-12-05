@@ -16,6 +16,7 @@ Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/clone.py sync`.
    - `keep`: the original has not changed it since. Nothing is missed.
    - `keep-changed`: the original changed it too, and that change will not arrive. When the line ends in `<base>..<new>`, run `git -C <origin_repo> diff <base>..<new> -- <path>` (`origin_repo` is in the copy's `origin.json`) and say in one line per file what the original changed.
    - `keep-removed`: the original deleted it; the copy keeps it as its own.
+   - `merge tests/route_cases.json <n>`: routing cases are a union by id. The project's cases stay and the original's `<n>` new ones are added; say the count.
 3. Run it without `--dry-run`.
 4. For each `kept-changed` file, ask the user whether to bring the original's change into the project's version. On a yes, edit the copy's file so it holds both, run the copy's test for that file if there is one, then run `clone.py merged <path>`. Without a yes, leave it: the next update names it again.
 5. Tell the user to type `/reload-plugins`.
