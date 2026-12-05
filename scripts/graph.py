@@ -113,8 +113,9 @@ def words(name: str) -> str:
 def git_names(*where):
     """The files git sees from `where` (tracked, and untracked but not ignored), or None when git cannot say."""
     try:
-        r = subprocess.run(["git", *where, "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True,
-                           timeout=GIT_SECONDS, creationflags=NO_WINDOW)
+        skip = [a for d in sorted(SKIP_DIRS) for a in ("-x", d + "/")]
+        r = subprocess.run(["git", *where, "ls-files", "-co", "--exclude-standard", *skip, "-z"],
+                           capture_output=True, timeout=GIT_SECONDS, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n] if r.returncode == 0 else None
