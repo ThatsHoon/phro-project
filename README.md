@@ -12,7 +12,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 - One skill description, `design`, about 80 tokens. The other four skills are not listed, so they cost nothing until you type them.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
-- One more `SessionStart` hook, `graph.py hook`, in a git checkout that holds code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing from the graph enters the context until the model runs `find` or `impact`. See [Code graph](#code-graph).
+- One more `SessionStart` hook, `graph.py hook`, in a git checkout that holds code, or a plain project folder already indexed with code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing from the graph enters the context until the model runs `find` or `impact`. See [Code graph](#code-graph).
 
 ## 새 프로젝트에서 쓰기
 
@@ -571,6 +571,8 @@ python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an 
 ```
 
 - No daemon. One SQLite file per checkout under the user's cache folder (`%LOCALAPPDATA%/phro-project/graph`, or `PHRO_GRAPH_DIR`), never inside the repository. Every query first re-reads the files whose size or modification time changed, so an answer follows the edits on disk.
+- A project folder that is not a git checkout works too: git lists it as if it were one, so its `.gitignore` files decide what is left out, and each checkout inside it is read as part of the same graph. The rule reaches a session there once an index with code exists. A folder with more than 20,000 code and document files is refused as not one project.
+- `find` matches Korean and other non-ASCII words by prefix, so a word with a particle attached is still found.
 - `impact <name | path::name>` prints the definition, its subsystem, direct callers, how far the change reaches two calls away, the tests that reach it and the documents that name it. A name several symbols share exits 3 with the candidates.
 - `find "<name or words>"` prints an exact name first, then a ranked list (SQLite FTS5 over names, docstrings, the words of each body and document sections), at most two lines a file. Documents and tests rank below code.
 - Every edge is marked: EXTRACTED when the source states it (a local definition, an import, `self`), INFERRED when only the name matches. INFERRED callers are printed with that mark.

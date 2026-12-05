@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -34,6 +35,8 @@ MAX_BYTES = 1_500_000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
 LOCK_STALE = 900
+GIT_SECONDS = 60
+LOOSE_FILES = 20_000
 BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
@@ -41,6 +44,8 @@ CHILD = "PHRO_GRAPH_CHILD"
 RULE = ("Code graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or method that "
         "other code may use, run `impact <name>` and read its callers, tests and documents; to find where something "
         "is done, run `find \"<name or words>\"` before grepping.")
+LOOSE = (f"No graph here: this folder is not a git checkout and git could not list it, or it holds more than "
+         f"{LOOSE_FILES} code and document files. Pass --root <one project folder>.")
 STOP = set("a an and are as at be by for from how in into is it its of on or that the this to was were what when "
            "where which who with does do did".split())
 SCHEMA = """
@@ -104,33 +109,57 @@ def words(name: str) -> str:
     return " ".join(re.findall(r"[A-Za-z][a-z]+|[A-Z]+(?![a-z])|\d+", name))
 
 
+def git_names(*where):
+    """The files git sees from `where` (tracked, and untracked but not ignored), or None when git cannot say."""
+    try:
+        r = subprocess.run(["git", *where, "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True,
+                           timeout=GIT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n] if r.returncode == 0 else None
+
+
+def empty_repo() -> Path:
+    path = cache_base() / "empty.git"
+    if not (path / "HEAD").is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", "--bare", str(path)], capture_output=True, timeout=GIT_SECONDS)
+    return path
+
+
+def walked(root: Path):
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(d, x) / ".git").exists()]
+        rel = os.path.relpath(d, root).replace(os.sep, "/")
+        yield from (f if rel == "." else f"{rel}/{f}" for f in files)
+
+
 def listing(root: Path):
-    """{relative posix path: (mtime_ns, size)} of the checkout's files: git's view when it is a repository (ignored
-    files and nested checkouts left out), else a walk."""
-    names = None
-    if (root / ".git").exists():
-        try:
-            r = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
-                               capture_output=True, timeout=30)
-            if r.returncode == 0:
-                names = [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n and not n.endswith("/")]
-        except (OSError, subprocess.TimeoutExpired):
-            names = None
-    if names is None:
-        names = []
-        for d, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not (Path(d, x) / ".git").exists()]
-            rel = os.path.relpath(d, root).replace(os.sep, "/")
-            names += [f if rel == "." else f"{rel}/{f}" for f in files]
+    """{relative posix path: (mtime_ns, size)} of the files the index reads. A repository gives git's view (ignored
+    files and nested checkouts left out). A folder that is not one gives git's view of it as if it were (its
+    .gitignore files count) plus each checkout inside it; None when it holds more files than one project does."""
+    repo = (root / ".git").exists()
+    if repo:
+        names = git_names("-C", str(root))
+    elif shutil.which("git"):
+        names = git_names("--git-dir", str(empty_repo()), "--work-tree", str(root))
+        if names is None:
+            return None
+        for sub in [n for n in names if n.endswith("/")]:
+            names += [sub + n for n in git_names("-C", str(root / sub)) or []]
+    else:
+        names = None
     out = {}
-    for n in names:
-        if any(p in SKIP_DIRS for p in n.split("/")[:-1]):
+    for n in walked(root) if names is None else names:
+        if n.endswith("/") or kind_of(n) is None or any(p in SKIP_DIRS for p in n.split("/")[:-1]):
             continue
         try:
             st = os.stat(root / n)
         except OSError:
             continue
         out[n] = (st.st_mtime_ns, st.st_size)
+        if not repo and len(out) > LOOSE_FILES:
+            return None
     return out
 
 
@@ -395,7 +424,6 @@ def doc_extract(src: str, path: str):
 
 def convert_doc(root: Path, rel: str):
     """A document the reader converts, as Markdown text; None when it cannot be read in time."""
-    import shutil
     import tempfile
     out = Path(tempfile.mkdtemp(prefix="phro-graph-"))
     try:
@@ -700,6 +728,8 @@ def refresh(root: Path, full=False, slow=False):
         return db, "busy"
     try:
         now = listing(root)
+        if now is None:
+            return db, "loose"
         known = {p: (m, s, k) for p, m, s, k in db.execute("select path, mtime, size, kind from files")}
         if full:
             known = {}
@@ -707,7 +737,7 @@ def refresh(root: Path, full=False, slow=False):
         todo = []
         for rel, stat in now.items():
             kind = kind_of(rel)
-            if kind and known.get(rel, (None, None))[:2] != stat:
+            if kind and known.get(rel, (None, None))[:2] != stat and (slow or kind != "bin"):
                 todo.append((rel, stat, kind))
         if not todo and not gone:
             return db, "ok"
@@ -715,7 +745,7 @@ def refresh(root: Path, full=False, slow=False):
         for (rel,) in gone:
             drop_file(db, rel)
         for rel, stat, kind in sorted(todo):
-            if kind == "bin" and (not slow or time.monotonic() - started > CONVERT_BUDGET):
+            if kind == "bin" and time.monotonic() - started > CONVERT_BUDGET:
                 pending += 1
                 continue
             result = extract(root, rel, kind)
@@ -762,13 +792,13 @@ def search(db, query, limit):
     token = query.strip()
     rows = exact(db, token) if re.fullmatch(r"[\w./:\\-]*[A-Za-z_]\w*(\(\))?", token) else []
     seen = {r[0] for r in rows}
-    terms = [t for t in re.findall(r"[A-Za-z0-9_]+", query.lower()) if t not in STOP and len(t) > 1]
+    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
     extra = []
     for t in list(terms):
         extra += [w.lower() for w in words(t).split() if w.lower() != t]
     terms = list(dict.fromkeys(terms + extra))
     if terms and len(rows) < limit:
-        match = " OR ".join(f'"{t}"' for t in terms)
+        match = " OR ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
         found = db.execute(
             "select n.id, n.kind, n.name, n.qual, n.file, n.line, n.doc, bm25(fts, 8.0, 4.0, 3.0, 1.0, 1.0) "
             "from fts join nodes n on n.id = fts.rowid where fts match ? order by 8 limit 300", (match,)).fetchall()
@@ -811,6 +841,9 @@ def note(db, state):
 
 def find(root, query, limit):
     db, state = refresh(root)
+    if state == "loose":
+        print(LOOSE)
+        return 2
     if not db.execute("select 1 from nodes limit 1").fetchone():
         print("The index is not built yet (a first build runs in the background); retry in a minute.")
         return 2
@@ -828,6 +861,9 @@ def find(root, query, limit):
 
 def impact(root, token, depth):
     db, state = refresh(root)
+    if state == "loose":
+        print(LOOSE)
+        return 2
     if not db.execute("select 1 from nodes limit 1").fetchone():
         print("The index is not built yet (a first build runs in the background); retry in a minute.")
         return 2
@@ -954,17 +990,20 @@ def hook():
         event = {}
     try:
         root = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
-        if not root or not (Path(root) / ".git").exists() or os.environ.get(CHILD):
+        if not root or not Path(root).is_dir() or os.environ.get(CHILD):
             return
         flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=flags, start_new_session=sys.platform != "win32", close_fds=True)
         db = connect(root, create=False)
-        if db is not None and db.execute("select 1 from meta where key='indexed_at'").fetchone() \
-                and not db.execute("select 1 from files where kind in ('code','skip') limit 1").fetchone():
-            return
-        print(RULE.format(script=Path(__file__).resolve().as_posix()))
+        indexed = db is not None and db.execute("select 1 from meta where key='indexed_at'").fetchone()
+        if indexed:
+            wanted = db.execute("select 1 from files where kind in ('code','skip') limit 1").fetchone()
+        else:
+            wanted = (Path(root) / ".git").exists()
+        if wanted:
+            print(RULE.format(script=Path(__file__).resolve().as_posix()))
     except Exception:
         return
 
@@ -1007,6 +1046,9 @@ def main(argv):
         db, state = refresh(root, full=full, slow=True)
         if state == "busy":
             print("BUSY\tanother process is indexing this checkout")
+            return 0
+        if state == "loose":
+            print(f"SKIPPED\t{LOOSE}")
             return 0
         print(f"INDEXED\t{time.monotonic() - started:.1f}s")
         return status(root)

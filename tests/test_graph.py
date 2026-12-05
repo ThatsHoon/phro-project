@@ -102,9 +102,8 @@ def hook(root, env, stdin):
     return r.returncode, r.stdout
 
 
-def test_the_hook_prints_the_rule_in_a_git_checkout_only():
+def test_the_hook_prints_the_rule_at_once_in_a_git_checkout():
     root, env = checkout()
-    assert hook(root, env, "{}") == (0, ""), "a folder that is not a git checkout gets nothing"
     (root / ".git").mkdir()
     code, out = hook(root, env, "not json")
     assert code == 0 and "impact <name>" in out and GRAPH.as_posix() in out, (code, out)
@@ -112,6 +111,63 @@ def test_the_hook_prints_the_rule_in_a_git_checkout_only():
     while time.time() < deadline and "6 code" not in run(root, env, "status")[1]:
         time.sleep(0.5)
     assert "6 code" in run(root, env, "status")[1], "the hook's background index did not finish"
+
+
+def test_the_hook_waits_for_an_index_with_code_in_a_plain_folder():
+    root, env = checkout()
+    assert hook(root, env, "{}") == (0, ""), "a folder that is not a git checkout gets nothing before it is indexed"
+    deadline = time.time() + 30
+    while time.time() < deadline and "6 code" not in run(root, env, "status")[1]:
+        time.sleep(0.5)
+    code, out = hook(root, env, "{}")
+    assert code == 0 and "impact <name>" in out, (code, out)
+
+
+def test_a_plain_folder_reads_its_gitignore_and_the_checkouts_inside_it():
+    root, env = checkout()
+    (root / ".gitignore").write_text("old/\n", encoding="utf-8")
+    for name in ("old/core.py", "app/shop.py"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("def price_of_app():\n    return 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root / "app")], check=True, capture_output=True)
+    code, out = run(root, env, "find", "price_of_app")
+    assert code == 0 and "app/shop.py:1  function price_of_app" in out and "old/" not in out, (code, out)
+
+
+def test_find_reaches_korean_words_with_a_particle_attached():
+    root, env = checkout()
+    (root / "pkg/ko.py").write_text('def gross(x):\n    """세금을 포함한 값을 돌려준다."""\n    return x\n', encoding="utf-8")
+    code, out = run(root, env, "find", "세금 포함")
+    assert code == 0 and out.startswith("pkg/ko.py:1  function gross"), (code, out)
+
+
+def test_a_document_waiting_to_be_converted_does_not_rebuild_the_index_on_each_query():
+    import sqlite3
+    root, env = checkout()
+    (root / "docs/scan.pdf").write_bytes(b"not a pdf")
+    run(root, env, "find", "price")
+    db = next(Path(env["PHRO_GRAPH_DIR"]).glob("*.sqlite"))
+    stamp = lambda: sqlite3.connect(str(db)).execute("select value from meta where key='indexed_at'").fetchone()
+    first = stamp()
+    time.sleep(1.1)
+    code, out = run(root, env, "find", "price")
+    assert code == 0 and first is not None and stamp() == first, (first, stamp())
+
+
+def test_a_plain_folder_with_more_files_than_a_project_is_refused():
+    spec = importlib.util.spec_from_file_location("graph_under_test_loose", GRAPH)
+    graph = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(graph)
+    root, env = checkout()
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        assert len(graph.listing(root)) == len(FILES)
+        graph.LOOSE_FILES = 3
+        assert graph.listing(root) is None
+        (root / ".git").mkdir()
+        assert len(graph.listing(root)) == len(FILES), "a git checkout has no ceiling"
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
 
 
 def test_louvain_keeps_a_file_without_edges():
