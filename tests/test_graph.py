@@ -154,6 +154,21 @@ def test_a_document_waiting_to_be_converted_does_not_rebuild_the_index_on_each_q
     assert code == 0 and first is not None and stamp() == first, (first, stamp())
 
 
+def test_the_index_gives_back_the_space_of_files_that_left():
+    import sqlite3
+    root, env = checkout()
+    for n in range(60):
+        (root / f"pkg/big{n}.py").write_text(f'def big{n}():\n    """{"word%d " % n * 400}"""\n', encoding="utf-8")
+    run(root, env, "index")
+    for n in range(60):
+        (root / f"pkg/big{n}.py").unlink()
+    code, out = run(root, env, "index")
+    db = sqlite3.connect(str(next(Path(env["PHRO_GRAPH_DIR"]).glob("*.sqlite"))))
+    free, pages = (db.execute(f"pragma {k}").fetchone()[0] for k in ("freelist_count", "page_count"))
+    assert code == 0 and free * 4 <= pages, (free, pages)
+    assert run(root, env, "find", "big7")[0] == 4 and run(root, env, "find", "price")[0] == 0
+
+
 def test_a_plain_folder_with_more_files_than_a_project_is_refused():
     spec = importlib.util.spec_from_file_location("graph_under_test_loose", GRAPH)
     graph = importlib.util.module_from_spec(spec)

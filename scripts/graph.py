@@ -64,8 +64,10 @@ create index if not exists edges_dst on edges(dst);
 create index if not exists edges_src on edges(src);
 create table if not exists clusters(id integer primary key, label text, size integer);
 create table if not exists meta(key text primary key, value text);
-create virtual table if not exists fts using fts5(name, qual, doc, body, path, tokenize='porter unicode61');
 """
+FTS_KEEPS_TEXT = sqlite3.sqlite_version_info < (3, 43)
+FTS = ("create virtual table if not exists fts using fts5(name, qual, doc, body, path, tokenize='porter unicode61'"
+       + ("" if FTS_KEEPS_TEXT else ", content='', contentless_delete=1") + ")")
 
 
 def cache_base() -> Path:
@@ -95,7 +97,11 @@ def connect(root, create=True):
     db = sqlite3.connect(str(path), timeout=15)
     db.execute("pragma journal_mode=wal")
     db.execute("pragma synchronous=normal")
-    db.executescript(SCHEMA)
+    old = db.execute("select sql from sqlite_master where name='fts'").fetchone()
+    if old and ("contentless_delete" not in old[0]) != FTS_KEEPS_TEXT:
+        db.executescript("drop table fts; " + " ".join(
+            f"delete from {t};" for t in ("files", "nodes", "imports", "uses", "edges", "clusters", "meta")))
+    db.executescript(SCHEMA + FTS)
     return db
 
 
@@ -761,6 +767,8 @@ def refresh(root: Path, full=False, slow=False):
                 db.execute("insert or replace into meta values(?,?)", (key, str(value)))
         db.commit()
         if slow:
+            if db.execute("pragma freelist_count").fetchone()[0] * 4 > db.execute("pragma page_count").fetchone()[0]:
+                db.execute("vacuum")
             db.execute("pragma wal_checkpoint(truncate)")
         return db, "ok"
     finally:
