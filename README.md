@@ -32,6 +32,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 | 스킬이 안 불리는 것 같을 때 | `/phro-project:route-test`, 비용을 먼저 알려 줍니다 |
 | AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
 | 남의 레포가 쓸 만한지 볼 때 | `/phro-project:repo-brief <링크>`, 로컬 md 파일과 채팅 표로 정리합니다 |
+| UI·UX를 실제 화면에서 점검하고 고칠 때 | `/phro-project:upgrade-uiux`, 돌릴 스킬과 항목을 고르면 브라우저로 사용자처럼 걸어 보고 리포트·수정합니다 |
 
 제대로 돌면 이렇게 보입니다.
 
@@ -57,6 +58,10 @@ phro-project/
     restructure/SKILL.md       reorganize a whole project
       references/test_structure.py   copied into the project: enforces its folder rules
     repo-brief/SKILL.md        one GitHub repo read into a local Markdown brief and a chat table, typed only
+    upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
+      menu.md                  the choices asked on every call
+      explore.md               how to walk, look and measure in the browser
+      upstream/                the sixteen jakubkrehel/skills guides, 1.23.0
   scripts/
     project.py                 plugin structure, routing tests. Standard library only
     tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
@@ -95,7 +100,7 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure` and `repo-brief` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure`, `repo-brief` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
 design -> build -> route-test -> use in real work -> diagnose-tools -> apply what you pick -> route-test
