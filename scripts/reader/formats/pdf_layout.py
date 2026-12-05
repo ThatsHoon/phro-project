@@ -1221,6 +1221,23 @@ def body_size(all_lines) -> float:
 HEAD_STEP = 1.15    # x the body size a rare size starts at to be a heading's
 HEAD_SHARE = 0.03   # of a document's chars set at a size or above it: under it the size is rare
 HEAD_CHARS = 60     # chars of a line that is a heading by a rare size under 1.25 x the body
+_OPERATORS = re.compile(r"[⋅×∙÷±√∑∏∫∂≤≥≈≠∞]")
+_FORMULA_PIECE = re.compile(r"[A-Za-z]{1,2}(?: [A-Za-z]{1,2})?|exp|ln|log|lim|sin|cos|tan")
+_WORD = re.compile(r"[^\W\d_]{4}")
+_LATIN_RUN = re.compile(r"[A-Za-z]+")
+
+
+def _formula(text: str) -> bool:
+    """A formula set apart as a line, or a piece of one: a math operator (_OPERATORS), an equals sign with no word
+    of 4 letters, a lone function name or one or two words of up to 2 letters (_FORMULA_PIECE), or words of up to 2
+    Latin letters among digits; never all capitals (II, TC-26-01)."""
+    if _OPERATORS.search(text) or "=" in text and not _WORD.search(text):
+        return True
+    if text.isupper():
+        return False
+    runs = _LATIN_RUN.findall(text)
+    return bool(_FORMULA_PIECE.fullmatch(text) or runs and max(map(len, runs)) <= 2 and any(c.isdigit() for c in text)
+                and sum(c.isalpha() for c in text) == sum(map(len, runs)))
 
 
 def heading_floor(all_lines, body: float) -> float:
@@ -1241,8 +1258,9 @@ def heading_floor(all_lines, body: float) -> float:
 
 def heading_level(text: str, size: float, body: float, floor: Optional[float] = None) -> Optional[int]:
     """3 at 1.5 x the body size, 4 at 1.25 x, and 4 for a line of up to HEAD_CHARS chars from
-    `floor` (`heading_floor`) up; none for a long line or one with under 2 letters."""
-    if body <= 0 or size <= 0 or len(text) > 120 or sum(c.isalpha() for c in text) < 2:
+    `floor` (`heading_floor`) up; none for a long line, one with under 2 letters, or a piece of a
+    formula whose glyphs are set larger (_formula)."""
+    if body <= 0 or size <= 0 or len(text) > 120 or sum(c.isalpha() for c in text) < 2 or _formula(text):
         return None
     if size >= body * 1.5:
         return 3
