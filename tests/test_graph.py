@@ -219,7 +219,8 @@ def test_a_plain_folder_with_more_files_than_a_project_is_refused():
         del os.environ["PHRO_GRAPH_DIR"]
 
 
-def test_kotlin_callers_when_the_grammars_are_installed():
+def with_grammars(files):
+    """ask(*args) on a checkout that also holds `files`, run by the venv that has tree-sitter; None without it."""
     spec = importlib.util.spec_from_file_location("graph_under_test_kt", GRAPH)
     graph = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(graph)
@@ -229,16 +230,40 @@ def test_kotlin_callers_when_the_grammars_are_installed():
     finally:
         os.environ.update(kept)
     if not python.is_file():
-        return
+        return None
     root, env = checkout()
-    (root / "app/Shop.kt").parent.mkdir(parents=True)
-    (root / "app/Shop.kt").write_text(KOTLIN, encoding="utf-8")
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
 
     def ask(*args):
         r = subprocess.run([str(python), "-I", "-X", "utf8", str(GRAPH), *args, "--root", str(root)],
                            capture_output=True, text=True, encoding="utf-8", env=env)
         return r.returncode, r.stdout
 
+    return ask
+
+
+def test_a_rust_call_on_self_and_a_java_interface_are_stated_not_guessed():
+    ask = with_grammars({
+        "rs/shop.rs": "pub struct Shop { tax: i32 }\nimpl Shop {\n    fn price_of(&self, x: i32) -> i32 { x * self.tax }\n"
+                      "    pub fn total(&self) -> i32 { self.price_of(1) }\n}\n",
+        "java/Shop.java": "interface Priced { int cost(int x); }\nclass Base {}\n"
+                          "class Shop extends Base implements Priced {\n    public int cost(int x) { return x; }\n}\n"})
+    if ask is None:
+        return
+    code, out = ask("impact", "price_of")
+    assert code == 0 and "  rs/shop.rs:4  Shop.total" in out and "INFERRED" not in out, (code, out)
+    code, out = ask("impact", "Priced")
+    assert code == 0 and "  java/Shop.java:3  Shop [inherits]" in out, (code, out)
+    code, out = ask("impact", "Base")
+    assert code == 0 and "  java/Shop.java:3  Shop [inherits]" in out, (code, out)
+
+
+def test_kotlin_callers_when_the_grammars_are_installed():
+    ask = with_grammars({"app/Shop.kt": KOTLIN})
+    if ask is None:
+        return
     code, out = ask("impact", "priceOf")
     assert code == 0 and out.startswith("app/Shop.kt:4  method Shop.priceOf"), (code, out)
     assert "  app/Shop.kt:8  Shop.total" in out and "  app/Shop.kt:13  checkout" in out, out

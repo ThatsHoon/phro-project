@@ -323,10 +323,10 @@ def ts_extract(src: str, path: str, lang: str):
         t = node.type
         if t in ("identifier", "type_identifier", "field_identifier", "property_identifier"):
             return text(node), None
-        for name_field, recv_field in (("property", "object"), ("field", "operand"), ("field", "value"), ("name", "path")):
+        for name_field, recv_fields in (("property", ("object",)), ("field", ("operand", "value")), ("name", ("path",))):
             name = node.child_by_field_name(name_field)
             if name is not None and t in ("member_expression", "selector_expression", "field_expression", "scoped_identifier"):
-                recv = node.child_by_field_name(recv_field)
+                recv = next((r for r in map(node.child_by_field_name, recv_fields) if r is not None), None)
                 simple = recv is not None and recv.type in ("identifier", "this", "self", "type_identifier")
                 return text(name), (text(recv) if simple else "?")
         if t in ("generic_type", "user_type", "constructor_invocation") and node.named_child_count:
@@ -388,6 +388,8 @@ def ts_extract(src: str, path: str, lang: str):
                     bases = [base.named_children[-1] if base is not None and base.named_child_count else base]
                     bases += [s.named_children[0] for d in child.named_children if d.type == "delegation_specifiers"
                               for s in d.named_children if s.named_child_count]
+                    listed = child.child_by_field_name("interfaces")
+                    bases += [b for group in (listed.named_children if listed is not None else []) for b in group.named_children]
                     for base in bases:
                         name_, recv = callee(base)
                         if name_:
