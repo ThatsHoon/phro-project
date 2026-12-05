@@ -659,6 +659,44 @@ def test_paged_documents_and_books_stop_at_the_time_limit():
     cut_mid("mobi", path)
 
 
+def test_help_files_stop_at_the_time_limit_inside_a_page_and_between_pages():
+    import chm_fix
+    import test_reader_chm as tc
+    from reader.containers import chm, lzx
+    data = tc.sample(3 * lzx.FRAME)
+    packed, _ = chm_fix.lzx(data, frames=3)
+    assert lzx.decode(packed, 0, 16, len(data), 0, lambda: True) == data[:lzx.FRAME]
+    whole = chm_fix.chm({"#SYSTEM": chm_fix.system("T", "big.htm"), "big.htm": data}, frames=3)
+    got = chm.Chm(whole, lambda: True).read("big.htm")
+    assert lzx.FRAME // 2 < len(got) <= lzx.FRAME and data.startswith(got), len(got)
+    pages = {f"p{i}.htm": f"<p>{t}</p>".encode() for i, t in enumerate(words(str))}
+    cut_mid("chm", at("a.chm", chm_fix.chm({"#SYSTEM": chm_fix.system("T", "p0.htm"), **pages})))
+
+
+def test_old_hangul_notes_mail_folders_and_xml_drawings_stop_at_the_time_limit():
+    import hwp3_fix
+    import one_fix
+    import pst_fix
+    import test_reader_one as to
+    import test_reader_vdx as vx
+    cut_mid("hwp 3", at("a.hwp", hwp3_fix.build([hwp3_fix.para(t) for t in words(str)])))
+    root = to.Space(to.ROOT, 1)
+    ids = [(one_fix.guid(10 + i), 1) for i in range(5)]
+    sec = root.add(0x60007, [(0x24001C20, [root.add(0x60008, [(0x2C001D63, ids)])])])
+    spaces = [one_fix.Space(to.ROOT, {1: sec}, root.objects)]
+    for i, (osid, t) in enumerate(zip(ids, words(str))):
+        sp = to.Space(osid, 2 + i)
+        spaces.append(sp.page(t, 1, [sp.outline([sp.para(t)], 1.0)]))
+    cut_mid("one", at("a.one", one_fix.native(spaces, to.ROOT)))
+    S = pst_fix.STRING
+    mails = [pst_fix.Msg({0x0037: (S, t), 0x1000: (S, t + "\r\n")}) for t in words(str)]
+    cut_mid("pst messages", at("a.pst", pst_fix.build("Box", pst_fix.Folder("", [], [pst_fix.Folder("In", mails)]))))
+    kids = [pst_fix.Folder(t, [pst_fix.Msg({0x0037: (S, "x"), 0x1000: (S, "x\r\n")})]) for t in words(str)]
+    cut_mid("pst folders", at("a.pst", pst_fix.build("Box", pst_fix.Folder("", [], [pst_fix.Folder("Top", [], kids)]))))
+    cut_mid("vdx", at("a.vdx", vx.vdx("".join(vx.page(i, t, vx.shape(1, vx.at(1, 1) + f"<Text>{t}</Text>"))
+                                              for i, t in enumerate(words(str))))))
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
