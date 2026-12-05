@@ -41,3 +41,9 @@ Keep the tree in `grill-<topic>.md`, in the session scratchpad when the system p
 ## Done
 
 The interview is done when the frontier is empty: every branch visited, nothing silently assumed. Do not act on the result until the user confirms you have reached a shared understanding.
+
+Once the user confirms, and before acting, put the result where a later session finds it. `<root>` is the folder the session was opened in.
+
+- If `<root>/docs/core/` exists, write each settled decision that outlasts this task into the core document for its area: a goal, a design, a principle, something ruled out. State it as true now, with no progress and no numbers. A decision only this task uses stays in the tree file.
+- If `<root>/queue/` exists, open one ticket for each question left unanswered or put off, the way the session's queue instructions say, with the recommended answer as its default.
+- With neither, the tree file is the only record: say so in one line with its path.

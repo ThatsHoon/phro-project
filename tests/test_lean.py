@@ -259,7 +259,8 @@ def evidence_rules():
     assert "how to try it" not in text and "diagnostic question" not in text and "Quote only the log lines" not in text
     has_all("skills/lean-review/SKILL.md", ("hand the review to a fresh subagent", "When unsure an exception applies, it is a finding",
                                             "the test, assertion or type that enforces it"))
-    has_all("skills/grill/SKILL.md", ("A question that a quick run or prototype can settle is a fact too",))
+    has_all("skills/grill/SKILL.md", ("A question that a quick run or prototype can settle is a fact too",
+                                      "If `<root>/docs/core/` exists", "If `<root>/queue/` exists", "the tree file is the only record"))
     has_all("skills/design/SKILL.md", ("the rule was the symptom", "names what is wrong, where, and the next step",
                                        "stops the run before any side effect", "`echo-description`"))
 
