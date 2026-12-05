@@ -169,6 +169,21 @@ def test_the_index_gives_back_the_space_of_files_that_left():
     assert run(root, env, "find", "big7")[0] == 4 and run(root, env, "find", "price")[0] == 0
 
 
+def test_a_minified_file_gives_no_symbols():
+    root, env = checkout()
+    (root / "pkg/packed.py").write_text("def packed(): return 1\n" + "x = 1; " * 2000, encoding="utf-8")
+    code, out = run(root, env, "impact", "packed")
+    assert code == 4, (code, out)
+
+
+def test_a_name_match_alone_does_not_put_two_files_in_one_subsystem():
+    root, env = checkout()
+    (root / "pkg/far.py").write_text("def go(x):\n    return x.load_far()\n", encoding="utf-8")
+    (root / "pkg/farlib.py").write_text("def load_far():\n    return 1\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "load_far")
+    assert code == 0 and "INFERRED" in out and "[subsystem:" not in out.splitlines()[0], (code, out)
+
+
 def test_a_plain_folder_with_more_files_than_a_project_is_refused():
     spec = importlib.util.spec_from_file_location("graph_under_test_loose", GRAPH)
     graph = importlib.util.module_from_spec(spec)

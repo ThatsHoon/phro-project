@@ -32,6 +32,7 @@ CODE = {".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "jav
 TEXT_DOCS = {".md", ".mdx", ".rst", ".adoc"}
 SKIP_FORMATS = {"picture", "pst", "mbox", "jet"}
 MAX_BYTES = 1_500_000
+MINIFIED_LINE = 1000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
 LOCK_STALE = 900
@@ -455,6 +456,8 @@ def extract(root: Path, rel: str, kind: str):
         if os.path.getsize(root / rel) > MAX_BYTES:
             return None
         src = (root / rel).read_text(encoding="utf-8", errors="replace")
+        if kind == "code" and len(src) > MINIFIED_LINE * (src.count("\n") + 1):
+            return None
         if kind == "doc":
             return doc_extract(src, rel)
         lang = CODE[os.path.splitext(rel)[1].lower()]
@@ -693,7 +696,7 @@ def cluster(db):
     file_of = dict(db.execute("select id, file from nodes"))
     code = {f for (f,) in db.execute("select path from files where kind='code'")}
     adj = {f: {} for f in code}
-    for src, dst in db.execute("select src, dst from edges where rel in ('calls','imports','uses','inherits')"):
+    for src, dst in db.execute("select src, dst from edges where conf='EXTRACTED' and rel in ('calls','imports','uses','inherits')"):
         a, b = file_of.get(src), file_of.get(dst)
         if a != b and a in code and b in code:
             adj[a][b] = adj[a].get(b, 0) + 1
