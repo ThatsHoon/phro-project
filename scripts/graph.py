@@ -45,6 +45,8 @@ PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
 EDIT_CALLERS = 6
 TOLD_SECONDS = 7 * 86400
+CORE_DOCS = "docs/core/"
+AREA_NAMES = 5
 CHILD = "PHRO_GRAPH_CHILD"
 RULE = ("Code graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or method that "
         "other code may use, run `impact <name>` and read its callers, tests and documents; to find where something "
@@ -843,6 +845,35 @@ def search(db, query, limit):
     return rows[:limit]
 
 
+def area(db, query):
+    """The section of the project's core documents that holds every word asked for, with the code it names."""
+    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+    if not terms:
+        return []
+    match = " AND ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
+    hit = db.execute(
+        "select n.qual, n.file, n.line from fts join nodes n on n.id = fts.rowid where fts match ? and n.kind='section' "
+        "and substr(n.file, 1, ?) = ? order by bm25(fts, 8.0, 4.0, 3.0, 1.0, 1.0) limit 1",
+        (match, len(CORE_DOCS), CORE_DOCS)).fetchone()
+    if not hit:
+        return []
+    qual, file, line = hit
+    names = []
+    below = qual + " > "
+    for (token,) in db.execute("select name from uses where file=? and rel='mentions' and (src=? or substr(src, 1, ?) = ?) "
+                               "order by line", (file, qual, len(below), below)):
+        path = token.strip().lstrip("./").rstrip("/")
+        if db.execute("select 1 from files where path=?", (path,)).fetchone():
+            name = path
+        else:
+            count = db.execute("select count(*) from files where kind='code' and substr(path, 1, ?) = ?",
+                               (len(path) + 1, path + "/")).fetchone()[0]
+            name = f"{path}/ ({count} code files)" if count else None
+        if name and name not in names:
+            names.append(name)
+    return [f"area: {heading(qual)}  ({file}:{line})" + (f"  names {', '.join(names[:AREA_NAMES])}" if names else "")]
+
+
 def clip(lines, budget=BUDGET_CHARS):
     out, used = [], 0
     for n, line in enumerate(lines):
@@ -877,7 +908,7 @@ def find(root, query, limit):
     if not rows:
         print(f"Nothing matches {query!r}.")
         return 4
-    lines = []
+    lines = area(db, query)
     for r in rows:
         doc = re.sub(r"\s+", " ", r[6] or "")[:90]
         lines.append(where(db, r) + (f"  - {doc}" if doc else ""))

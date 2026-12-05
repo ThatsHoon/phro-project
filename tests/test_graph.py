@@ -267,6 +267,21 @@ def test_before_an_edit_the_hook_names_the_callers_once_a_session():
                                        "tool_input": {"file_path": str(root / "pkg/a.py"), "old_string": "return 1"}})) == (0, "")
 
 
+def test_find_opens_with_the_core_document_section_that_covers_the_words():
+    root, env = checkout()
+    (root / "docs/core/features").mkdir(parents=True)
+    (root / "docs/core/features/shop.md").write_text(
+        "# Shop\n\n## Checkout flow\n\n- entry: `pkg/api.py`, the code is in `pkg`, notes in `docs/guide.md`\n", encoding="utf-8")
+    code, out = run(root, env, "find", "checkout flow")
+    first = out.splitlines()[0]
+    assert code == 0 and first.startswith("area: Shop > Checkout flow  (docs/core/features/shop.md:3)"), (code, out)
+    assert "pkg/api.py" in first and "pkg/ (5 code files)" in first and "docs/guide.md" in first, first
+    code, out = run(root, env, "find", "price")
+    assert code == 0 and "area:" not in out, out
+    code, out = run(root, env, "find", "checkout refund")
+    assert "area:" not in out, "a section that holds only some of the words is not the area"
+
+
 def test_louvain_keeps_a_file_without_edges():
     spec = importlib.util.spec_from_file_location("graph_under_test", GRAPH)
     graph = importlib.util.module_from_spec(spec)
