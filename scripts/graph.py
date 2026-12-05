@@ -35,6 +35,7 @@ MAX_BYTES = 1_500_000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
 LOCK_STALE = 900
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 GIT_SECONDS = 60
 LOOSE_FILES = 20_000
 BUDGET_CHARS = 2400
@@ -113,7 +114,7 @@ def git_names(*where):
     """The files git sees from `where` (tracked, and untracked but not ignored), or None when git cannot say."""
     try:
         r = subprocess.run(["git", *where, "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True,
-                           timeout=GIT_SECONDS)
+                           timeout=GIT_SECONDS, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n] if r.returncode == 0 else None
@@ -123,7 +124,8 @@ def empty_repo() -> Path:
     path = cache_base() / "empty.git"
     if not (path / "HEAD").is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "init", "-q", "--bare", str(path)], capture_output=True, timeout=GIT_SECONDS)
+        subprocess.run(["git", "init", "-q", "--bare", str(path)], capture_output=True, timeout=GIT_SECONDS,
+                       creationflags=NO_WINDOW)
     return path
 
 
@@ -428,7 +430,7 @@ def convert_doc(root: Path, rel: str):
     out = Path(tempfile.mkdtemp(prefix="phro-graph-"))
     try:
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / "read.py"), "convert", str(root / rel),
-                            "--out", str(out)], capture_output=True, timeout=CONVERT_SECONDS)
+                            "--out", str(out)], capture_output=True, timeout=CONVERT_SECONDS, creationflags=NO_WINDOW)
         md = out / "out.md"
         return md.read_text(encoding="utf-8", errors="replace") if r.returncode == 0 and md.is_file() else None
     except (OSError, subprocess.TimeoutExpired):
