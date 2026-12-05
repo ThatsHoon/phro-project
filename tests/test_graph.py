@@ -246,6 +246,27 @@ def test_kotlin_callers_when_the_grammars_are_installed():
     assert code == 0 and "app/Shop.kt:16  class Till" in out, (code, out)
 
 
+def test_before_an_edit_the_hook_names_the_callers_once_a_session():
+    import json
+    root, env = checkout()
+    run(root, env, "index")
+
+    def edit(old, session="s1"):
+        return hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": session,
+                                           "tool_input": {"file_path": str(root / "pkg/core.py"), "old_string": old}}))
+
+    code, out = edit("return x * 2")
+    said = json.loads(out)["hookSpecificOutput"]
+    assert said["hookEventName"] == "PreToolUse" and "permissionDecision" not in said, said
+    assert "price" in said["additionalContext"] and "pkg/api.py:5  checkout" in said["additionalContext"], said
+    assert edit("return x * 2") == (0, ""), "the same symbol is named once a session"
+    assert "pkg/api.py:5" in edit("return x * 2", "s2")[1]
+    assert edit("return price(1)", "s3")[1].count("pkg/api.py:9") == 1
+    assert edit("not in the file", "s4") == (0, "")
+    assert hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "s5",
+                                       "tool_input": {"file_path": str(root / "pkg/a.py"), "old_string": "return 1"}})) == (0, "")
+
+
 def test_louvain_keeps_a_file_without_edges():
     spec = importlib.util.spec_from_file_location("graph_under_test", GRAPH)
     graph = importlib.util.module_from_spec(spec)

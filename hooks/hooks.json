@@ -102,6 +102,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "^(Edit|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5,
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/graph.py\" hook"
+          }
+        ]
       }
     ]
   }

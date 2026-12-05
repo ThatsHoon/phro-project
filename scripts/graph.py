@@ -7,6 +7,7 @@ form. One SQLite file per checkout in the user's cache, no daemon; every query f
   graph.py status [DIR]             what the index holds
   graph.py setup                    the venv with tree-sitter, for languages other than Python
   graph.py hook                     SessionStart: start a refresh, print the standing rule
+                                    PreToolUse on Edit: name the callers of the symbol about to change, once a session
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
@@ -42,6 +43,8 @@ LOOSE_FILES = 20_000
 BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
+EDIT_CALLERS = 6
+TOLD_SECONDS = 7 * 86400
 CHILD = "PHRO_GRAPH_CHILD"
 RULE = ("Code graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or method that "
         "other code may use, run `impact <name>` and read its callers, tests and documents; to find where something "
@@ -65,6 +68,7 @@ create index if not exists edges_dst on edges(dst);
 create index if not exists edges_src on edges(src);
 create table if not exists clusters(id integer primary key, label text, size integer);
 create table if not exists meta(key text primary key, value text);
+create table if not exists told(session text, symbol text, at integer, primary key(session, symbol));
 """
 FTS_KEEPS_TEXT = sqlite3.sqlite_version_info < (3, 43)
 FTS = ("create virtual table if not exists fts using fts5(name, qual, doc, body, path, tokenize='porter unicode61'"
@@ -1004,6 +1008,45 @@ def setup():
     return 0
 
 
+def before_edit(root, event):
+    tool = event.get("tool_input") or {}
+    path, old = tool.get("file_path"), tool.get("old_string")
+    if not path or not old:
+        return
+    rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    db = connect(root, create=False) if Path(rel).suffix.lower() in CODE else None
+    if db is None:
+        return
+    src = Path(path).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    old = old.replace("\r\n", "\n")
+    at = src.find(old)
+    if at < 0:
+        return
+    first = src.count("\n", 0, at) + 1
+    last = first + old.count("\n")
+    hit = db.execute("select id, kind, qual, line, end from nodes where file=? and kind in ('function','method','class') "
+                     "and line<=? and end>=? order by line", (rel, last, first)).fetchall()
+    inner = [r for r in hit if not any(o is not r and r[3] <= o[3] and o[4] <= r[4] for o in hit)]
+    session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+    db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
+    for node, _, qual, _, _ in inner:
+        callers = db.execute(
+            "select n.file, e.line, n.qual, e.conf from edges e join nodes n on n.id=e.src where e.dst=? and e.src!=? "
+            "and e.rel in ('calls','uses','inherits') and n.kind!='section' order by e.conf, n.file, e.line",
+            (node, node)).fetchall()
+        if not callers or db.execute("insert or ignore into told values(?,?,?)", (session, f"{rel}::{qual}", now)).rowcount == 0:
+            continue
+        out.append(f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after this edit:")
+        out += [f"  {f}:{line}  {q or '<module>'}" + ("" if conf == "EXTRACTED" else "  (INFERRED: name match only)")
+                for f, line, q, conf in callers[:EDIT_CALLERS]]
+        if len(callers) > EDIT_CALLERS:
+            out.append(f"  (+{len(callers) - EDIT_CALLERS} more: `impact {rel}::{qual}`)")
+    db.commit()
+    if out:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(out)}},
+                         ensure_ascii=False))
+
+
 def hook():
     """A hook must never break a session, so every failure ends silently."""
     try:
@@ -1014,6 +1057,8 @@ def hook():
         root = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
         if not root or not Path(root).is_dir() or os.environ.get(CHILD):
             return
+        if event.get("hook_event_name") == "PreToolUse":
+            return before_edit(root, event)
         flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
