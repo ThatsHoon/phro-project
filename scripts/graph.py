@@ -28,7 +28,7 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", "venv", ".v
              ".mypy_cache", ".ruff_cache", ".phro-project", "graphify-out"}
 CODE = {".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
         ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx", ".go": "go", ".rs": "rust",
-        ".java": "java"}
+        ".java": "java", ".kt": "kotlin", ".kts": "kotlin"}
 TEXT_DOCS = {".md", ".mdx", ".rst", ".adoc"}
 SKIP_FORMATS = {"picture", "pst", "mbox", "jet"}
 MAX_BYTES = 1_500_000
@@ -261,12 +261,13 @@ def py_extract(src: str, path: str):
 
 TS_LANGS = {"javascript": ("tree_sitter_javascript", "language"), "typescript": ("tree_sitter_typescript", "language_typescript"),
             "tsx": ("tree_sitter_typescript", "language_tsx"), "go": ("tree_sitter_go", "language"),
-            "rust": ("tree_sitter_rust", "language"), "java": ("tree_sitter_java", "language")}
+            "rust": ("tree_sitter_rust", "language"), "java": ("tree_sitter_java", "language"),
+            "kotlin": ("tree_sitter_kotlin", "language")}
 TS_DEFS = {"function_declaration": "function", "generator_function_declaration": "function", "function_item": "function",
            "method_definition": "method", "method_declaration": "method", "constructor_declaration": "method",
            "class_declaration": "class", "abstract_class_declaration": "class", "interface_declaration": "class",
            "enum_declaration": "class", "record_declaration": "class", "struct_item": "class", "enum_item": "class",
-           "trait_item": "class", "type_spec": "class"}
+           "trait_item": "class", "type_spec": "class", "object_declaration": "class"}
 TS_CALLS = {"call_expression": "function", "new_expression": "constructor", "method_invocation": "name",
             "object_creation_expression": "type"}
 _PARSERS = {}
@@ -314,8 +315,11 @@ def ts_extract(src: str, path: str, lang: str):
                 recv = node.child_by_field_name(recv_field)
                 simple = recv is not None and recv.type in ("identifier", "this", "self", "type_identifier")
                 return text(name), (text(recv) if simple else "?")
-        if t == "generic_type" and node.named_child_count:
+        if t in ("generic_type", "user_type", "constructor_invocation") and node.named_child_count:
             return callee(node.named_children[0])
+        if t == "navigation_expression" and node.named_child_count > 1:
+            recv = node.named_children[0]
+            return text(node.named_children[-1]), (text(recv) if recv.type in ("identifier", "this_expression") else "?")
         return None, None
 
     def add_def(node, kind, name, quals, in_class):
@@ -366,9 +370,12 @@ def ts_extract(src: str, path: str, lang: str):
                         owner = re.findall(r"[A-Za-z_]\w*", text(receiver))
                         scope = quals + owner[-1:]
                     qual = add_def(child, kind, text(name), scope, in_class or receiver is not None)
-                    for field in ("superclass",):
-                        base = child.child_by_field_name(field)
-                        name_, recv = callee(base.named_children[-1] if base is not None and base.named_child_count else base)
+                    base = child.child_by_field_name("superclass")
+                    bases = [base.named_children[-1] if base is not None and base.named_child_count else base]
+                    bases += [s.named_children[0] for d in child.named_children if d.type == "delegation_specifiers"
+                              for s in d.named_children if s.named_child_count]
+                    for base in bases:
+                        name_, recv = callee(base)
                         if name_:
                             uses.append((qual, name_, recv, "inherits", child.start_point[0] + 1))
                     walk(child, qual.split("."), kind == "class")
@@ -381,7 +388,8 @@ def ts_extract(src: str, path: str, lang: str):
                     walk(value, qual.split("."), False)
                     continue
             if t in TS_CALLS:
-                name, recv = callee(child.child_by_field_name(TS_CALLS[t]))
+                name, recv = callee(child.child_by_field_name(TS_CALLS[t])
+                                    or (child.named_children[0] if lang == "kotlin" and child.named_child_count else None))
                 if name:
                     uses.append((src_qual, name, recv, "calls", child.start_point[0] + 1))
             walk(child, quals, in_class)

@@ -20,6 +20,25 @@ FILES = {
     "tests/test_core.py": "from pkg.core import price\n\n\ndef test_price():\n    assert price(3) == 6\n",
     "docs/guide.md": "# Guide\n\n## Pricing\n\nThe shop calls `price` in `pkg/core.py` for every item.\n",
 }
+KOTLIN = """package app
+
+class Shop(val tax: Int) {
+    fun priceOf(x: Int): Int {
+        return x * tax
+    }
+
+    fun total(): Int = priceOf(1)
+}
+
+fun checkout(shop: Shop): Int {
+    val till = Till()
+    return shop.priceOf(2)
+}
+
+object Till {
+    fun open() = 1
+}
+"""
 
 
 def checkout():
@@ -198,6 +217,33 @@ def test_a_plain_folder_with_more_files_than_a_project_is_refused():
         assert len(graph.listing(root)) == len(FILES), "a git checkout has no ceiling"
     finally:
         del os.environ["PHRO_GRAPH_DIR"]
+
+
+def test_kotlin_callers_when_the_grammars_are_installed():
+    spec = importlib.util.spec_from_file_location("graph_under_test_kt", GRAPH)
+    graph = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(graph)
+    kept = {k: os.environ.pop(k) for k in ("PHRO_GRAPH_DIR", "PHRO_READER_CACHE") if k in os.environ}
+    try:
+        python = graph.venv_python()
+    finally:
+        os.environ.update(kept)
+    if not python.is_file():
+        return
+    root, env = checkout()
+    (root / "app/Shop.kt").parent.mkdir(parents=True)
+    (root / "app/Shop.kt").write_text(KOTLIN, encoding="utf-8")
+
+    def ask(*args):
+        r = subprocess.run([str(python), "-I", "-X", "utf8", str(GRAPH), *args, "--root", str(root)],
+                           capture_output=True, text=True, encoding="utf-8", env=env)
+        return r.returncode, r.stdout
+
+    code, out = ask("impact", "priceOf")
+    assert code == 0 and out.startswith("app/Shop.kt:4  method Shop.priceOf"), (code, out)
+    assert "  app/Shop.kt:8  Shop.total" in out and "  app/Shop.kt:13  checkout" in out, out
+    code, out = ask("find", "Till")
+    assert code == 0 and "app/Shop.kt:16  class Till" in out, (code, out)
 
 
 def test_louvain_keeps_a_file_without_edges():
