@@ -1640,6 +1640,43 @@ def test_overlapping_figures_are_merged_within_a_budget():
     assert time.process_time() - t < 3.0, time.process_time() - t
 
 
+def test_more_figures_than_a_page_shows_apart_are_tried_as_one():
+    page = (0.0, 0.0, 600.0, 800.0)
+    spots = [(20 + 190 * (k % 3), 20 + 190 * (k // 3)) for k in range(pdf.FIGURES_PAGE + 1)]
+    marks = [((x, y, x + 130.0, y + 130.0), 40, False, False) for x, y in spots]
+    apart = pdf._figure_boxes(marks[:pdf.FIGURES_PAGE], page, [], [])
+    assert len(apart) == pdf.FIGURES_PAGE, apart
+    assert pdf._figure_boxes(marks, page, [], []) == [(20.0, 20.0, 530.0, 530.0)]
+
+
+def test_paths_past_the_figure_work_make_one_group():
+    page = (0.0, 0.0, 600.0, 800.0)
+    paths = [((x, 100.0, x + 5.0, 105.0), 20, False, False) for x in (100.0, 300.0, 500.0)]
+    assert sorted(map(sorted, pdf._groups_of(paths, page))) == [[0], [1], [2]]
+    old = pdf.FIGURE_WORK
+    pdf.FIGURE_WORK = 1
+    try:
+        assert sorted(map(sorted, pdf._groups_of(paths, page))) == [[0], [1, 2]]
+    finally:
+        pdf.FIGURE_WORK = old
+
+
+def test_shading_past_the_figure_work_is_none_and_its_rules_are_loose():
+    page = (0.0, 0.0, 600.0, 800.0)
+    paths = [((100.0, 100.0, 300.0, 140.0), 4, False, True), ((100.0, 300.0, 300.0, 340.0), 4, False, True),
+             ((100.0, 140.0, 300.0, 140.5), 1, True, False)]
+    lines = [(200.0, 120.0, 10, 100.0, True), (200.0, 320.0, 10, 100.0, True)]
+    assert pdf._shading(paths, lines, page) == [True, True, False]
+    old = pdf.FIGURE_WORK
+    try:
+        pdf.FIGURE_WORK = 0
+        assert pdf._shading(paths, lines, page) == [False, False, True]
+        pdf.FIGURE_WORK = 2 + 2 * 72 + 41 + 40
+        assert pdf._shading(paths, lines, page) == [True, True, True]
+    finally:
+        pdf.FIGURE_WORK = old
+
+
 def main():
     if sys.argv[1:2] == ["measure"]:
         measure()
