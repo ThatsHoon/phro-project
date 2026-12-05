@@ -228,6 +228,11 @@ def comment_rules():
     assert "5b. A repeated mistake" in (ROOT / "skills/design/SKILL.md").read_text(encoding="utf-8")
 
 
+def design_reads_a_repository_as_repo_brief_does():
+    has_all("skills/design/SKILL.md", ("as sections 1 and 2 of `${CLAUDE_PLUGIN_ROOT}/skills/repo-brief/SKILL.md` say",))
+    has_all("skills/repo-brief/SKILL.md", ("## 1. Read", "## 2. Risk signals"))
+
+
 def callers_from_the_graph():
     import lean
     text = SKILL.read_text(encoding="utf-8")
@@ -345,7 +350,7 @@ def stats():
 
 CHECKS = [session_start, subagent, subagent_no_id, guard, bad_settings, crlf, broken_stdin, fixed_rules,
           toggle, copy_toggle, mention_only, bad_id, guard_toggle, prune, hooks_json, grill_rules, lean_review_rules, review_fixes,
-          comment_rules, callers_from_the_graph, evidence_rules, long_run_rules, resume_once, read_only_subagent, stats]
+          comment_rules, design_reads_a_repository_as_repo_brief_does, callers_from_the_graph, evidence_rules, long_run_rules, resume_once, read_only_subagent, stats]
 
 
 def main():
