@@ -1130,7 +1130,8 @@ def main(argv):
     python = venv_python()
     if python.is_file() and not os.environ.get(CHILD) and Path(sys.executable).resolve() != python.resolve():
         return subprocess.run([str(python), "-I", "-X", "utf8", str(Path(__file__).resolve()), *argv[1:]],
-                              env=dict(os.environ, **{CHILD: "1"})).returncode
+                              env=dict(os.environ, **{CHILD: "1"}),
+                              creationflags=0 if sys.stdout and sys.stdout.isatty() else NO_WINDOW).returncode
 
     def option(name, default):
         if name in rest:

@@ -25,6 +25,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
 HERE = Path(__file__).resolve().parents[1]
 KST = timezone(timedelta(hours=9))
 HOUR = 8
@@ -326,7 +328,7 @@ def ask_model(prompt):
     env = {**os.environ, CHILD: "1"}
     with tempfile.TemporaryDirectory() as cwd:
         r = subprocess.run([*claude_cmd(), "-p", "--model", "sonnet", "--tools", "", "--no-session-persistence"], input=prompt, cwd=cwd,
-                           capture_output=True, text=True, encoding="utf-8", env=env, timeout=600)
+                           capture_output=True, text=True, encoding="utf-8", env=env, timeout=600, creationflags=NO_WINDOW)
     if r.returncode:
         raise RuntimeError(f"claude -p failed ({r.returncode}): {r.stderr.strip()[:300]}")
     return r.stdout
