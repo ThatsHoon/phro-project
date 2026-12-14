@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-START = ["compass", "lean", "queue", "daily", "graph"]
+START = ["compass", "lean", "queue", "daily", "graph", "read"]
 PROMPT = ["lean", "queue", "daily"]
 
 

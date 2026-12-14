@@ -81,9 +81,34 @@ def _not_a_document(raw: bytes) -> bool:
     return True
 
 
+HINT = ("Documents on the web: a pdf, hwp, hwpx, docx, xlsx, pptx or other office file at a URL, or a zip of them, is read "
+        "with `python -I -X utf8 \"{read}\" fetch <url>`: it downloads, unpacks a zip, converts each file to Markdown "
+        "(cached) and prints `<file>\\t<Markdown path>` per file; Read that path. WebFetch cannot open these files, so a "
+        "file format or a zip is never a reason to call a record unreadable or a route missing: fetch it first.")
+
+
+def _hint(raw: bytes):
+    """At SessionStart and SubagentStart, what to say once: a document on the web is read with `fetch` (the Read
+    gate alone never fires for them: an agent with only WebFetch once wrote a zip of hwp off as unreadable)."""
+    import json
+    try:
+        name = json.loads(raw.decode("utf-8", "replace") or "{}").get("hook_event_name")
+    except (ValueError, AttributeError):
+        return None
+    text = HINT.format(read=os.path.abspath(__file__))
+    if name == "SubagentStart":
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}})
+    return text if name == "SessionStart" else None
+
+
 _HOOK_INPUT = None
 if __name__ == "__main__" and sys.argv[1:] == ["hook"]:
     _HOOK_INPUT = sys.stdin.buffer.read()
+    if b'"SessionStart"' in _HOOK_INPUT or b'"SubagentStart"' in _HOOK_INPUT:
+        _said = _hint(_HOOK_INPUT)
+        if _said:
+            print(_said)
+        sys.exit(0)
     if _not_a_document(_HOOK_INPUT):
         sys.exit(0)
 
@@ -284,6 +309,112 @@ def cmd_convert(a) -> int:
     return 0
 
 
+FETCH_BYTES = 200 * 2**20   # one download, and the members of one zip together
+FETCH_AGENT = "Mozilla/5.0 (compatible; phro-project reader)"
+
+def _fetch_name(headers, url: str) -> str:
+    """The file name the server gives (Content-Disposition, RFC 2231 or raw UTF-8), else the URL's last segment."""
+    from urllib.parse import unquote, urlsplit
+    name = headers.get_filename() or ""
+    try:
+        name = name.encode("latin-1").decode("utf-8")   # http.client reads a raw UTF-8 header as latin-1
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
+    name = unquote(name) or unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    name = Path(name.replace("\\", "/")).name.strip(" .")
+    return name or "download"
+
+
+def _member_name(info) -> str:
+    """A zip member's name: UTF-8 when the zip says so, else cp949 (Korean archives), else as zipfile read it."""
+    if info.flag_bits & 0x800:
+        return info.filename
+    try:
+        return info.filename.encode("cp437").decode("cp949")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return info.filename
+
+
+def _unpack(path: Path, into: Path) -> list:
+    """Each file member of the zip `path` written flat into `into` (no folders, so no path leaves it), up to
+    FETCH_BYTES together; a name met twice gets a number."""
+    import zipfile
+    got, total = [], 0
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            total += info.file_size
+            if total > FETCH_BYTES:
+                raise ReadError("too_large", f"zip members over {FETCH_BYTES} bytes")
+            name = Path(_member_name(info).replace("\\", "/")).name.strip(" .") or "member"
+            out, n = into / name, 1
+            while out.exists():
+                n += 1
+                out = into / f"{Path(name).stem} ({n}){Path(name).suffix}"
+            out.write_bytes(z.read(info))
+            got.append(out)
+    return got
+
+
+def fetch(url: str, folder: Path, get=None) -> list:
+    """Download `url` into a new folder of its own and unpack a zip there: the files to convert. Kept: a folder that
+    holds `.done` is not downloaded again."""
+    import zipfile
+    files = folder / "files"
+    if (folder / ".done").exists():
+        return sorted(p for p in files.iterdir() if p.is_file())
+    if files.exists():
+        import shutil
+        shutil.rmtree(files)
+    files.mkdir(parents=True)
+    if get is None:
+        from urllib.request import Request, urlopen
+
+        def get(u):
+            with urlopen(Request(u, headers={"User-Agent": FETCH_AGENT}), timeout=120) as r:
+                return r.read(FETCH_BYTES + 1), r.headers
+    data, headers = get(url)
+    if len(data) > FETCH_BYTES:
+        raise ReadError("too_large", f"download over {FETCH_BYTES} bytes")
+    path = files / _fetch_name(headers, url)
+    path.write_bytes(data)
+    if zipfile.is_zipfile(path):
+        unpacked = files.parent / "unzipped"
+        unpacked.mkdir(exist_ok=True)
+        out = _unpack(path, unpacked)
+        path.unlink()
+        for p in out:
+            p.replace(files / p.name)
+        unpacked.rmdir()
+    (folder / ".done").write_text(url, encoding="utf-8")
+    return sorted(p for p in files.iterdir() if p.is_file())
+
+
+def cmd_fetch(a) -> int:
+    import hashlib
+    import subprocess
+    from reader import cache
+    folder = Path(a.out) if a.out else cache.root() / "fetch" / hashlib.sha1(a.url.encode("utf-8")).hexdigest()
+    try:
+        files = fetch(a.url, folder)
+    except ReadError as e:
+        print(f"FAIL\t{e.kind}\t{_flat(e.detail)}")
+        return 1
+    except Exception as e:   # the network or the server: say which, never the page's text
+        print(f"FAIL\tdownload\t{type(e).__name__}")
+        return 1
+    bad = 0
+    for f in files:
+        # each file in its own process: a document that hangs or crashes the reader ends alone
+        r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(READ_PY), "convert", str(f)], capture_output=True)
+        line = r.stdout.decode("utf-8", "replace").strip().splitlines()
+        line = line[-1] if line else "FAIL\tdamaged\tno output"
+        bad += line.startswith("FAIL")
+        print(f"{f.name}\t{line}")
+    return 1 if bad == len(files) else 0
+
+
 def cmd_formats(a) -> int:
     for ext in sorted(reader.FORMATS):
         state = "built" if ext in reader.BUILT else "unsupported"
@@ -347,6 +478,10 @@ def main(argv=None) -> int:
     mode.add_argument("--decline", action="store_true")
     mode.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_setup)
+    f = sub.add_parser("fetch")
+    f.add_argument("url")
+    f.add_argument("--out", help="the folder to download into (default: the reader cache)")
+    f.set_defaults(fn=cmd_fetch)
     sub.add_parser("formats").set_defaults(fn=cmd_formats)
     pr = sub.add_parser("prune")
     pr.add_argument("--days", type=int, default=30)

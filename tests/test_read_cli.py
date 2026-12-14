@@ -453,6 +453,32 @@ def _ko_backend():
             e.win.close()
 
 
+def test_fetch_unpacks_a_korean_zip_and_converts_each_file():
+    import email.message
+    import zipfile
+    from test_reader_hwp import hwp_file
+    doc = hwp_file(hwp_para("입찰 참가자격"))
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as z:   # a cp949 name without the UTF-8 flag, as Korean servers write them
+        z.writestr("ABCDEF.hwp", doc.read_bytes())
+        z.writestr("../../evil.txt", "x")   # a path out of the folder is written flat inside it
+    raw = io.BytesIO(raw.getvalue().replace(b"ABCDEF.hwp", "공고문.hwp".encode("cp949")))   # both headers, no flag
+    head = email.message.Message()
+    head["Content-Disposition"] = 'attachment; filename="공고.zip"'.encode("utf-8").decode("latin-1")
+    folder = tmp() / "f"
+    got = read.fetch("https://x/download.do?id=1", folder, get=lambda u: (raw.getvalue(), head))
+    assert sorted(p.name for p in got) == ["evil.txt", "공고문.hwp"], got
+    assert all(p.parent == folder / "files" for p in got) and (folder / ".done").exists()
+    assert read.fetch("https://x/download.do?id=1", folder, get=None) == got   # kept: no second download
+    assert read._fetch_name(email.message.Message(), "https://x/a/%EA%B3%B5%EA%B3%A0.pdf?x=1") == "공고.pdf"
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        read.main(["convert", str(got[1])])
+    assert "입찰 참가자격" in Path(out.getvalue().strip()).read_text(encoding="utf-8")
+    said = json.loads(read._hint(b'{"hook_event_name": "SubagentStart"}'))["hookSpecificOutput"]["additionalContext"]
+    assert "fetch <url>" in said and read._hint(b'{"hook_event_name": "SessionStart"}') == said and read._hint(b'{"hook_event_name": "Stop"}') is None
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

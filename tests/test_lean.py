@@ -175,7 +175,9 @@ def prune():
 def hooks_json():
     cmd = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/lean.py" hook'
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
-    assert hooks["SubagentStart"] == [{"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}], hooks.get("SubagentStart")
+    hint = 'python -I -S -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/read.py" hook'   # the document reader's fetch hint rides beside it
+    assert hooks["SubagentStart"] == [{"hooks": [{"type": "command", "command": cmd, "timeout": 5},
+                                                 {"type": "command", "command": hint, "timeout": 5}]}], hooks.get("SubagentStart")
     for event in ("SessionStart", "UserPromptSubmit"):
         assert any("hook.py" in h["command"] and " lean " in h["command"] for e in hooks[event] for h in e["hooks"]), event
 
