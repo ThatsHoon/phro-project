@@ -1128,7 +1128,7 @@ def main(argv):
     if command == "setup":
         return setup()
     python = venv_python()
-    if python.is_file() and not os.environ.get(CHILD) and Path(sys.executable).resolve() != python.resolve():
+    if python.is_file() and not os.environ.get(CHILD) and Path(sys.prefix).resolve() != python.parent.parent.resolve():
         cmd = [str(python), "-I", "-X", "utf8", str(Path(__file__).resolve()), *argv[1:]]
         env = dict(os.environ, **{CHILD: "1"})
         if sys.stdout and sys.stdout.isatty():
@@ -1137,8 +1137,11 @@ def main(argv):
         for stream, data in ((sys.stdout, r.stdout), (sys.stderr, r.stderr)):
             if stream and data:
                 stream.flush()
-                stream.buffer.write(data)
-                stream.buffer.flush()
+                if hasattr(stream, "buffer"):
+                    stream.buffer.write(data)
+                    stream.buffer.flush()
+                else:
+                    stream.write(data.decode("utf-8", "replace"))
         return r.returncode
 
     def option(name, default):
