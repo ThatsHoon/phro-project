@@ -73,6 +73,8 @@ phro-project/
     hook.py                    runs every module's hook of an event in one process: one Python start per session start and per prompt
     requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
     restructure.py             map, plan, apply, verify and undo of a move. Standard library only
+  docs/
+    design-history.md          the goal and design process behind each skill and feature
   fixtures/
     midwork.jsonl              synthetic mid-task conversation that route-test resumes
     make_midwork.py            regenerates it
@@ -248,7 +250,7 @@ No state lives in comments. A comment that records a shortcut, a limit or a skip
 
 `python -I -X utf8 scripts/lean.py stats <transcripts_dir> [--days N]` shows whether the answer rules hold: per arm (sessions that received lean and sessions that did not), the replies and the share with a visible list over 5 items or more than one question at the end. It counts and never prints text.
 
-The rules come from what pstack's design assumes about agents: they copy what they read, grade themselves on proxies, drift from the goal and keep adding what might help. So the rules keep stale text out of reach, ask for evidence a non-author can check, fix the finish line first, revert what a run did not prove, and settle facts by running something. `docs/superpowers/specs/2026-11-18-pstack-lessons-design.md` maps each rule to the failure it prevents.
+The rules come from what pstack's design assumes about agents: they copy what they read, grade themselves on proxies, drift from the goal and keep adding what might help. So the rules keep stale text out of reach, ask for evidence a non-author can check, fix the finish line first, revert what a run did not prove, and settle facts by running something. [Design history](docs/design-history.md) keeps why each rule exists, with every other skill's goal and design.
 
 `grill` interviews you about a plan in rounds of at most 5 numbered questions. Each question has a recommended answer and one line of reason. The design tree is kept in a file, so a compaction does not lose it.
 

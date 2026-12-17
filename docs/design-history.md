@@ -1,0 +1,548 @@
+# Design history
+
+This file records the goal and the design process of each skill and feature of this plugin, condensed from the design specs, implementation plans and handoff notes written while building it, November to December 2026. The original working notes are kept outside the repository. Sections for skills come first (alphabetical), then the features that are not skills. A section marked "from commit history" had no spec and is rebuilt from its SKILL.md, README section and commit messages.
+
+Dates are commit dates. Plugin versions are quoted only where a commit message names one.
+
+---
+
+# Skills
+
+## compass
+
+**Goal**
+Long work buries a project's original goal under local detail. compass keeps goals, architecture and what was ruled out in short documents under `docs/core`, and every session and fork of the project starts from them.
+
+**How it was designed** (from commit history, the debt spec and the pstack spec)
+- Built on 2026-11-05 as a pair with restructure. A `SessionStart` hook prints the index (`docs/core/README.md`) into every session and fork; a refresh keeps the documents current.
+- Closed silent failures the same day: the hook ignores a `docs/core` without `core.json`, survives an unreadable index and cuts an oversized one with a pointer. `status` records when it looked and `stamp` uses that time, so a file saved during a refresh stays stale for the next one.
+- Effect test on a made-up project (32 runs, new sessions only, with the hook and without it, both with the documents on disk): an open question that does not look like it needs the repository was answered 4 of 4 with the hook and 0 of 4 without; turns 49 against 85; cost $1.01 against $1.10. Flagging ruled-out work was 6 of 6 on both sides, because both read `goals.md`.
+- The same test showed a failure: sessions repeated a wrong value from the index without opening the code (5 of 16 with the hook). That produced the rule that the index holds no number or setting the code holds, and the hook text that the user outranks the documents and the code wins on facts about itself.
+- Compaction handling: a summary reaches a hook only on `PostCompact`, which cannot call a model or reach the session. So the hook tells the session that already holds the summary to compare it with the documents, and no extra run is paid. In 0.21.0 this gained two clauses: documents take only what the user said or a file shows, and a claim in the summary that something passes is checked on the artifact first.
+- A debt scan was added on 2026-11-10 and removed on 2026-11-18 (see Debt ledger). 0.22.0 added a rule sweep to the refresh: a work rule with no named enforcer is checked against the problem log, reverts and feedback memories, and a repeat opens a can-wait ticket proposing an enforcement.
+
+**Key decisions**
+- Runs only when typed. The daily refresh is one scheduled session per project, set up only after the user agrees.
+- A refresh cannot edit the final goal; `lint` flags it as `goal-changed` and only `stamp --accept-goal` after the user says so clears it. The final goal comes only from the user's own words.
+- The index is capped (40 lines, 2,500 characters); documents state what is true now, with no change history, and a fact has one owner.
+- Session transcripts are never a source, since they can hold private data. `usage` is the only script that opens them, and it prints counts.
+- A rule that something enforces names the enforcer in parentheses, and when the enforcer makes the mistake impossible the rule goes (with the user's yes).
+
+**Added / changed**
+Added 2026-11-05. Queue rule moved out to `queue.py` 2026-11-10. 0.20.0 to 0.22.0 on 2026-11-18.
+
+---
+
+## daily
+
+**Goal**
+A short weekday morning report, written by a project's copy from its own session transcripts: what was finished since the previous weekday and what comes today, readable by a colleague who took no part in the work.
+
+**How it was designed** (from commit history)
+- Built on 2026-11-10. There is no scheduler: a hook at every session start and prompt starts the run in the background the first time after 08:00 KST on a weekday when today's file is missing.
+- The style was tightened in four commits the same day, each after reading the output: two headings only, short plain items, rough items without repository, folder, server or tool names, then no digits, plus signs or question marks, then no brackets. The check that enforces the last two failed items that broke them.
+- On 2026-11-16 it became opt-in per copy (`daily.py on|off`, stored in the copy's `origin.json`); copies made before the switch keep running, new ones start off. The same day a private list was added so sessions and stretches the user marks stay out of the report.
+- 0.22.0 added the work queue's trail decisions as a source. That round found a defect: the titles of tickets from private sessions had reached the prompt. Tickets and trail rows now pass the same private filter as transcripts.
+- 2026-12-11: the background child no longer opens a console window.
+
+**Key decisions**
+- Output is Korean list items under two headings, at most five each, ending in nouns. It states results, not process.
+- The setting lives in the copy and `update` never changes it.
+- The report is a status note the owner reads, not proof of work.
+
+**Added / changed**
+Added 2026-11-10. Opt-in and private list 2026-11-16. Trail source 2026-11-18. Console fix 2026-12-11.
+
+---
+
+## design
+
+**Goal**
+Take a request for a capability, or a mistake that keeps repeating, from start to finish: find what already exists, decide where it belongs, build it when told to, add the rule that makes later sessions use it, and measure that it fires.
+
+**How it was designed**
+- Started 2026-11-05 as a plugin designer: an in-memory structure graph of a plugin's files, a deterministic `check`, and routing measurement. The graph answers structure questions such as what breaks if a part is removed. It is not used for choosing a skill, because published results showed little gain from a graph for that, and no source measured it for structure questions, so its placement is a stated judgment.
+- First routing measurements (2026-11-05, Opus, 55 competing skills with stub bodies, one run per case): prompts written by the author fired 14 of 16; typed prompts, 1 of 16 in a fresh session and 1 of 16 mid-task; a description with the users' own verbs added moved one skill from 1 of 7 to 6 of 7, on cases that had already been seen. Author-written prompts flatter, so real prompts come first and a held-out split is scored apart (2026-11-11).
+- On 2026-11-05 the plugin gained per-project copies, so a capability built on request lands in that project's copy and never in the original (see clone.py).
+- 2026-11-11 round: hook and MCP build references written from the official documentation; `check` flags unknown skill keys, unknown hook events, command hooks with no timeout and unpinned MCP servers; practices from three public skill and eval toolkits were read and the useful ones taken. Step 8b and `quality-test` came from the output-evals spec (see quality-test).
+- 2026-11-18, from the pstack study: step 5b places a repeated mistake by what enforces the fix (architecture, permission or hook, type or lint or test, written rule last), and a "scheduled run or loop" row with `references/runs.md` covers runs nobody watches (see Lessons from pstack).
+- 2026-12-05: design reads outside repositories by the repo-brief procedure before recommending an install.
+
+**Key decisions**
+- Build only what the user asked for. If no one can name the real problem, recommend not building.
+- Placement is the first row of a fixed table that holds: don't build, install, extend a part, standing rule, script, typed-only skill, skill, skill with `paths`, scheduled run, hook, MCP. Rows are ordered by upkeep and listing cost.
+- A standing rule goes in the same step as the capability, as one line in the work rules, so later sessions use it.
+- A new skill costs listing tokens in every session and adds a competitor to every other skill, so the overlapping description is named before building.
+- The final report separates Verified (run on the real thing), Stand-in (measured through a substitute such as stub bodies) and Not verified.
+
+**Added / changed**
+Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05.
+
+---
+
+## diagnose-tools
+
+**Goal**
+As capabilities accumulate, a project loads many plugins, skills, agents, hooks and MCP servers. diagnose-tools inventories them with measured session cost and real use, finds overlaps and token leaks, and proposes what to turn off, merge or bound for that project only.
+
+**How it was designed** (from commit history and README)
+- Added 2026-12-01 and it absorbed the earlier `audit` command. `tools.py` measures cost from what the project's latest sessions actually received (listing attachments, including sessions in linked checkouts) and counts use from transcripts, newest first up to 2 GB, plus the global use counters.
+- Overlaps are judged by request, not by word similarity: on a real listing, word overlap found 8 of 25 overlapping pairs and a model reading the whole listing found 22 to 25. Each group is labelled same job, partial overlap, complementary or false positive, and a partial overlap gets an "A when ...; B when ..." sentence.
+- The skill has a contract (`CONTRACT.md`) agreed with the user on 2026-12-01, with free, judge and human criteria and four boundaries, and eval cases on a made-up config and web app.
+- A follow-up the same day gave every partial overlap its own column for the boundary sentence and made the evals run without a shell, since an eval on Windows gets no Bash. Quality results are stored as `accepted.json`.
+
+**Key decisions**
+- Runs only when typed. At most five proposals, ranked by tokens saved, each with its evidence, the setting to add and the line that undoes it.
+- Settings go only in the project's `.claude/settings.local.json`; no global setting and no file is changed before the user picks.
+- "Change nothing" is a valid result. Items marked `hold` (too new or too little read) are never proposed for removal.
+- Refused proposals are recorded with their reason so they are not raised again.
+
+**Added / changed**
+Added 2026-12-01; two follow-ups the same day.
+
+---
+
+## grill
+
+**Goal**
+Interview the user one design-tree round at a time, with a recommended answer and its reason for every question, until both sides hold the same understanding of a plan.
+
+**How it was designed** (lean-and-grill spec, 2026-11-10)
+- Three outside plugins were compared (a minimal-code ruleset, an answer-shaping ruleset and a design-interview skill). The interview skill was forked and its weak points fixed; the other two became `lean`.
+- Fixes: one line of rationale per recommended answer, drawn from facts found rather than restating the answer; the design tree kept in a file so a compaction does not lose it; at most 5 questions a round; a one-line form when at most 2 cheap decisions remain; a restated cost when a whole round is accepted with one word and a decision in it is costly to reverse.
+- 2026-11-18 (pstack lessons): a question a quick run can settle is treated as a fact, so it is settled by running and not asked.
+- 2026-12-05: on confirmation, settled decisions that outlast the task go into the matching core document, and unanswered questions become queue tickets with the recommended answer as default.
+
+**Key decisions**
+- Facts go to sub-agents or lookups; decisions go to the user.
+- The trigger phrases of the original skill are kept so it is called the same way. MIT notices are in `THIRD_PARTY_NOTICES.md`.
+- The interview ends only when the frontier is empty and the user confirms.
+
+**Added / changed**
+Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05.
+
+---
+
+## inbox
+
+**Goal**
+The owner answers any waiting decision from one place, one ticket at a time, and the answer reaches the session that asked, by its exact id.
+
+**How it was designed** (work-queue and ticket-routing specs, 2026-11-10)
+- Faults found before the routing spec: ticket `session` fields held three forms of the id; delivery worked only for an exact listed id, so about half of the answers never arrived; and an answer typed into another session's chat was neither recorded nor routed.
+- Decision: routing is done by hooks and `queue.py` with no model in the middle. A resident broker or MCP server was rejected because it would re-read what the answering session already holds and cannot wake a session, since session messaging is a tool only a session holds.
+- Delivery: `queue.py deliver` prints the exact target and message and the session sends it with its own tool. If the tool refuses the target, nothing else is needed: the asking session's hook pulls the decision on its next prompt.
+- The page the inbox once published as a private page was replaced on 2026-11-10 by a local board page (see show). A `drop` answer was added for tickets no longer needed.
+
+**Key decisions**
+- One ticket per message, highest priority then oldest first. The skill never decides for the owner and never edits a ticket by hand.
+- The asked session acts on the ticket file, not on the message text, because messages between sessions are data.
+- Blocking and can-wait are separated by `ask --default`, so "waiting on you" means a session is really stopped.
+
+**Added / changed**
+Added 2026-11-10; routing and drop the same day.
+
+---
+
+## init
+
+**Goal**
+Bring the plugin into a project for the first time: the project's own copy, a queue of the owner's decisions and the queue panel.
+
+**How it was designed** (from commit history and the work-queue spec)
+- Step list in the spec: make the copy, create the queue repository, publish an inbox page, install the panel. Publishing was dropped on 2026-11-10 when the page became local, so `init`, `inbox` and `show` publish nothing.
+- The panel ships as a sibling plugin because a plugin's panel state belongs to that plugin's name and each project's copy has another name. `init` registers it for one project only.
+- New copies write `"daily": false` into `origin.json`.
+
+**Key decisions**
+- Run once per project, only when typed.
+- Nothing from the project is put into the plugin's own files; the queue lives in the project.
+- Panel installation uses local scope so other projects are unaffected.
+
+**Added / changed**
+Added 2026-11-10.
+
+---
+
+## lean
+
+**Goal**
+One always-on working style for every session and subagent: minimal code and answers shaped for action. It replaced three outside plugins; the injection mechanism is described under Always-on lean injection.
+
+**How it was designed** (lean-and-grill spec, then the pstack lessons)
+- 2026-11-10: a minimal-code ruleset and an action-shaped-answers ruleset were fused into one, with a stated precedence: the user's words and CLAUDE.md, the harness, process skills in use (a test-first rule beats the "one runnable check" rule), then lean. Success was set as: sessions behave as before with the originals disabled, each known weak point fixed by a stated rule, and at most 6,000 bytes injected instead of about 14 KB.
+- Sections: Build (main session and subagents), Answer (main session only), Report (subagents only), Switch. Subagents get no answer-shaping rules.
+- The deliberate-shortcut marker and its scan were first rule text, then removed (see Debt ledger). Build now writes no comments.
+- 2026-11-18 rounds added rules from the pstack study: guards and retries are not fixes, test the premise after two failed fixes, move every caller and delete the old path, revert what a run did not prove, a check must be seen failing, inherited claims are checked on the artifact, briefs carry goal and done check, reversible calls are made and named, evidence and how each claim is known, candor, long work in checked units. Two main-only rules moved from Build to Answer to stay under the byte caps.
+
+**Key decisions**
+- Take the first rung that holds: is it needed, does it exist, does the standard library do it, does the platform do it, does an installed dependency do it, one line, then minimum code.
+- Never simplified away: validation at trust boundaries, data-loss error handling, security, accessibility basics, anything the user asked for, a calibration knob for physical hardware.
+- One intensity only; `phro-lean off` and `on` are per session, with no global off.
+- The rules are English plain text without persona.
+
+**Added / changed**
+Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18.
+
+---
+
+## lean-review
+
+**Goal**
+Review a diff or path for over-engineering only and list what could be deleted or shrunk, one line per finding with its replacement. The best outcome is a shorter diff.
+
+**How it was designed** (lean-and-grill spec and commit history)
+- Forked from a third-party review skill on 2026-11-10, added at the user's word after that skill showed 89 calls in 30 days. Its sibling audit, debt, gain and help skills were dropped.
+- It edits nothing and stays out of correctness, security and performance.
+- 2026-11-18: a `comment:` tag flags every comment outside the exceptions and any `lean:`, `ponytail:`, `TODO`, `FIXME` or `HACK` marker, because a comment recording a shortcut becomes the reason later work keeps it.
+- 2026-11-18: when the session wrote the diff, the review goes to a fresh subagent and the parent checks each finding, since an author defends what it wrote.
+- 2026-12-05: callers are found with the code graph's `impact` when an index exists, else grep.
+
+**Key decisions**
+- Tags are `delete`, `stdlib`, `native`, `yagni`, `shrink`, `comment`, each with a replacement; the review ends with the lines it could save, or "Lean already. Ship."
+- The one runnable check lean leaves behind is never flagged.
+
+**Added / changed**
+Added 2026-11-10. Comment tag and fresh reviewer 2026-11-18. Graph callers 2026-12-05.
+
+---
+
+## modularize
+
+**Goal**
+Rebuild a repository into portable feature modules that another team can drop into the app or back end it builds, each with a machine-checkable contract, then write the contract document for those teams. Where `restructure` makes a layout a newcomer can read, this makes a layout another team can lift piece by piece.
+
+**How it was designed** (from commit history)
+- Added 2026-11-10 with `modularize.py` (`imports`, `copytest`, `contracts`) and `restructure.py` for the moves. `copytest` copies a feature alone, with only its own requirements, and runs its tests; it shows why pytest failed.
+- 2026-11-11, lessons from the first full run on a private project: a merge leaves ignored weights and runtime state at the old path; a renamed environment variable silently stops working; a moved test can drop out of the suite runner; an example can drift from its schema. The skill now looks for untracked files under every path that will move, keeps the old environment name as a fallback with a test that sets only the old one, counts collected tests, and the `contracts` check fails an example that names no schema or a missing one.
+- The workflow is facts first (found from code, never asked), then decisions in rounds with the grill format, then a spec and a step plan, each waiting for the user's yes.
+
+**Key decisions**
+- One bundle per consumer plus `shared/`, bundles never import each other, and training code imports features, never the reverse.
+- Contracts are machine-readable files beside the code; the document only indexes them.
+- Nothing counts as done until a copied piece runs alone. Import rules live in `contracts/modules.json`.
+- Runs only when typed, since it moves files.
+
+**Added / changed**
+Added 2026-11-10; lessons 2026-11-11.
+
+---
+
+## quality-test
+
+**Goal**
+Measure what a skill produces, with and without it, against its contract and graded cases. A firing rate says nothing about the output; in one earlier build a writing-style skill had its firing measured twice (72 runs) and its output never looked at.
+
+**How it was designed** (design-output-evals spec, 2026-11-11)
+- Sources read: a public skill-authoring toolkit (with-and-without runs, one verifiable statement per grader, graders that critique the evals), the plugin eval documentation (six grader types, four free: regex, tool used, tool order, file exists; two paid: llm and baseline; `--ablation with-without` gives a score for each arm and the difference), and several public skill and eval projects (define evals before building, keep capability and regression evals apart, prefer deterministic graders, agree acceptance conditions before the build, the judge is never the builder).
+- Own record used as evidence: prompts written by the author fired 14 of 16 while real prompts fired 1 of 16, so real inputs come first; a self-improving loop that edited its own files landed 1 of 8 cycles at about $11 of overhead, so there is no automatic rewriting.
+- Design: an output contract written before the skill body (inputs, output, 3 to 7 done-criteria marked free, judge or human, 2 to 4 boundaries, ordered steps), 3 to 5 self-contained cases per skill, and `project.py quality` reading the result deterministically (difference, non-discriminating graders, flaky graders, boundary breaks first, cost).
+- Pilot on a writing-style skill in one project copy, 4 cases (2 from real inputs, 1 boundary push, 1 author-written), judge Haiku, $4.18 in all: 8 of 19 graders gained beyond noise, 5 passed in both arms and proved nothing, and two grader faults (both from reading the whole last message) were fixed. After the fix, 19 of 19 graders passed 3 of 3 and the skill fired 12 of 12.
+- Deliberate-defect check: deleting the ban rules from the skill made the boundary case break in 3 of 3 runs (1.00 before, 0.00 after), so the graders can fail.
+
+**Key decisions**
+- A separate typed-only skill; `route-test` is unchanged.
+- The judge model is never the builder's model; Haiku is the default.
+- Failures become proposals the user approves; there is no generator-evaluator loop that rewrites skills.
+- Every case needs the firing indicator grader, or a miss cannot be told from a bad output.
+
+**Added / changed**
+Added 2026-11-11, with abnormal-end handling the same day.
+
+---
+
+## repo-brief
+
+**Goal**
+Read one public repository so the user can decide at once whether to use it and where: purpose, core features, alternatives, install commands, risks and the link to the user's own work. The full brief goes to a local Markdown file and a short table to the chat.
+
+**How it was designed** (from commit history)
+- Added 2026-11-19. A routing test on Opus found the model called it on its own in 0 of 8 repo-link prompts, so it runs only when typed.
+- Install and setup scripts (an install script, a post-install hook, a piped installer) must be read before the brief is written, and if one cannot be read the risk is stated.
+- Risk signals are listed in the skill: stars used as a gate, bypassed quotas, remote notices or auto-update, where credentials and prompts go, self-run benchmarks without a way to reproduce them, fake or re-uploaded packages, dual-use tools.
+- Alternatives come from one or two web searches and only what results confirm.
+- 2026-12-05: `design` reads outside repositories by this skill's first two sections before recommending an install, and writes no brief file.
+
+**Key decisions**
+- No HTML page and no published page; local Markdown plus chat tables.
+- Numbers a project reports about itself are marked as self-reported.
+
+**Added / changed**
+Added 2026-11-19. Reused by design 2026-12-05.
+
+---
+
+## restructure
+
+**Goal**
+Reorganize a whole project's files and folders, from the dependency map to a working new layout, tests and written folder rules.
+
+**How it was designed** (from commit history and README measurements)
+- Built 2026-11-05 as a script (`map`, `plan`, `apply`, `verify`, `undo`) with a skill for the judgment. It prints paths and counts, never file contents, and works without git.
+- Measured on scratch copies of two real projects (2026-11-05): a 1,382-file Python and JS project, 2 folders moved, 22 references in 18 files rewritten, 18 of 18 suites still passing, undo restored the same bytes. A 98-file plugin with one folder holding all scripts: after the script alone the suite had 41 failures and 1 error although `verify` passed, because tests built paths from the folder name in ways no scanner resolves; after fixing flagged lines it was back to the single baseline failure. Conclusion carried into the skill: the test suite decides, not `verify`.
+- Safety fixes the same day: `apply` also moves the source patterns in `core.json`, `undo` refuses over later edits under `--also`, the scheduled-tasks folder and other projects' folders are refused, undo data ignores itself in git.
+- The rules step plants one violation of each folder rule to prove the folder-rule test can fail, and a misspelled rule name fails the test.
+
+**Key decisions**
+- Design the target as if the repository were new; migration cost sets the order of work, never the shape.
+- Nothing moves before the user's yes; superseded things go to `legacy/` and each deletion needs its own yes.
+- Pin untested behaviour with a test that is seen failing before moving; stop other sessions and scheduled tasks during `apply`.
+- Runs only when typed.
+
+**Added / changed**
+Added 2026-11-05; dot folders skipped by the folder-rule test 2026-11-11.
+
+---
+
+## route-test
+
+**Goal**
+Measure whether a plugin's skills get called on real prompts, and which skill takes each miss. A pass rate with no confusion table cannot say what to fix.
+
+**How it was designed** (from commit history and README measurements)
+- Built 2026-11-05 with `project.py mine`, `catalog`, `build`, `tally`, on a scratch copy so the plugin is untouched.
+- The README measurements (Opus, 55 competing skills with stub bodies): author-written prompts 14 of 16, typed prompts 1 of 16, false fires 0 of 3. That is why real typed prompts are the best source and a fresh session is never the only condition: a resumed mid-task history (`midwork.jsonl`) is run too.
+- Refinements: a run that ended abnormally (turn limit, timeout, API error) is `unresolved`, not a miss, and prints one rerun instruction per kind; a step-triggered skill is graded by `tool_order` and a late call counts as wrong order; accepted baselines record the model, Claude Code version and description fingerprints and print `stale` when they change; MCP tool cases are graded; `build` refuses a folder that holds files so earlier evidence is never wiped; held-out cases are scored apart.
+- Cost is stated first and approved: about $0.15 per case at 55 skills.
+
+**Key decisions**
+- Runs only when typed; always `--no-publish`.
+- Skills only the user can invoke are left out, since the model cannot select them.
+- If everything passes, stop and add nothing.
+
+**Added / changed**
+Added 2026-11-05. Evidence and held-out split 2026-11-11.
+
+---
+
+## show
+
+**Goal**
+Open the project's board beside the chat: decisions waiting on the owner, running work and a rough map of the core documents.
+
+**How it was designed** (from commit history and the work-queue spec)
+- First a published private page; on 2026-11-10 replaced by `ui/board.html`, served from the machine by `queue.py serve` on a local address and filled on each refresh from `queue/` and `docs/core/`. Nothing is published.
+- Answers and drops from the page go through the same `decide` and `drop` commands, require the token the page was served with, and check a local host and origin.
+- The skill writes a `work-queue` entry into the project's launch configuration and starts it in the browser pane, falling back to a printed address in a terminal session.
+- 2026-12-17: a Code map section draws the code graph's subsystems and one symbol's callers on the page only (see graph.py).
+
+**Key decisions**
+- A page costs no model tokens: it reads files and the index, and nothing from the graph enters the context.
+- The final goal shows the owner's quoted words under their labels.
+
+**Added / changed**
+Added 2026-11-10. Code map 2026-12-17.
+
+---
+
+## update
+
+**Goal**
+Bring a newer original of the plugin into a project's own copy while keeping every file the project added or changed. Updates flow one way, from the original into the copy.
+
+**How it was designed** (from commit history)
+- `clone.py sync` exists since 2026-11-05; the skill was added 2026-11-11 so "`<copy> update`" is a request the model recognises. A `--dry-run` shows what would change before anything does.
+- 2026-11-16: a kept file the original also changed prints as `kept-changed` with the original's commit range until `clone.py merged` records it as taken; a file the original deleted prints as `kept-removed`. This closes the case where a project's edit silently hid an upstream fix.
+- 2026-12-05: `tests/route_cases.json` is merged as a union by id.
+
+**Key decisions**
+- Nothing is copied back into the original, so the original can be pushed as it is.
+- Each `kept-changed` file is offered to the user for a merge; without a yes the next update names it again.
+
+**Added / changed**
+Added 2026-11-11. Kept-changed 2026-11-16. Case merge 2026-12-05.
+
+---
+
+## upgrade-uiux
+
+**Goal**
+Review and improve an interface by walking it in a real browser as a user would, with a menu of guides and items chosen up front, and the fixes the user picks applied and looked at again.
+
+**How it was designed** (from commit history)
+- Added 2026-12-05 as a typed-only skill.
+- Sixteen third-party UI guides (accessibility, layout, writing, typography, color, polish, motion, change review, variants, stress test, state workbench, design build, interface explain, afk, upskill, and an integrated review) are vendored under `upstream/<name>/guide.md`, pinned to one release, with notices in `THIRD_PARTY_NOTICES.md`.
+- `menu.md` asks which skills, then which items in each, then missing inputs, before anything runs. `explore.md` says how to walk, look and measure in the built-in browser or Claude in Chrome: widths, zoom, themes, keyboard, states, motion, and measured contrast and hit areas as the evidence for a finding.
+- Where a guide and `explore.md` disagree about the browser, `explore.md` wins; a guide that was not selected is not read.
+
+**Key decisions**
+- Findings must be visible in the rendered product; a guide's own "user-invoked" limit does not stop a skill the user selected.
+- Run order: standalone skills first, producers (build, state, break, variant) before reviews, the long unattended pass last.
+
+**Added / changed**
+Added 2026-12-05.
+
+---
+
+# Features that are not skills
+
+## Document reader (`scripts/read.py`, `scripts/reader/`)
+
+**Goal**
+A `PreToolUse` hook on `Read` notices that Claude is about to read a document it cannot read as text, converts it to compact Markdown with images extracted to files, and hands Claude that file instead, spending fewer tokens than the original read. It covers more than 60 extensions, converts on the machine and installs nothing without the user's yes.
+
+**How it was designed**
+- Measure before building (bench spec, 2026-11-11). Survey, clone and install every engine and helper (about 11 document engines, converters, a database reader and Claude's own `Read` as baseline), build a three-source corpus (generated with known answers, public test files, the user's real documents never copied into the repository), score fidelity and calibrated tokens on two axes with no blended score, and write one report per format family. Token estimates were calibrated against real Claude runs on Korean text, English text, tables, images and scanned pages.
+- Decision to rebuild, not wrap (engine spec): no engine won a format on every axis, so reverse engineering of the engines' sources produced a table of a base reader per format plus items taken from others; the bench stays as the yardstick. Success bar per format: fidelity at least the recommended route's minus 0.01 and calibrated tokens at most its plus 5%.
+- Phased delivery with one spec per phase: 1 zip-and-XML formats and the gate; 2a hwp and doc; 2b xls, ppt, xlsb, rtf; 2c docx, pptx, xlsx and variants (the bench showed the engine matching or beating the skills' own read routes and saving the skill load, about 2,085, 7,368 and 2,134 tokens for docx, pptx and xlsx); 2d pdf; 3 WordPerfect, Kindle books and iWork; 4 djvu, Access, Publisher, Visio binary, Project.
+- pdf evidence (2d spike on 26 files): Claude's own `Read` sends every page as an image plus a text layer, about 2,600 tokens a text page; text alone cost about 41% of that (560,869 against 1,377,072 calibrated tokens), with dense English pages gaining almost nothing. Share of words found in the spike: pypdfium2 0.977, a stdlib port of one engine's parser 0.898, a third library 0.957, hence pypdfium2 as optional engine in a plugin-managed venv created only on the user's yes, with the stdlib port as fallback.
+- The standard-library-only rule was dropped on 2026-11-14 and restated 2026-11-16: the bar is token efficiency, compute efficiency and AI understanding, and a library is used wherever it measurably wins, installed only with the user's yes.
+- Content-gap phases after phase 4, each with its own spec: diagrams (connected shapes become a Mermaid flowchart, or a nested list for a tree; on a published flowchart benchmark one model answered 76.61 from the image and 82.04 from Mermaid text, and vision is weakest at edge direction, which connectors carry); metafiles (WMF, EMF, PICT, WPG, TIFF become PNG plus the picture's own text, because in the corpus 15 clip-art WMF pictures had no text record and 8 to 322 drawing records each, so text alone left them empty and a PNG alone forced an image open to read a label); OCR (a 30-page synthetic spike showed OCR gives exact, quotable text everywhere but saves tokens only on sparse pages, so a trusted page goes out as text only and a doubtful page as text plus its image).
+- Windows OCR is called in-process through ctypes, not through a shell: the only shell that loads the WinRT types is in maintenance, execution policy can block it, and a hidden shell spawned by a hook draws security-tool attention.
+- mpp: first an opt-in venv with a Java library (phase 4), then on 2026-11-23 a native port of the same library's file reader under its LGPL licence (the only format allowed an LGPL port), matching the library's output on 606 of 609 of its test files and refusing the 3 password-protected ones as it does.
+- Audit and corpus rounds (2026-11-22 to 2026-12-05): six audit reports drove nine parallel streams (delivery, charts, sheets, Hangul formats, Word, slides, diagrams, pdf, OCR and e-books). Decisions included pipe tables without outer pipes (13.6% fewer sheet tokens), merged cells as a pipe table plus a `Merged:` line or a compact HTML table, one stable partial result when a time limit cuts a conversion, and VBA source kept out of the main text as an asset. A run over about 13,000 real documents from a private corpus classified failures and moved 55 files from unsupported to ok and 32 from damaged to ok.
+- Lessons recorded: delegating fix rounds to a model subagent circled the same spot, so implementation was done directly and only review delegated; mutation checks must run the full tests of the mutated tree; a first guess of 3 bytes per token for the Read size limit was wrong (a numeric grid is about 1 byte per token) and was recalibrated on 30 samples; a ruling made without a sample file was re-read when the real file appeared.
+- 2026-12-15: `read.py fetch <url>` downloads and converts a document on the web (and a zip of them), because an agent with only a web fetch tool wrote such documents off as unreadable.
+
+**Key decisions**
+- A document never reaches Claude as raw binary: the gate swaps in the Markdown or denies the Read with a reason. Failure for pdf passes through to Claude's own Read.
+- Editing and creating office files stays with the built-in document skills; every converted read says so in one sentence, and `PHRO_READER_OFF` hands extensions back.
+- Hidden content is left out and counted, and `--hidden` shows it. A value outside a format's specification is `unsupported`; only broken structure is `damaged`.
+- Licences: MIT, BSD, Apache and MPL ports are credited in `THIRD_PARTY_NOTICES.md`; GPL and AGPL code is format knowledge only.
+- One parser interface per format and one renderer, so output rules live in a single place. Output is cached by document bytes plus the reader's own source.
+- Always-on cost is nothing in a session that reads no document, and one Python start per read (84 ms median measured).
+
+**Added / changed**
+Gate and first formats 2026-11-11. Phases 2a to 4 2026-11-12 to 2026-11-17. Diagrams 2026-11-18, metafiles 2026-11-18, OCR 2026-11-19, audit improvements 2026-11-22, native mpp 2026-11-23, corpus fixes and long-word rule 2026-11-27 to 2026-12-05, `fetch` 2026-12-15.
+
+---
+
+## Code graph (`scripts/graph.py`)
+
+**Goal**
+Answer two questions cheaply when continuing project work: what depends on this symbol (`impact`) and where is something done (`find`). Nothing from the graph is put into the context in advance; the model pays only when it queries.
+
+**How it was designed** (handoff and README)
+- Two public code-graph tools were compared and their strengths taken: exact-search accuracy and short answers from one, and from the other a daemon-free structure, document links, community clustering and extracted-versus-inferred edge marks.
+- Benchmark on a copy of this repository (498 files), 20 queries (10 exact names, 10 paraphrased docstrings), counting whether the defining file is in the first five files of the answer:
+
+  | | exact | exact median tokens | paraphrase | paraphrase median tokens | index | disk |
+  |---|---|---|---|---|---|---|
+  | graph.py | 10 of 10 | 132 | 8 of 10 | 300 | 9.9 s | 77 MB |
+  | one public tool, with a daemon | 10 of 10 | 282 | 7 of 10 | 2,558 | 31.9 s | 264 MB |
+  | other public tool, no LLM | 10 of 10 | 1,832 | 4 of 10 | 1,864 | 54.3 s | 18.5 MB |
+  | grep | 8 of 10 | 305 | 2 of 10 | 416 | | |
+
+  The ranking weights were fitted on those same ten paraphrases, so 8 of 10 is a fitted number; it must be re-measured on unseen queries.
+- Design choices from the handoff: one SQLite file per checkout in the user's cache folder, nothing written in the repository, only changed files re-read per query; Python parsed with `ast`, other languages with tree-sitter installed by `graph.py setup` (hash-pinned) and only on the user's yes; documents linked without a model (headings become sections, backticked names become links), with converted documents handled only by the background index; communities by Louvain clustering over calls and imports.
+- Not made a skill, to avoid listing cost and call competition. The standing rule is one line (87 tokens measured); a `PreToolUse` hook on Edit names up to 6 users of a function about to change, once per symbol per session. The hook was planned to wait for a measured skip of the rule and was added on 2026-12-05 anyway.
+- Visualization and wiki generation were left out of the first design (2026-12-05) and clustering kept; visualization came back on 2026-12-17 as a board page only, sent to the page and never to the model.
+- Fixes found in use: background child windows on Windows, minified files and name-only edges inflating subsystems, non-terminal output lost when relaunching in the venv, symlinked interpreters on Linux.
+
+**Key decisions**
+- Every edge is marked EXTRACTED (the source states it) or INFERRED (name match only); more than three same-name candidates are not linked.
+- An answer is cut at 2,400 characters (about 600 tokens).
+- Licensing of the compared tools was not weighed in this work, by the owner's instruction.
+- Fixes go to the original and reach copies through `update`; the copy is not edited.
+
+**Added / changed**
+Added 2026-12-05. Non-git folders, Korean search, Kotlin, edit hook, area line 2026-12-05. Board Code map 2026-12-17.
+
+---
+
+## Work queue and board (`scripts/queue.py`, `ui/board.html`, `mods/queue-panel/`)
+
+**Goal**
+A project runs many sessions at once. When one needs the owner's decision it asks in its own chat, and if the owner is not looking there the question is lost and the work stalls. The queue turns each such question into a ticket in git, lets the owner answer them one at a time from one place, and shows the state of all work beside the chat.
+
+**How it was designed** (work-queue spec, ticket-routing spec, pstack part 4)
+- Success conditions set first: a question survives a session going idle, a compaction and a restart; decisions are answered from one inbox by priority; a decided question is never asked again and a ticket returned three times becomes "close it or shrink it"; two sessions writing at once never commit each other's files; the panel shows a change within 15 seconds.
+- Not a scheduler, not a replacement for the records that already exist, not a team tool. Tickets hold status and who is waited on, and link to the plan or ledger.
+- Storage is its own git repository (the project itself may not be one); `queue.py` is the only writer and commits only the paths it wrote, retrying on an index lock.
+- Routing spec (the same day): canonical bare session UUID, filled in by the hook so a session never guesses its id; `ask --default` splits blocking from can-wait; the board reads each session's last activity from its transcript to mark "still working"; sessions are shown by title, never by full id.
+- 0.22.0 added `queue.py log` (an append-only trail of decisions with evidence and results, corrected by superseding rows) and `queue.py pause` (a note with Goal, Verified, Next and Files; a new session takes it only on the owner's word). The decision log had been declined in the 0.21.0 study and reversed once unattended runs existed, because git holds what changed, not why.
+- The panel is a separate plugin because panel state belongs to the plugin name; the board page later covers everything the panel shows plus paused work and the trail.
+- Removal condition written into the spec: if fewer than 5 decisions close through the queue in the first two weeks, remove it.
+
+**Key decisions**
+- No resident broker or model in the middle of routing; hooks and one script only.
+- The queue holds decisions, git holds the trail; evidence and risk fields are not added to tickets.
+- The panel reads `board.json` only and runs no git or scripts, so it raises no permission prompts.
+- Output of the script is paths and counts, never ticket bodies.
+
+**Added / changed**
+Added 2026-11-10 (script, panel, inbox, init, show, routing). Trail, pause and rule sweep 2026-11-18. Board Code map 2026-12-17.
+
+---
+
+## Project copy and update (`scripts/clone.py`)
+
+**Goal**
+What a project builds with the plugin must never enter the original, so the original can be pushed as it is. Each project works from its own copy, and a newer original reaches the copy without overwriting what the project added.
+
+**How it was designed** (from commit history)
+- 2026-11-05: a project's first use copies the plugin to its own folder, registers it as its own marketplace and turns it on with local scope, with the original off in that project. `sync` updates files the project did not touch, adds new ones, removes dropped ones, and keeps files the project added or changed.
+- 2026-11-11: an original in a git checkout is taken from its published ref by `git archive`, never from a linked checkout that may hold unpublished work; a changed original is noticed without a version bump; `.git` files, working notes and the app's in-use marks never reach a copy.
+- 2026-11-16: kept files the original also changed are named with the commit range until merged; deleted ones are named too.
+- 2026-11-30: the copy's name became `phro-<PROJECT>` (folder name upper-cased, runs of other characters turned into one underscore); older copies are found through `origin.json` and keep their name.
+
+**Key decisions**
+- One way only: nothing in a copy goes back to the original.
+- Every skill runs `clone.py ensure` first, so work never happens in the original by accident. Two projects with one folder name get separate copies.
+- Per-copy settings such as `daily` live in the copy's `origin.json` and survive `update`.
+
+**Added / changed**
+Added 2026-11-05. Git-original handling 2026-11-11. Kept-changed 2026-11-16. Naming 2026-11-30.
+
+---
+
+## Always-on lean injection (`scripts/lean.py`, `scripts/hook.py`, `scripts/once.py`)
+
+**Goal**
+Deliver the lean rules into every session and subagent without a skill call, within a byte budget, and let the user switch them off for one session.
+
+**How it was designed** (lean-and-grill spec and commit history)
+- One hook entry, `lean.py hook`, handles three events: `SessionStart` (start, resume, clear, compact) prints Build, Answer and Switch; `SubagentStart` prints Build and Report as context; `UserPromptSubmit` matches only an exact `phro-lean on` or `off` prompt and exits at once otherwise.
+- Budgets: main session at most 6,000 bytes, subagent at most 4,000. Section text is read from `skills/lean/SKILL.md` and never reworded, so the skill file is the only copy.
+- Off state is a marker file per session id; a session id that is not a plain token is treated as on and no file is written. Any exception exits 0 silently so a session is never blocked.
+- The hook stays silent while either of the two original plugins is enabled, and takes over the moment they are disabled.
+- 0.20.0: `once.py` keeps one hash per session and part, so a resumed session that already holds the same text gets nothing again; the read-only built-in subagents (Explore, Plan and similar) get Report only; `lean.py stats` counts per arm the share of replies with a visible list over 5 items or more than one question at the end, from transcripts, printing counts only.
+- 2026-12-05: `hook.py` runs every module's hook for an event in one process. Measured on a large project: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
+
+**Key decisions**
+- Subagents get Build and Report but not the answer-shaping rules; subagents spawn no subagents.
+- Off applies to the session, not globally, because several sessions run at once.
+- The test suite pins the byte caps and that key rule lines reach the right roles.
+
+**Added / changed**
+Added 2026-11-10. Dedupe and role scoping 2026-11-18. One-process hook 2026-12-05.
+
+---
+
+## Lessons from pstack (0.20.0 to 0.22.0)
+
+**Goal**
+Take apart why an outside agent-plugin pack's agents do better work, and change this plugin's always-on rules, skills and scripts where they fall short of that. It is explicitly not an import of that pack's skills.
+
+**How it was designed** (pstack-lessons spec, 2026-11-18)
+- Read the pack in full (README, harness notes, guide chapters, 22 playbooks, 24 principles, both agents, the code of two tools with their tests). An earlier version of the spec claimed a full read after about 40 files and was replaced.
+- Distilled one model of an agent: it sees only the files it opened, copies the nearest example, takes the shortest path that compiles, defends what it wrote, grades itself on proxies, drifts over a long run and behaves differently when watched. Seven laws answer that: context is instruction; a claim is worth its evidence; the finish line is fixed before the work; one change, one measurement; autonomy ends where reversibility ends; a rule is ranked by what enforces it; memory is the record and is corrected, not narrated.
+- Each law was compared with the plugin as it stood and a gap list written, then closed in three releases: 0.20.0 (no state in comments, resume dedupe, role-scoped subagents, the enforcement ladder), 0.21.0 (rules for guards, premises, evidence, briefs, candor; a fix column on every finding; comments removed from scripts), 0.22.0 (run contract, decision trail, pause and pickup, rule sweep).
+- Every new test was run once on a broken copy of the code and failed there: 12 mutants of `queue.py`, 6 of `daily.py` and 6 of the skill texts in 0.22.0.
+
+**Key decisions**
+- No state in comments: a comment recording a shortcut, a limit or a skipped test becomes the context that later sessions use to keep it, which sets a ceiling on project quality. Comments are written only for a licence header, behaviour an outside dependency forces, and a public API contract.
+- Not taken: the pack's own skills, multi-vendor review panels, its outward-acting autonomy defaults (posting, opening ready PRs stay on the user's word), a wip commit on pause, a ratchet baseline for `check`, naming each applied principle in every reply, and lint suppressions as a comment exception.
+- The always-on text kept its byte caps; two main-only rules moved from Build to Answer to make room.
+
+**Added / changed**
+Spec and 0.20.0 to 0.22.0 on 2026-11-18.
+
+---
+
+## Debt ledger (designed, then dropped)
+
+**Goal**
+Keep technical debt visible and paid on time without a second system: each deliberate shortcut carries one English comment (`lean: <ceiling> | when: <trigger> | fix: <upgrade path>`), a read-only scan counts the markers and unmarked skipped tests, the daily refresh reports the trend in the drift line, and only debt needing the owner opens a queue ticket.
+
+**How it was designed** (debt-ledger spec and plan, 2026-11-10)
+- Owner decisions: debt lives in code comments, not in a separate document or one ticket per item; comments are English and short.
+- Spec: `compass.py debt <root>` with a fingerprint of each item that survives line moves, `NEW` and `GONE` counts against a snapshot stored in `core.json`, at most 50 item lines, a seeded test fixture covering markers, free-form and string-literal cases, and the six existing comments of the plugin rewritten in the new form.
+- Implemented and released as 0.6.0 on 2026-11-10 together with lean and lean-review changes.
+
+**Key decisions**
+- Dropped on 2026-11-18 in 0.20.0: the marker, the scan and the compass debt flow were removed. The reason came from the owner while studying the pstack lessons: recording state in comments records an agent's avoidance bias and then justifies it in later work, which caps project quality. The replacement is the rule that code carries almost no comments, plus the `comment:` tag in `lean-review` that flags markers and any comment outside the exceptions.
+- A shortcut or a skipped test is now either finished or named once in the reply, never written into the code as accepted state.
+
+**Added / changed**
+Added 2026-11-10 (0.6.0). Removed 2026-11-18 (0.20.0).
