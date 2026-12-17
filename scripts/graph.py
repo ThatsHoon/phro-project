@@ -1129,9 +1129,17 @@ def main(argv):
         return setup()
     python = venv_python()
     if python.is_file() and not os.environ.get(CHILD) and Path(sys.executable).resolve() != python.resolve():
-        return subprocess.run([str(python), "-I", "-X", "utf8", str(Path(__file__).resolve()), *argv[1:]],
-                              env=dict(os.environ, **{CHILD: "1"}),
-                              creationflags=0 if sys.stdout and sys.stdout.isatty() else NO_WINDOW).returncode
+        cmd = [str(python), "-I", "-X", "utf8", str(Path(__file__).resolve()), *argv[1:]]
+        env = dict(os.environ, **{CHILD: "1"})
+        if sys.stdout and sys.stdout.isatty():
+            return subprocess.run(cmd, env=env).returncode
+        r = subprocess.run(cmd, env=env, capture_output=True, creationflags=NO_WINDOW)
+        for stream, data in ((sys.stdout, r.stdout), (sys.stderr, r.stderr)):
+            if stream and data:
+                stream.flush()
+                stream.buffer.write(data)
+                stream.buffer.flush()
+        return r.returncode
 
     def option(name, default):
         if name in rest:
