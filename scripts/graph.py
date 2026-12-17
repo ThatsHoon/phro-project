@@ -1008,6 +1008,89 @@ def impact(root, token, depth):
     return 0
 
 
+def opened(root):
+    """The index for a page to draw, read as it stands (no refresh), or (None, state) when there is none to draw."""
+    db = connect(root, create=False)
+    if db is None or not db.execute("select 1 from meta where key='indexed_at'").fetchone():
+        return None, "building" if db_path(root).with_suffix(".lock").exists() else "none"
+    return db, "ok"
+
+
+def map_view(root, top=40, most=160):
+    """Subsystems and the calls between them, for the board page. The JSON goes to the page, never to the model."""
+    db, state = opened(root)
+    if db is None:
+        return {"state": state}
+    clusters = db.execute("select id, label, size from clusters order by size desc limit ?", (top,)).fetchall()
+    keep = {c[0] for c in clusters}
+    pairs = {}
+    for a, b, conf, n in db.execute(
+            "select fa.cluster, fb.cluster, e.conf, count(*) from edges e join nodes x on x.id=e.src "
+            "join nodes y on y.id=e.dst join files fa on fa.path=x.file join files fb on fb.path=y.file "
+            "where e.rel in ('calls','imports','inherits','uses') and fa.cluster != fb.cluster group by 1, 2, 3"):
+        if a in keep and b in keep:
+            pairs.setdefault((a, b), [0, 0])[conf != "EXTRACTED"] += n
+    links = sorted(pairs.items(), key=lambda kv: -sum(kv[1]))[:most]
+    total = db.execute("select count(*) from clusters").fetchone()[0]
+    db.close()
+    return {"state": "ok", "total": total,
+            "clusters": [{"id": i, "label": label, "size": size} for i, label, size in clusters],
+            "links": [{"src": a, "dst": b, "extracted": n[0], "inferred": n[1]} for (a, b), n in links]}
+
+
+def around_view(root, token, depth=2, most=60):
+    """One symbol with its callers up to `depth` calls away, the tests among them and the documents naming it."""
+    db, state = opened(root)
+    if db is None:
+        return {"state": state}
+    rows = exact(db, token)
+    real = [r for r in rows if not is_test(r[4])] or rows
+    if len(real) != 1:
+        db.close()
+        return {"state": "ambiguous" if real else "missing",
+                "candidates": [f"{r[4]}::{r[3]}" for r in real[:20]]}
+    target = real[0]
+    ids = [target[0]]
+    if target[1] == "class":
+        ids += [r[0] for r in db.execute("select id from nodes where file=? and qual like ? and kind='method'",
+                                         (target[4], target[3] + ".%"))]
+    nodes = {target[0]: {"id": target[0], "label": target[3] or target[2], "file": target[4], "line": target[5],
+                         "ring": 0, "kind": "center"}}
+    links, frontier = [], set(ids)
+    for ring in range(1, depth + 1):
+        if not frontier or len(nodes) >= most:
+            break
+        marks = ",".join("?" * len(frontier))
+        found = db.execute(
+            f"select n.id, n.qual, n.name, n.file, n.line, e.dst, e.conf, e.rel from edges e join nodes n on n.id=e.src "
+            f"where e.dst in ({marks}) and e.rel in ('calls','uses','inherits') and n.kind != 'section' "
+            f"order by e.conf, n.file", list(frontier)).fetchall()
+        nxt = set()
+        for i, qual, name, file, line, dst, conf, rel in found:
+            if i in ids:
+                continue
+            if i not in nodes:
+                if len(nodes) >= most:
+                    continue
+                nodes[i] = {"id": i, "label": qual or name or "<module>", "file": file, "line": line, "ring": ring,
+                            "kind": "test" if is_test(file) else "code"}
+                nxt.add(i)
+            links.append({"src": i, "dst": target[0] if dst in ids else dst, "conf": conf, "rel": rel})
+        frontier = nxt
+    file_id = db.execute("select id from nodes where file=? and kind='file'", (target[4],)).fetchone()
+    marks = ",".join("?" * len(ids))
+    for i, qual, file, line, conf in db.execute(
+            f"select n.id, n.qual, n.file, n.line, e.conf from edges e join nodes n on n.id=e.src "
+            f"where e.rel='mentions' and e.dst in ({marks},?) group by n.id limit 12",
+            ids + [file_id[0] if file_id else -1]):
+        nodes.setdefault(i, {"id": i, "label": heading(qual) or file, "file": file, "line": line, "ring": 1,
+                             "kind": "doc"})
+        links.append({"src": i, "dst": target[0], "conf": conf, "rel": "mentions"})
+    db.close()
+    return {"state": "ok", "center": target[0], "nodes": list(nodes.values()),
+            "links": [l for l in links if l["src"] in nodes and l["dst"] in nodes], "capped": len(nodes) >= most}
+
+
 def status(root):
     db = connect(root, create=False)
     if db is None:

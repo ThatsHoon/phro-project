@@ -565,3 +565,32 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def test_serve_draws_the_code_graph_only_from_its_index():
+    root = fresh()
+    (root / "pkg").mkdir()
+    (root / "pkg/core.py").write_text("def price(x):\n    return x * 2\n\n\ndef checkout():\n    return price(2)\n", encoding="utf-8")
+    graph_dir = Path(tempfile.mkdtemp()) / "graph"
+    env = {**ENV, "PHRO_GRAPH_DIR": str(graph_dir)}
+    env.pop("PHRO_GRAPH_CHILD", None)
+    p = subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(SCRIPT), "serve", str(root), "--port", "0"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
+    try:
+        url = p.stdout.readline().split("\t")[1].strip().rstrip("/")
+        code, body = http(url, "/api/graph/map")
+        assert code == 200 and json.loads(body)["state"] == "none", body
+        subprocess.run([sys.executable, "-I", "-X", "utf8", str(SCRIPT.parent / "graph.py"), "index", str(root)],
+                       capture_output=True, env={**env, "PHRO_GRAPH_CHILD": "1"}, check=True)
+        code, body = http(url, "/api/graph/map")
+        assert code == 200 and json.loads(body)["state"] == "ok", body
+        code, body = http(url, "/api/graph/around?name=price")
+        data = json.loads(body)
+        assert data["state"] == "ok" and {n["label"] for n in data["nodes"]} >= {"price", "checkout"}, body
+        code, body = http(url, "/api/graph/around?name=nothing_here")
+        assert json.loads(body)["state"] == "missing", body
+        code, _ = http(url, "/api/graph/map", headers={"Host": "evil.example"})
+        assert code == 403
+    finally:
+        p.kill()
+        p.wait()

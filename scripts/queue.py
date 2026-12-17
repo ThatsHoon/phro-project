@@ -320,10 +320,22 @@ def view(root):
     return {**data, "questions": questions, "core": core_data(root), "project": Path(root).resolve().name}
 
 
+def code_graph():
+    """graph.py as a module, loaded on the first request for the code map, so serving the board never needs it."""
+    if "graph" not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("graph", PLUGIN / "scripts/graph.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["graph"] = module
+    return sys.modules["graph"]
+
+
 def cmd_serve(a):
     import secrets
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlsplit
     from urllib.request import urlopen
     root, token, lock = Path(a.root), secrets.token_urlsafe(24), threading.Lock()
     try:
@@ -369,6 +381,16 @@ def cmd_serve(a):
             if self.path == "/api/view":
                 with lock:
                     return self.send(200, view(root))
+            url = urlsplit(self.path)
+            if url.path in ("/api/graph/map", "/api/graph/around"):
+                name = (parse_qs(url.query).get("name") or [""])[0].strip()[:200]
+                try:
+                    graph = code_graph()
+                    if url.path == "/api/graph/map":
+                        return self.send(200, graph.map_view(root))
+                    return self.send(200, graph.around_view(root, name) if name else {"state": "missing", "candidates": []})
+                except Exception as e:
+                    return self.send(500, {"state": "error", "error": f"{type(e).__name__}: {e}"[:300]})
             self.send(404, {"error": "not found"})
 
         def do_POST(self):
