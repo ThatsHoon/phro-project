@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import warnings
 from pathlib import Path
@@ -864,31 +865,76 @@ def command_map(args):
     summary(scan)
 
 
-def project_files(root):
+def git_list(*where):
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
-                             capture_output=True, timeout=120)
-        if out.returncode == 0:
-            names = [n.decode("utf-8", "replace") for n in out.stdout.split(b"\0") if n]
-            return sorted(n for n in names if not set(n.split("/")[:-1]) & SKIP_DIRS and (root / n).is_file())
+        out = subprocess.run(["git", *where, "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired):
-        pass
-    found = []
-    for folder, dirs, names in os.walk(root):
-        here = Path(folder)
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".worktrees" and not (here / d / "pyvenv.cfg").exists()]
-        found += [(here / n).relative_to(root).as_posix() for n in names]
-    return sorted(found)
+        return None
+    return [n.decode("utf-8", "replace") for n in out.stdout.split(b"\0") if n] if out.returncode == 0 else None
+
+
+def project_files(root):
+    """Git's view of the files: ignored ones left out. A folder that is not a repository is read as if it were one,
+    so its .gitignore files count, and each repository inside it is listed by its own git."""
+    names = None
+    if (root / ".git").exists():
+        names = git_list("-C", str(root))
+    elif shutil.which("git"):
+        bare = Path(tempfile.mkdtemp(prefix="ledger-git-"))
+        try:
+            subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True, timeout=60)
+            names = git_list("--git-dir", str(bare), "--work-tree", str(root))
+        finally:
+            shutil.rmtree(bare, ignore_errors=True)
+        if names is not None:
+            for sub in [n for n in names if n.endswith("/")]:
+                names += [sub + n for n in git_list("-C", str(root / sub)) or []]
+    if names is None:
+        names = []
+        for folder, dirs, files in os.walk(root):
+            here = Path(folder)
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".worktrees" and not (here / d / "pyvenv.cfg").exists()]
+            names += [(here / n).relative_to(root).as_posix() for n in files]
+    return sorted(n for n in names if not n.endswith("/") and not set(n.split("/")[:-1]) & SKIP_DIRS and (root / n).is_file())
+
+
+def is_entry(root, rel):
+    if rel.endswith(".py"):
+        try:
+            return "__main__" in (root / rel).read_text(encoding="utf-8", errors="replace")[:MAX_READ]
+        except OSError:
+            return False
+    if posixpath.basename(rel) == "package.json":
+        try:
+            return bool(json.loads((root / rel).read_text(encoding="utf-8-sig")).get("scripts"))
+        except (OSError, ValueError, AttributeError):
+            return False
+    return False
 
 
 def claims(pattern, rel):
-    pattern = pattern.strip().lstrip("./")
+    pattern = pattern.strip()
+    while pattern.startswith("./"):
+        pattern = pattern[2:]
     return rel.startswith(pattern) if pattern.endswith("/") else fnmatch.fnmatch(rel, pattern)
 
 
 def listed_path(entry):
     head = entry.split("::")[0].split("#")[0].strip()
     return head if head and " " not in head and ("/" in head or "." in head) else None
+
+
+def test_file(rel):
+    name = posixpath.basename(rel)
+    return Path(name).suffix.lower() in SCRIPT and (name.startswith("test_") or any(m in name for m in ("_test.", ".test.", ".spec.")))
+
+
+def mentioned(rel, text):
+    folder = posixpath.dirname(rel)
+    if posixpath.basename(rel) == "package.json":
+        return (folder and folder in text) or (not folder and re.search(r"\b(npm|pnpm|yarn|bun)\b", text) is not None)
+    module = rel[:-3].replace("/", ".") if rel.endswith(".py") else rel
+    return rel in text or module in text or module.rsplit(".", 1)[-1] + ".py" in text and folder in text
 
 
 def command_ledger(args):
@@ -906,8 +952,15 @@ def command_ledger(args):
     empty = [f"{name}\t{p}" for name, p in patterns if not any(claims(p, rel) for rel in files)]
     missing = [f"{name}\t{kind}\t{entry}" for name, unit in units.items() for kind in ("contracts", "tests")
                for entry in unit.get(kind, []) if listed_path(entry) and not (root / listed_path(entry)).exists()]
+    exempt = [p for _, unit in units.items() if unit.get("outside") for p in unit.get("paths", [])] + data.get("legacy", [])
+    own = [rel for rel in files if not any(claims(p, rel) for p in exempt)]
+    tests = [listed_path(t) for unit in units.values() for t in unit.get("tests", []) if listed_path(t)]
+    unlisted_tests = [rel for rel in own if test_file(rel) and not any(rel == t or (t.endswith("/") or "*" in t) and claims(t, rel) for t in tests)]
+    entries = " ".join(e for unit in units.values() for e in unit.get("entry", [])).replace("\\", "/")
+    unlisted_entries = [rel for rel in own if is_entry(root, rel) and not mentioned(rel, entries)]
     print(f"UNITS\t{len(units)}\tFILES\t{len(files)}")
-    for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing)):
+    for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing),
+                        ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries)):
         print(f"{label}\t{len(rows)}")
         for row in rows[:args.limit]:
             print(f"  {row}")
@@ -916,7 +969,7 @@ def command_ledger(args):
     for name, unit in units.items():
         counts = "\t".join(f"{k} {len(unit.get(k, []))}" for k in ("entry", "contracts", "tests", "checks"))
         print(f"unit\t{name}\t{counts}")
-    return 1 if unclaimed or empty or missing else 0
+    return 1 if unclaimed or empty or missing or unlisted_tests or unlisted_entries else 0
 
 
 def main():

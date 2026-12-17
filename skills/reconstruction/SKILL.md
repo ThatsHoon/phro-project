@@ -21,12 +21,16 @@ Scripts, which print paths and counts, never file contents:
 - Be bold about the target and strict about the proof. Design as if the repository were new. Migration cost sets the order of the phases, never the shape of the target. Nothing is done until the ledger, `verify` and the baseline say so.
 - No code comments. Do not add one. A comment found in moved code that records state, history, a to-do or a reason goes to the module's README, `docs/core` or the queue, and leaves the code. Keep only what a tool reads: shebangs, encoding lines, license headers, type and lint directives, docstrings that are the code's contract.
 - Behaviour does not change unless the approved target names the change.
-- Every write happens on a branch in a worktree: `git worktree add .worktrees/reconstruction-<date> -b reconstruction-<date>` with `.worktrees/` in `.git/info/exclude`. One commit per phase, with the repository's own author. Merging and pushing are the user's call. A project without git gets `git init` only after the user's yes; otherwise `undo` is the only way back, and the proposal says so.
+- Every write happens on a branch in a worktree: `git worktree add .worktrees/reconstruction-<date> -b reconstruction-<date>` with `.worktrees/` in `.git/info/exclude`. One commit per phase, with the repository's own author. Merging and pushing are the user's call.
+- A worktree holds no untracked files. Before the baseline, make every `data` entry of the ledger reachable at the same path inside the worktree (a link, or the configured root the code reads), and run the baseline and every gate in the worktree, so both see the same files.
+- A root that is not a repository: each repository inside it keeps its own history and gets its own branch and commits; moving such a repository's folder moves its `.git` with it. Whether the root becomes one repository is decided with the user in the target. Until then `undo` is the only way back for files outside those repositories, and the proposal says so.
+- Keep `.phro-project/reconstruction/progress.md` in the project root (not the worktree) current after every step: the stage, the user's approvals in their words, the ledger and baseline state, each finished phase with its stamp and commit, the next step and open questions. After a compaction, read it before anything else, continue from its next step, and never redo a finished phase.
 - Never print a secret. Files such as `.env`, keys and tokens move by path, unread.
 
-## 1. Freeze
+## 1. Freeze and start
 
-No other session, fork, scheduled task, server or job may read or write the project until the end. List sessions if a tool exists, list this project's scheduled tasks and running processes that use its paths, and get the user's yes that they are stopped or paused. Resume them in section 9.
+1. Stop what writes to the project: sessions and forks working in it, scheduled tasks and jobs that write there. Readers such as servers may keep running on the main checkout. List sessions if a tool exists, list this project's scheduled tasks and running processes that use its paths, and get the user's yes. Resume them in section 9, or at a group merge in section 4.
+2. If `docs/core` does not exist, run the compass skill's "Init" first (`${CLAUDE_PLUGIN_ROOT}/skills/compass/SKILL.md`); its areas need the user's yes.
 
 ## 2. The unit ledger
 
@@ -49,22 +53,26 @@ Write it to `docs/core/units.json`:
 ```
 A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`, and code the project did not write is a unit of its own. `legacy` lists what is already superseded; it is a key, not a folder name.
 
-Run `R ledger <root>` until it prints `UNCLAIMED 0`, `EMPTY 0` and `MISSING 0`: every file belongs to a unit or to legacy, every pattern matches something, every listed contract and test exists.
+A unit of code the project did not write carries `"outside": true`, which exempts it from the test and entry checks.
+
+Run `R ledger <root>` until `UNCLAIMED`, `EMPTY`, `MISSING`, `UNLISTED-TEST` and `UNLISTED-ENTRY` are all 0: every file belongs to a unit or to legacy, every pattern matches something, every listed contract and test exists, every test file of the project's own code is in some unit's `tests`, and every Python main and `package.json` with scripts is named in some unit's `entry`. It reads `.gitignore` even where the root is not a repository, and lists each repository inside it by its own git.
 
 Baseline: run every test and every check, twice for the suites, and save the outputs and collected counts under `.phro-project/reconstruction/baseline/`. A failure now is recorded, not blamed on the move; a test that differs between the two runs is marked flaky. A unit with no test gets one at its current location that pins what it does on real inputs, seen failing once by breaking the code.
 
-Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, and ask what is missing. Nothing goes further until the user confirms it.
+Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, and the estimate for the whole run: units, groups and phases, the baseline's run time, the hours the phases will take and the subagent rounds. Ask what is missing. Nothing goes further until the user confirms both.
 
 ## 3. Target
 
 Design it as if the repository were new, for this project's domain, languages, consumers and direction, then compare. No folder name is fixed in advance: every name, including the folders for shared formats, tools, documents, superseded code and outside code, is chosen for this project. Prefer the names its languages, frameworks and team already use, and never a name a tool of the project owns (Go and PHP rewrite `vendor/`, for example).
 
 1. One module per unit: one folder with its code, contract files, tests, requirements and a short README. Modules that import each other both ways merge; helpers several modules share become one common layer.
-2. Group modules by domain or product, then by consumer where it helps (device app, back end, batch). Groups never import each other except through the shared formats between them. Training, experiments and tools sit outside modules and import them, never the reverse. Data and weights live outside the source tree with a manifest in the module.
-3. Dependencies point one way: no folder cycles, a clear entry per module, each module testable alone.
-4. Superseded code goes to one folder for it, with a line on what replaced it. Each deletion needs its own yes.
-5. Code the project did not write (a copied repository, a vendored library) goes to one folder for it, apart from the modules, with its source, version and any local patches in that folder's README. The rules below skip it.
-6. A senior developer new to the project grasps the map in 30 minutes: `structure.md` in about 5 minutes, two or three group READMEs in about 15, and the rest locating modules from their READMEs. So:
+2. Group modules by domain or product, then by consumer where it helps (device app, back end, batch). Groups depend on each other in one direction only, or through the shared formats between them; the allowed directions are written as rules in section 6. Training, experiments and tools sit outside modules and import them, never the reverse. Data and weights live outside the source tree with a manifest in the module.
+3. Experiments and runs: one folder per study or run, named by date and subject, listed one line each in an index README; their outputs and weights stay outside the source tree.
+4. Python modules share one lock file through the language's workspace tool where one exists, so modules do not each pin their own copies.
+5. Dependencies point one way: no folder cycles, a clear entry per module, each module testable alone.
+6. Superseded code goes to one folder for it, with a line on what replaced it. Each deletion needs its own yes.
+7. Code the project did not write (a copied repository, a vendored library) goes to one folder for it, apart from the modules, with its source, version and any local patches in that folder's README. The rules below skip it.
+8. A senior developer new to the project grasps the map in 30 minutes: `structure.md` in about 5 minutes, two or three group READMEs in about 15, and the rest locating modules from their READMEs. So:
    - At most 10 domain or product folders at the top, plus the role folders this project needs (shared formats, tools, documents, superseded, outside code), at most 14 in all, and only the standard root files.
    - Every module root sits within 3 levels of the root. Inside a module, the language's or framework's own layout (Kotlin packages, web routes) is kept and not counted.
    - At most 12 modules in a group; past that, one more grouping level, still within 3 levels.
@@ -75,14 +83,16 @@ Show the tree down to module roots, the move of every ledger unit (the ledger is
 
 ## 4. Move, in phases
 
-Shared formats first, then common layers, then modules from the most depended on. Write the import rules `M` reads (`--rules <file>`; its default path need not be used) in the first phase and keep them current. For each phase:
+Shared formats first, then common layers, then modules from the most depended on, one group at a time. When a group is done, offer the user a merge of it; after a merge, rebase the branch on it and resume what section 1 paused for that group if it no longer touches moved paths. Write the import rules `M` reads (`--rules <file>`; its default path need not be used) in the first phase and keep them current. For each phase:
 
 1. Write `moves.json`, run `R plan <root> moves.json` and fix every error.
 2. `R apply <root> moves.json`. It moves files and rewrites imports, links, path strings and the `docs/core/core.json` sources. Fix every `manual` line, then every `fragile` one: replace `sys.path` hacks and `parents[N]` chains with real imports or one configured root. Edit the `units.json` patterns the rewrite could not follow, such as globs.
 3. The phase's `.gitignore` lines move with their paths.
-4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX` and `NO-TEST` at 0 and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; `M imports <root> --rules <file>` at 0; `M copytest <root> <module> --rules <file> --venv` OK for each module moved; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
+4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX` and `NO-TEST` at 0 and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; isolation for each module moved, by language: Python through `M imports <root> --rules <file>` at 0 and `M copytest <root> <module> --rules <file> --venv` OK, any other language by building and testing the module alone with its own tool (a Gradle module, a workspace package) and by `forbid` patterns for banned imports, and a language with neither is reported as not isolation-checked; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
 
 Code whose logic changed, and new code, gets a test that imports it and fails if it breaks.
+
+Comments come out in their own phase per group, after that group's moves and with its own commit and the same gates, so a move's diff stays readable.
 
 ## 5. Every unit, at the end
 
@@ -95,7 +105,7 @@ Code carries no explanations, so the documents must be current. Three layers, ea
 2. A README per group, at most 80 lines: its modules in a table (module, entry, contract, tests) and the dependency direction inside it.
 3. A README per module, at most 60 lines, under the same headings everywhere: what it does, how to run it, contract, tests, what it may import. The content of comments taken out of the code goes here or to `docs/core`.
 4. `docs/core/units.json` stays the complete machine list behind these; it is data, not a document, so it is not listed in `core.json`.
-5. `docs/core/structure.json` and `tests/test_structure.py` (copy `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/test_structure.py`), with the top-level list as the `top` rule. Plant one violation of each rule, see the test fail, remove it. A rule that cannot fail is removed or marked not enforced. `layers` reads Python imports only; write other languages' bans as `forbid` patterns.
+5. `docs/core/structure.json` and `tests/test_structure.py` (copy `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/test_structure.py`), with the top-level list as the `top` rule and the allowed directions between groups as `layers` (Python) or `forbid` patterns (other languages). Plant one violation of each rule, see the test fail, remove it. A rule that cannot fail is removed or marked not enforced. `layers` reads Python imports only; write other languages' bans as `forbid` patterns.
 6. Cold read, the 30-minute check: give a fresh subagent only the tree down to module roots, `structure.md`, the group READMEs and the module READMEs, never the code or this conversation. Ask where 12 ledger units picked at random, at least one per group, have their entry, contract and tests, plus three questions a newcomer asks first: where a new feature of the commonest kind goes, what one module may import, and how to run the whole test suite. Check every answer against the ledger. A wrong or hesitant answer is a naming or document fault: fix the name or the document, not the question, and ask a fresh subagent again until all answers are right.
 
 ## 7. Goals and core documents
@@ -104,7 +114,7 @@ Read every document in `docs/core` against the new tree and follow the compass s
 
 ## 8. Code graph
 
-Run `G index <root> --full`, then `G status <root>`. Compare its subsystems with the modules: a subsystem spanning two modules, or a module split over several, goes in the report as a coupling to look at.
+The index is kept per folder. Run `G index <worktree> --full` and `G status <worktree>`, and compare its subsystems with the modules: a subsystem spanning two modules, or a module split over several, goes in the report as a coupling to look at. After the user merges, run `G index <root> --full` in the main checkout; if the merge comes later, `progress.md` and the report hold that command as pending.
 
 ## 9. Finish
 

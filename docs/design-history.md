@@ -268,6 +268,8 @@ A long project drifts: features spread over folders, contracts and checks get im
 - "Nothing missed" was made checkable instead of promised: the unit ledger `docs/core/units.json` and `restructure.py ledger`, which fails while any file is unclaimed, any pattern matches nothing, or any listed contract or test is missing.
 - Kept from its two parents: the freeze of sessions and scheduled tasks, the worktree branch with a commit per phase, the test baseline run twice with collected counts, pinning untested units first, the per-phase gates (`verify`, import isolation, copy test, the suite) and the folder rules proven able to fail.
 
+- A self-review the same day found seven defects for a real multi-repository project and fixed them: untracked data missing from the worktree, a root that is no repository with repositories inside it (the ledger now reads `.gitignore` there and lists inner repositories by their own git), isolation gates that read Python only (other languages now build alone or are reported unchecked), no way to resume after a compaction (`progress.md`), the code graph indexed under the worktree's path (rebuilt in the main checkout after the merge), a freeze lasting the whole run (now only writers, with a merge offered per group), and a missing `docs/core` (compass init first). It also added the unlisted test and entry checks, one-way dependencies between groups, a rule for experiment folders, one shared lock for Python modules, comments removed in their own phase, and an estimate shown with the ledger.
+
 **Key decisions**
 - Two confirmations from the user: the ledger, then the target. Merge and push stay with the user.
 - The ledger is the checklist for the target: a unit with no line in it is a gap.

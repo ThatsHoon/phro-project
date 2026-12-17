@@ -329,25 +329,43 @@ def ledger_demo():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         build(root)
+        put(root, ".gitignore", "*.log\n")
+        put(root, "run.log", "noise\n")
+        (root / "inner").mkdir()
+        put(root, "inner/app.py", "VALUE = 1\n")
+        put(root, "inner/.gitignore", "cache/\n")
+        (root / "inner/cache").mkdir()
+        put(root, "inner/cache/blob.bin", "x")
+        subprocess.run(["git", "init", "-q", str(root / "inner")], check=True)
+        put(root, "tests/test_extra.py", "assert True\n")
+        (root / "vendored/lib/tests").mkdir(parents=True)
+        put(root, "vendored/lib/tests/test_theirs.py", "assert True\n")
+        put(root, "vendored/lib/tool.py", 'if __name__ == "__main__":\n    pass\n')
         units = {"units": {"run": {"paths": ["run.py", "lib/"], "tests": ["tests/test_run.py"], "contracts": ["data/table.json"]},
                            "web": {"paths": ["web/"], "entry": ["open web/index.html"]}},
                  "legacy": ["backup_old/"]}
         (root / "docs/core").mkdir(parents=True)
         (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
         said = tool(root, "ledger", str(root))
-        assert said.returncode == 1 and "UNCLAIMED\t" in said.stdout and "  docs/guide.md" in said.stdout, said.stdout
-        units["units"]["project"] = {"paths": ["docs/", "data/", "scripts/", "sub/", "tests/", "unused.py"]}
+        assert said.returncode == 1 and "  docs/guide.md" in said.stdout, said.stdout
+        assert "run.log" not in said.stdout and "inner/cache" not in said.stdout, "ignored files stay out, also in a nested repository"
+        assert "  inner/app.py" in said.stdout, "a nested repository's own files are listed"
+        units["units"]["project"] = {"paths": [".gitignore", "docs/", "data/", "scripts/", "sub/", "tests/", "unused.py", "inner/"]}
+        units["units"]["vendored"] = {"paths": ["vendored/"], "outside": True}
         units["units"]["ghost"] = {"paths": ["nowhere/"], "tests": ["tests/test_gone.py::test_a"]}
         (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
         said = tool(root, "ledger", str(root))
         assert "UNCLAIMED\t0" in said.stdout and "EMPTY\t1" in said.stdout and "MISSING\t1" in said.stdout, said.stdout
         assert "ghost\ttests\ttests/test_gone.py::test_a" in said.stdout, said.stdout
+        assert "UNLISTED-TEST\t1\n  tests/test_extra.py" in said.stdout, said.stdout
+        assert "UNLISTED-ENTRY\t1\n  run.py" in said.stdout, "outside code is exempt, the project's own main is not"
         del units["units"]["ghost"]
+        units["units"]["run"]["tests"].append("tests/test_extra.py")
+        units["units"]["run"]["entry"] = ["python run.py"]
         (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
         said = tool(root, "ledger", str(root))
-        assert said.returncode == 0 and "unit\trun\tentry 0\tcontracts 1\ttests 1\tchecks 0" in said.stdout, said.stdout
+        assert said.returncode == 0 and "unit\trun\tentry 1\tcontracts 1\ttests 2\tchecks 0" in said.stdout, said.stdout
     print("ledger ok")
-
 
 if __name__ == "__main__":
     demo()
