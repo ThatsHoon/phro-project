@@ -864,6 +864,61 @@ def command_map(args):
     summary(scan)
 
 
+def project_files(root):
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
+                             capture_output=True, timeout=120)
+        if out.returncode == 0:
+            names = [n.decode("utf-8", "replace") for n in out.stdout.split(b"\0") if n]
+            return sorted(n for n in names if not set(n.split("/")[:-1]) & SKIP_DIRS and (root / n).is_file())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    found = []
+    for folder, dirs, names in os.walk(root):
+        here = Path(folder)
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".worktrees" and not (here / d / "pyvenv.cfg").exists()]
+        found += [(here / n).relative_to(root).as_posix() for n in names]
+    return sorted(found)
+
+
+def claims(pattern, rel):
+    pattern = pattern.strip().lstrip("./")
+    return rel.startswith(pattern) if pattern.endswith("/") else fnmatch.fnmatch(rel, pattern)
+
+
+def listed_path(entry):
+    head = entry.split("::")[0].split("#")[0].strip()
+    return head if head and " " not in head and ("/" in head or "." in head) else None
+
+
+def command_ledger(args):
+    root = Path(args.root).resolve()
+    path = root / args.file
+    if not path.is_file():
+        print(f"FAILED\tno ledger at {args.file}")
+        return 1
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    units = data.get("units") or {}
+    patterns = [(name, p) for name, unit in units.items() for p in unit.get("paths", [])]
+    patterns += [("legacy", p) for p in data.get("legacy", [])]
+    files = project_files(root)
+    unclaimed = [rel for rel in files if rel != args.file and not any(claims(p, rel) for _, p in patterns)]
+    empty = [f"{name}\t{p}" for name, p in patterns if not any(claims(p, rel) for rel in files)]
+    missing = [f"{name}\t{kind}\t{entry}" for name, unit in units.items() for kind in ("contracts", "tests")
+               for entry in unit.get(kind, []) if listed_path(entry) and not (root / listed_path(entry)).exists()]
+    print(f"UNITS\t{len(units)}\tFILES\t{len(files)}")
+    for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing)):
+        print(f"{label}\t{len(rows)}")
+        for row in rows[:args.limit]:
+            print(f"  {row}")
+        if len(rows) > args.limit:
+            print(f"  (+{len(rows) - args.limit} more)")
+    for name, unit in units.items():
+        counts = "\t".join(f"{k} {len(unit.get(k, []))}" for k in ("entry", "contracts", "tests", "checks"))
+        print(f"unit\t{name}\t{counts}")
+    return 1 if unclaimed or empty or missing else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -871,6 +926,10 @@ def main():
     p.add_argument("root")
     p.add_argument("--out")
     p.add_argument("--also", action="append", default=[])
+    p = sub.add_parser("ledger", help="every file claimed by a unit or legacy, every pattern matching, every listed contract and test present")
+    p.add_argument("root")
+    p.add_argument("--file", default="docs/core/units.json")
+    p.add_argument("--limit", type=int, default=40)
     p = sub.add_parser("plan", help="check a move plan and list what it would change; writes nothing")
     p.add_argument("root")
     p.add_argument("moves")
@@ -889,7 +948,9 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--limit", type=int, default=30)
     args = parser.parse_args()
-    {"map": command_map, "plan": command_plan, "apply": command_apply, "verify": command_verify, "undo": command_undo}[args.command](args)
+    commands = {"map": command_map, "ledger": command_ledger, "plan": command_plan, "apply": command_apply,
+                "verify": command_verify, "undo": command_undo}
+    sys.exit(commands[args.command](args) or 0)
 
 
 if __name__ == "__main__":

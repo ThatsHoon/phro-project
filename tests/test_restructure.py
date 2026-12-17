@@ -12,7 +12,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 SCRIPT = HERE / "scripts/restructure.py"
-TEMPLATE = HERE / "skills/restructure/references/test_structure.py"
+TEMPLATE = HERE / "skills/reconstruction/references/test_structure.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import restructure
 
@@ -324,5 +324,31 @@ def demo():
     print("ok")
 
 
+
+def ledger_demo():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        build(root)
+        units = {"units": {"run": {"paths": ["run.py", "lib/"], "tests": ["tests/test_run.py"], "contracts": ["data/table.json"]},
+                           "web": {"paths": ["web/"], "entry": ["open web/index.html"]}},
+                 "legacy": ["backup_old/"]}
+        (root / "docs/core").mkdir(parents=True)
+        (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+        said = tool(root, "ledger", str(root))
+        assert said.returncode == 1 and "UNCLAIMED\t" in said.stdout and "  docs/guide.md" in said.stdout, said.stdout
+        units["units"]["project"] = {"paths": ["docs/", "data/", "scripts/", "sub/", "tests/", "unused.py"]}
+        units["units"]["ghost"] = {"paths": ["nowhere/"], "tests": ["tests/test_gone.py::test_a"]}
+        (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+        said = tool(root, "ledger", str(root))
+        assert "UNCLAIMED\t0" in said.stdout and "EMPTY\t1" in said.stdout and "MISSING\t1" in said.stdout, said.stdout
+        assert "ghost\ttests\ttests/test_gone.py::test_a" in said.stdout, said.stdout
+        del units["units"]["ghost"]
+        (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+        said = tool(root, "ledger", str(root))
+        assert said.returncode == 0 and "unit\trun\tentry 0\tcontracts 1\ttests 1\tchecks 0" in said.stdout, said.stdout
+    print("ledger ok")
+
+
 if __name__ == "__main__":
     demo()
+    ledger_demo()

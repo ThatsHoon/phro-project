@@ -4,7 +4,7 @@ Keeps a long project on course. It does three jobs:
 
 - Adds capabilities to the project when told to: finds what already exists, places it in that project, adds the rule that makes later sessions use it, and measures whether it fires. It also inventories every AI tool the project loads, with measured cost and use, and proposes what to turn off, merge or bound for that project only.
 - Holds the project's core documents in `docs/core`: goals and architecture that every session and fork starts from, so local detail does not bury the original goal.
-- Restructures the project's folders on request: maps every file and dependency, moves files, fixes references, adds tests for changed code, and writes the folder rules later sessions follow.
+- Reconstructs the whole project on request: lists every unit with its entry points, contracts, tests and checks, rebuilds the tree into self-contained modules a senior developer grasps in 30 minutes, proves every unit still works, then rebuilds the code graph and tidies the core documents.
 
 It has no universal structure, because plugins differ too much between projects.
 
@@ -29,7 +29,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 | 언제 | 무엇을 |
 |---|---|
 | 목표가 바뀌었을 때 | 그렇게 말하면 해당 문서를 같은 단계에서 고칩니다 |
-| 폴더가 지저분할 때 | `/phro-project:restructure` |
+| 프로젝트가 길어져 구조가 흐트러졌을 때 (중간중간 한 번씩) | `/phro-project:reconstruction` |
 | 이 프로젝트에 능력을 더할 때 | "이 방식을 스킬로 만들고 앞으로 설계 때마다 호출해", "hwp 읽는 플러그인 찾아서 내장해", 또는 `/phro-project:design` |
 | 스킬이 안 불리거나 결과물이 의심될 때 | `/phro-project:design`에 "이 스킬 호출 측정해"처럼 요청, 비용을 먼저 알려 줍니다 |
 | AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
@@ -58,7 +58,7 @@ phro-project/
     diagnose-tools/SKILL.md    every AI tool the project loads: measured cost, overlaps, unused, this plugin's structure; per-project proposals
     compass/SKILL.md           build and refresh docs/core
     update/SKILL.md            take a newer original into this project's copy, one way
-    restructure/SKILL.md       reorganize a whole project
+    reconstruction/SKILL.md    rebuild the whole project into modules, every unit kept working, then graph and core documents
       references/test_structure.py   copied into the project: enforces its folder rules
     upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
       menu.md                  the choices asked on every call
@@ -108,12 +108,12 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `diagnose-tools`, `restructure` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
 design -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
 compass init -> sessions start from docs/core -> scheduled refresh -> report drift
-restructure -> map -> proposal, your yes -> phased moves -> tests -> folder rules in docs/core
+reconstruction -> freeze -> unit ledger, your yes -> target, your yes -> phased moves with gates -> every unit checked -> documents and goals -> code graph
 ```
 
 ### 1. Adding a capability: `design`
@@ -197,7 +197,7 @@ Detection machinery is not stacked in advance. Measure per skill, and move a ski
 | `architecture.md` | The whole system, then the design principles every part follows |
 | `features/<area>.md` | One per largest functional area |
 | `<name>.md` | A document the user asked for, with its brief in `core.json` |
-| `structure.md`, `structure.json` | Folder rules, written by `restructure` |
+| `structure.md`, `structure.json`, `units.json` | Folder rules and the unit ledger, written by `reconstruction` |
 | `core.json` | The documents and the sources each depends on |
 
 1. Init: list what already owns each kind of fact in memory, READMEs, registries and ledgers, propose at most 8 areas, wait for a yes. The final goal comes only from the user's words. Documents link to an existing owner instead of copying it, and hold what cannot be found by looking.
@@ -211,31 +211,22 @@ Detection machinery is not stacked in advance. Measure per skill, and move a ski
 
 Session transcripts are never a source for these documents, since they can hold private data. Sources are memory, documents, code and, right after a compaction, the summary the session already holds. `usage` is the one script that opens them: it counts reads of each document and prints no text.
 
-### 5. Restructuring: `restructure`
+### 5. Reconstruction: `reconstruction`
 
-Fires when you ask. Nothing moves without your yes on the proposal.
+Fires only when you type it, and always on the whole project root. Long projects drift, so run it every so often. Nothing moves without your yes on the ledger and on the target.
 
-1. Read: `map` lists folders, smells, fragile path code, clusters that import each other, and hubs.
-2. Propose the structure you would choose for a new repository, not a patch of the current one. Wait for a yes.
-3. Prepare: stop running jobs, pause this project's scheduled tasks, take a checkpoint, record the test baseline, pin untested behaviour with tests.
-4. Move in phases: `plan`, `apply`, fix the listed manual and fragile lines, `verify`, then the full test suite. `apply` also moves the source patterns in `docs/core/core.json`, including a file that leaves a pattern's folder, so later edits still mark documents stale.
-5. Add tests for any code whose logic changed. `verify` blocks on `no-test` until they exist.
-6. Write the rules: `docs/core/structure.md`, `docs/core/structure.json` and a copy of `references/test_structure.py`, so a later break fails a test. Plant one violation of each rule to prove it can fail. A misspelled rule name fails the test. Add `structure.md` to `core.json`, then run compass `lint` and `stamp`. Fix memory, schedules and settings that name old paths.
+1. Freeze: other sessions, forks, scheduled tasks and jobs on the project stop until the end. Work happens on a branch in a worktree, one commit per phase; merging and pushing stay yours.
+2. Unit ledger: every unit the project has (feature, model, service, tool, shared format) with its entry points, contracts, tests and checks, plus untracked data and outside references, in `docs/core/units.json`. `restructure.py ledger` must report every file claimed, every pattern matching and every listed contract and test present. Then the baseline: every test and check run twice, outputs and collected counts saved, flaky ones marked, untested units pinned. You confirm the ledger before anything else.
+3. Target, designed as if the repository were new: one module per unit with its code, contract files, tests, requirements and README; one bundle per consumer plus `shared/`; one-way dependencies; `legacy/` for what was superseded; at most 8 top-level folders, product names instead of `utils` or `misc`, every module within 3 levels and built on the same skeleton, a `structure.md` of at most 150 lines and module READMEs of at most 40, so a senior developer grasps the tree in 30 minutes. Every ledger unit has a line in it.
+4. Move in phases with `plan`, `apply`, `verify`. Each phase passes `verify`, `ledger`, `modularize.py imports` (0 forbidden), `modularize.py copytest` per moved module (copied alone with its own requirements, its tests pass) and the whole suite against the baseline before its commit.
+5. Every unit at the end: entry points start, `modularize.py contracts` reads OK, tests and checks match or beat the baseline.
+6. Cold read: a fresh subagent given only the tree, `structure.md` and the module READMEs must place 10 random units' entry, contract and tests and answer three newcomer questions correctly; a miss is fixed in the names or documents, then asked again.
+7. No code comments: what a comment said moves to the module README, `docs/core` or the queue. `docs/core/structure.md`, `structure.json` and a copy of `references/test_structure.py` hold the folder rules, each proven able to fail.
+8. The core documents are read again against the new tree with the compass refresh; the final goal changes only on your words. Then `graph.py index --full`, and its subsystems are compared with the modules.
 
-`verify` blocks on references lost, files missing, syntax errors and changed code without a test. It also lists old mentions, but passing is not enough: on one real move it passed while the suite had 41 failures, because tests built the path from the folder name in ways no scanner resolves. The suite decides.
+`verify` blocks on references lost, files missing, syntax errors and changed code without a test. Passing is not enough: on one real move it passed while the suite had 41 failures, because tests built the path from the folder name in ways no scanner resolves. The suite decides. `undo` restores the moved files and the original text of every edited file, and refuses without `--force` if any changed after `apply`.
 
-`undo` restores the moved files and the original text of every edited file. It refuses without `--force` if any of them changed after `apply`, including a file edited under `--also`.
-
-### 6. Portable modules: `modularize`
-
-Fires when you ask. Where `restructure` makes a layout a newcomer can read, this one makes a layout another team can lift piece by piece: one folder per feature with its contract, examples, weights manifest, `requirements.txt` and tests, grouped into one bundle per consumer plus `shared/`.
-
-1. Facts first: features, consumers, the wires between them, outside needs and state, found from the code.
-2. Decide the rest with you in rounds, then a spec and a step plan, each waiting for your yes.
-3. Move in a worktree with `restructure.py`, one phase per commit. After each phase: `modularize.py imports` (0 forbidden), `modularize.py copytest <feature> --venv` (the feature copied alone, with only its own requirements, passes its tests) and the whole suite.
-4. Last, `contracts/README.md` for outside readers, checked with `modularize.py contracts`.
-
-The import rules live in `contracts/modules.json`: `{"features": {"control/hazard": ["shared", "control/geo"]}, "consumers": ["training", "examples", "tools"]}`. A feature imports itself and what its row lists; consumers may import features, never the reverse.
+The import rules live in `contracts/modules.json`: `{"features": {"control/geo": ["shared"]}, "consumers": ["training", "examples", "tools"]}`. A feature imports itself and what its row lists; consumers may import features, never the reverse.
 
 ### 7. Working style: `lean` and `grill`
 
@@ -273,7 +264,7 @@ The original is installed once for the user and holds no project. A project's fi
 | Standing rules | the work rules in `<root>/docs/core/README.md`, or `<root>/.claude/rules` |
 
 - The hook reads `docs/core` in the session's own project folder, which is the folder you opened, and never walks up. A project without `README.md` and `core.json` there gets nothing, even inside another project.
-- `restructure` rewrites the text under `--also`, so it refuses the whole scheduled tasks folder, the projects folder and another project's folder.
+- `restructure.py apply` rewrites the text under `--also`, so it refuses the whole scheduled tasks folder, the projects folder and another project's folder.
 - `compass` stops when the session has been working in another folder, so that conversation's context stays out of the documents. Open a session in the target project instead.
 - A cloned repository's `docs/core` enters the session the way its `CLAUDE.md` does. The hook refuses an index with an HTML comment, an invisible character or a hidden element. Plain instructions in the text are not detected.
 - Routing cases come from this project's own transcripts and stay with this project.
@@ -354,6 +345,7 @@ Run as `python -I -X utf8 scripts/restructure.py <command>`. State stays in `<ro
 | Command | Does |
 |---|---|
 | `map <root> [--out f] [--also dir]` | Whole-project map. Writes nothing unless `--out` names a file for the full JSON |
+| `ledger <root> [--file docs/core/units.json]` | Every file claimed by a unit or legacy, every pattern matching a file, every listed contract and test present; exit 1 otherwise |
 | `plan <root> moves.json [--limit n]` | Lists every rewrite and manual line. Writes nothing |
 | `apply <root> moves.json [--limit n]` | Moves files, rewrites references, saves what undo needs |
 | `verify <root> <stamp> [--limit n]` | Compares dependencies, syntax and logic with the state before the move |
@@ -596,7 +588,7 @@ The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a 
 
 - Use of the design (its join and measuring steps included) and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
 - A scheduled `compass` refresh, and a session in a second project. One project has its documents, and the hook has fired there.
-- `restructure` start to finish with a person choosing the structure. Only its script has met real projects, on scratch copies.
+- `reconstruction` start to finish on a whole project with a person confirming the ledger and the target. Only its script has met real projects, on scratch copies.
 - Routing test of this plugin's own skills with `tests/route_cases.json`, 28 cases, about $4. The cases are written by the author, which inflates the rate, so it waits for prompts really typed.
 - A hook at write time that enforces folder rules, a search over the documents, signal hook, local search and compliance grading. Each waits for a measured failure.
 - A Project file from real work: the Project reader has read only MPXJ's own test files. The document reader's phases 1, 2a, 2b, 2c, 2d, 3 and 4 are built (hwpx, hwp, doc, xls, ppt, xlsb, rtf, the zip formats, docx, pptx, xlsx and their template and macro variants, pdf, WordPerfect, Kindle books, iWork, djvu, Access, Publisher, Visio binary and Project).
@@ -606,4 +598,4 @@ The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a 
 - The work queue: if fewer than 5 decisions close through it in its first two weeks; remove `queue.py`, the `init` and `inbox` skills, the panel and the hook rule.
 - The plugin: if two diagnose-tools runs on real projects produce no adopted proposal and no routing problem.
 - `compass` and its hook: if after a month sessions still lose the goal with `docs/core` in place, or `usage` shows nobody opens the documents and the refresh changes nothing.
-- `restructure`: if a real restructure takes more of your time with it than by hand, or its misses reach the test suite more than its manual list catches them.
+- `reconstruction`: if a real reconstruction takes more of your time with it than by hand, or its misses reach the test suite more than its manual list catches them.

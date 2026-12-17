@@ -210,6 +210,8 @@ Added 2026-11-10. Comment tag and fresh reviewer 2026-11-18. Graph callers 2026-
 
 ## modularize
 
+Merged into reconstruction on 2026-12-17; kept here for its history.
+
 **Goal**
 Rebuild a repository into portable feature modules that another team can drop into the app or back end it builds, each with a machine-checkable contract, then write the contract document for those teams. Where `restructure` makes a layout a newcomer can read, this makes a layout another team can lift piece by piece.
 
@@ -252,6 +254,29 @@ Added 2026-11-11, with abnormal-end handling the same day. Folded into design on
 
 ---
 
+## reconstruction
+
+**Goal**
+A long project drifts: features spread over folders, contracts and checks get implicit, and the layout stops telling a newcomer where things are. reconstruction is the periodic reset: the whole project, from its root, rebuilt into self-contained modules and a tree a senior developer grasps in 30 minutes, with nothing that worked before lost.
+
+**How it was designed**
+- Merged on 2026-12-17 from restructure (readable layout) and modularize (portable feature folders), which already shared one move engine and whose procedures pointed at each other by section number.
+- The owner set the requirements: before anything moves, a complete list of every contract, test and check, with nothing missed; a bold target that ignores migration cost; every functional unit a module; always the whole project root, never a part; typed only; afterwards a code graph rebuild and a pass over the project goals and core documents; no code comments, with what they would say kept in current development documents.
+- The readability bar was first an hour for an experienced developer, then tightened the same day to 30 minutes for a senior developer, and made checkable: size limits for the top level, depth, `structure.md` and module READMEs, banned generic names, one module skeleton, and a cold read in which a fresh subagent with only the tree and the documents must place 10 random units and answer three newcomer questions.
+- "Nothing missed" was made checkable instead of promised: the unit ledger `docs/core/units.json` and `restructure.py ledger`, which fails while any file is unclaimed, any pattern matches nothing, or any listed contract or test is missing.
+- Kept from its two parents: the freeze of sessions and scheduled tasks, the worktree branch with a commit per phase, the test baseline run twice with collected counts, pinning untested units first, the per-phase gates (`verify`, import isolation, copy test, the suite) and the folder rules proven able to fail.
+
+**Key decisions**
+- Two confirmations from the user: the ledger, then the target. Merge and push stay with the user.
+- The ledger is the checklist for the target: a unit with no line in it is a gap.
+- Comments that record state, history or reasons leave the code for module READMEs, `docs/core` or the queue.
+- The compass refresh runs on the new tree, and the final goal changes only on the user's words; the code graph is rebuilt in full and its subsystems are compared with the modules.
+
+**Added / changed**
+Added 2026-12-17, replacing restructure and modularize (0.36.0).
+
+---
+
 ## repo-brief
 
 **Goal**
@@ -274,6 +299,8 @@ Added 2026-11-19. Reused by design 2026-12-05. Moved out to its own plugin, phro
 ---
 
 ## restructure
+
+Merged into reconstruction on 2026-12-17; kept here for its history.
 
 **Goal**
 Reorganize a whole project's files and folders, from the dependency map to a working new layout, tests and written folder rules.
