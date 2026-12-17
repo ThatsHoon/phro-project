@@ -1019,6 +1019,11 @@ def status(root):
     meta = dict(db.execute("select key, value from meta"))
     size = sum(p.stat().st_size for p in db_path(root).parent.glob(db_path(root).name + "*"))
     print(f"index\t{db_path(root)}\t{size / 1e6:.1f} MB")
+    if "indexed_at" not in meta:
+        building = db_path(root).with_suffix(".lock").exists()
+        print("state\tbuilding: the first index is in progress, retry in a minute" if building
+              else "state\tnot built yet: run graph.py index")
+        return 2
     print(f"files\t{counts.get('code', 0)} code\t{counts.get('doc', 0) + counts.get('bin', 0)} documents\t"
           f"{counts.get('skip', 0)} waiting for setup\t{meta.get('pending', 0)} documents waiting to be converted")
     print(f"symbols\t{nodes}\tedges\t{edges.get('EXTRACTED', 0)} extracted\t{edges.get('INFERRED', 0)} inferred")

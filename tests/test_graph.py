@@ -331,3 +331,25 @@ def test_louvain_keeps_a_file_without_edges():
     spec.loader.exec_module(graph)
     part = graph.louvain({"a": {"b": 3}, "b": {"a": 3}, "c": {"d": 1}, "d": {"c": 1}, "e": {}})
     assert part["a"] == part["b"] and part["c"] == part["d"] and part["a"] != part["c"] and "e" in part, part
+
+
+def test_status_says_the_first_index_is_still_being_built():
+    spec = importlib.util.spec_from_file_location("graph_under_test_status", GRAPH)
+    graph = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(graph)
+    root, env = checkout()
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        graph.connect(root).close()
+        lock = graph.db_path(root).with_suffix(".lock")
+        lock.touch()
+        code, out = run(root, env, "status")
+        assert code == 2 and "building" in out, out
+        lock.unlink()
+        code, out = run(root, env, "status")
+        assert code == 2 and "not built yet" in out, out
+        run(root, env, "find", "price")
+        code, out = run(root, env, "status")
+        assert code == 0 and "6 code" in out, out
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
