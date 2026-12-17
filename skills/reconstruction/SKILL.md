@@ -47,7 +47,7 @@ Write it to `docs/core/units.json`:
    "contracts": ["src/stt/schema.json"], "tests": ["tests/test_stt.py"], "checks": ["ruff check src/stt"]}},
  "legacy": ["old/"], "data": ["weights/stt/ (untracked)"], "outside": ["scheduled task nightly-eval runs tools/eval.py"]}
 ```
-A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`.
+A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`, and code the project did not write is a unit of its own. `legacy` lists what is already superseded; it is a key, not a folder name.
 
 Run `R ledger <root>` until it prints `UNCLAIMED 0`, `EMPTY 0` and `MISSING 0`: every file belongs to a unit or to legacy, every pattern matches something, every listed contract and test exists.
 
@@ -57,44 +57,46 @@ Show the user the ledger as a table, one row per unit with its counts of entry p
 
 ## 3. Target
 
-Design it as if the repository were new, then compare:
+Design it as if the repository were new, for this project's domain, languages, consumers and direction, then compare. No folder name is fixed in advance: every name, including the folders for shared formats, tools, documents, superseded code and outside code, is chosen for this project. Prefer the names its languages, frameworks and team already use, and never a name a tool of the project owns (Go and PHP rewrite `vendor/`, for example).
 
-1. One module per unit: one folder with its code, contract files, tests, requirements and a short README (what it does, how to run it, its contract files). Modules that import each other both ways merge; helpers several modules share become one common layer.
-2. One bundle per consumer (device app, back end, batch, tools) plus `shared/` for the formats between them. Bundles never import each other. Training, experiments and tools sit outside modules and import them, never the reverse. Data and weights live outside the source tree with a manifest in the module.
+1. One module per unit: one folder with its code, contract files, tests, requirements and a short README. Modules that import each other both ways merge; helpers several modules share become one common layer.
+2. Group modules by domain or product, then by consumer where it helps (device app, back end, batch). Groups never import each other except through the shared formats between them. Training, experiments and tools sit outside modules and import them, never the reverse. Data and weights live outside the source tree with a manifest in the module.
 3. Dependencies point one way: no folder cycles, a clear entry per module, each module testable alone.
-4. Everything superseded goes to one `legacy/` with a line on what replaced it. Each deletion needs its own yes.
-5. A senior developer new to the project grasps the tree in 30 minutes from the folder names, `docs/core/structure.md` and the module READMEs:
-   - At most 8 top-level folders and only the standard root files. Every module's code sits within 3 levels of the root.
-   - Folder names say what the code does for the product. No `utils`, `misc`, `common2`, `new`, `old`, `tmp`, `v2` or `final` outside `shared/` and `legacy/`.
-   - Every module has the same skeleton (README, contract files, tests, one entry file named the same way), so learning one module teaches all of them.
-   - `structure.md` reads in 10 minutes: at most 150 lines, one line per folder down to module level, where to start reading, and a table of unit, module, entry, contract and tests.
-   - A module README reads in 2 minutes: at most 40 lines under the same headings everywhere (what it does, how to run it, contract, tests, what it may import).
+4. Superseded code goes to one folder for it, with a line on what replaced it. Each deletion needs its own yes.
+5. Code the project did not write (a copied repository, a vendored library) goes to one folder for it, apart from the modules, with its source, version and any local patches in that folder's README. The rules below skip it.
+6. A senior developer new to the project grasps the map in 30 minutes: `structure.md` in about 5 minutes, two or three group READMEs in about 15, and the rest locating modules from their READMEs. So:
+   - At most 10 domain or product folders at the top, plus the role folders this project needs (shared formats, tools, documents, superseded, outside code), at most 14 in all, and only the standard root files.
+   - Every module root sits within 3 levels of the root. Inside a module, the language's or framework's own layout (Kotlin packages, web routes) is kept and not counted.
+   - At most 12 modules in a group; past that, one more grouping level, still within 3 levels.
+   - Group and module names say what the code does for the product. Names that say nothing (`utils`, `misc`, `new`, `old`, `tmp`, `v2`, `final`, and the like) are not used at group or module level; inside a module the language's conventions decide.
+   - Every module has the same skeleton (README, contract files, tests, an entry file named the same way across modules), so learning one module teaches all of them.
 
-Show the tree with one line per folder, the move of every ledger unit (the ledger is the checklist: a unit with no line here is a gap), changes beyond moves, the deletions, the phases and the risks. Wait for the user's yes.
+Show the tree down to module roots, the move of every ledger unit (the ledger is the checklist: a unit with no line here is a gap), the names chosen for the role folders and why, changes beyond moves, the deletions, the phases and the risks. Wait for the user's yes.
 
 ## 4. Move, in phases
 
-Shared formats first, then common layers, then modules from the most depended on. Write `contracts/modules.json` (the import rules `M` reads) in the first phase and keep it current. For each phase:
+Shared formats first, then common layers, then modules from the most depended on. Write the import rules `M` reads (`--rules <file>`; its default path need not be used) in the first phase and keep them current. For each phase:
 
 1. Write `moves.json`, run `R plan <root> moves.json` and fix every error.
 2. `R apply <root> moves.json`. It moves files and rewrites imports, links, path strings and the `docs/core/core.json` sources. Fix every `manual` line, then every `fragile` one: replace `sys.path` hacks and `parents[N]` chains with real imports or one configured root. Edit the `units.json` patterns the rewrite could not follow, such as globs.
 3. The phase's `.gitignore` lines move with their paths.
-4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX` and `NO-TEST` at 0 and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; `M imports <root>` at 0; `M copytest <root> <module> --venv` OK for each module moved; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
+4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX` and `NO-TEST` at 0 and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; `M imports <root> --rules <file>` at 0; `M copytest <root> <module> --rules <file> --venv` OK for each module moved; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
 
 Code whose logic changed, and new code, gets a test that imports it and fails if it breaks.
 
 ## 5. Every unit, at the end
 
-For each ledger unit: its entry points start, `M contracts <root>` reads OK, its tests and checks match or beat the baseline, and no old path is mentioned outside `legacy/`. Where a consumer is another team, write `contracts/README.md` for outside readers, with no internal version names, run history, server paths or account names.
+For each ledger unit: its entry points start, `M contracts <root> --rules <file>` reads OK, its tests and checks match or beat the baseline, and no old path is mentioned outside the superseded folder. Where a consumer is another team, write a contract document for outside readers where they will look for it, with no internal version names, run history, server paths or account names.
 
 ## 6. Development documents
 
-Code carries no explanations, so the documents must be current:
-1. `docs/core/structure.md`: the tree with one line per folder, where each kind of new file goes, how to run things and the rules (what must not import what). True now, no history. Name it in `docs/core/README.md`.
-2. `docs/core/structure.json` and `tests/test_structure.py` (copy `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/test_structure.py`). Plant one violation of each rule, see the test fail, remove it. A rule that cannot fail is removed or marked not enforced. `layers` reads Python imports only; write other languages' bans as `forbid` patterns.
-3. The module READMEs from section 3, and the comment content moved out of the code.
-4. Add `structure.md` and `units.json` to the `docs` list in `core.json` with empty `sources`.
-5. Cold read, the 30-minute check: give a fresh subagent only the folder tree down to module level, `structure.md` and the module READMEs, never the code or this conversation. Ask where 10 ledger units picked at random have their entry, contract and tests, plus three questions a newcomer asks first: where a new feature of the commonest kind goes, what one module may import, and how to run the whole test suite. Check every answer against the ledger. A wrong or hesitant answer is a naming or document fault: fix the name or the document, not the question, and ask a fresh subagent again until all answers are right. Write the top-level list into `structure.json` as its `top` rule.
+Code carries no explanations, so the documents must be current. Three layers, each short enough to stay true:
+1. `docs/core/structure.md`, at most 80 lines (the compass limit): two or three lines per group, the role folders and their names, the dependency direction between groups, where each kind of new file goes, and how to run things. True now, no history. Name it in `docs/core/README.md` and add it to the `docs` list in `core.json` with empty `sources`.
+2. A README per group, at most 80 lines: its modules in a table (module, entry, contract, tests) and the dependency direction inside it.
+3. A README per module, at most 60 lines, under the same headings everywhere: what it does, how to run it, contract, tests, what it may import. The content of comments taken out of the code goes here or to `docs/core`.
+4. `docs/core/units.json` stays the complete machine list behind these; it is data, not a document, so it is not listed in `core.json`.
+5. `docs/core/structure.json` and `tests/test_structure.py` (copy `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/test_structure.py`), with the top-level list as the `top` rule. Plant one violation of each rule, see the test fail, remove it. A rule that cannot fail is removed or marked not enforced. `layers` reads Python imports only; write other languages' bans as `forbid` patterns.
+6. Cold read, the 30-minute check: give a fresh subagent only the tree down to module roots, `structure.md`, the group READMEs and the module READMEs, never the code or this conversation. Ask where 12 ledger units picked at random, at least one per group, have their entry, contract and tests, plus three questions a newcomer asks first: where a new feature of the commonest kind goes, what one module may import, and how to run the whole test suite. Check every answer against the ledger. A wrong or hesitant answer is a naming or document fault: fix the name or the document, not the question, and ask a fresh subagent again until all answers are right.
 
 ## 7. Goals and core documents
 
