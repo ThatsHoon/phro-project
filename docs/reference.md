@@ -24,7 +24,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 ```
 phro-project/
-  README.md, README.ko.md      the overview, in English and Korean
+  README.md                    the overview
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
   agents/uiux-walker.md        the browser walk of upgrade-uiux, with only the tools a walk needs

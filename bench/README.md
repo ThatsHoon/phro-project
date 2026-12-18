@@ -45,6 +45,7 @@ Outside sources used on 2026-12-18:
 PHRO_BENCH_OUT=<folder> PHRO_BENCH_VENDOR=<folder> bash bench/run.sh <skill> <runs> <max_cost_per_arm> [allow-tools...]
 CASE=<glob> ...                      only the matching cases
 python bench/build.py score <skill> <run_dir> [out.json]   score a finished run again
+python bench/fair.py <runs dir>                          score each suite's graders by class: common, pairwise, method-specific
 ```
 
 Runs land in `$PHRO_BENCH_OUT/runs/<skill>-<UTC time>/`: one result JSON, HTML report and log per arm, and `score.tsv` (per arm and case: grader pass rate, fired rate, turns, tokens, cost at API prices). The worker is Opus and the judge Sonnet. On a Claude Code logged in to claude.ai the runs come out of the subscription's usage.

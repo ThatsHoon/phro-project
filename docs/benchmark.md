@@ -6,15 +6,15 @@ The seven main skills measured against outside plugins that do the same job, on 
 
 | Skill | Compared with | Result | Where phro is ahead | Where it is not |
 |---|---|---|---|---|
-| grill | mattpocock grilling, superpowers brainstorming, no skill | **Ahead**: 0.99 against 0.93, 0.82, 0.83 | A recommended answer on every question; rounds kept to a readable size; the questions left for later named with their risk | The other arms were not run again after the fix that raised it from 0.97 |
-| lean | ponytail, karpathy-guidelines, caveman, no rules | **Ahead**: 0.78 against 0.73, 0.66, 0.66, 0.70 | Leaves a test behind after a fix (3 of 3 runs; no rules 0 of 3) | Answer-first and brevity graders: 0 for every arm, lean included |
-| reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead on the plan, tied on the move**: 1.00 against 0.94, 0.91; moving a real repository, 6.3 of 7 graders against 6.7 and 6.3 | A concrete target layout every run; 9 to 26 new tests pinning behaviour before a move | Costs most: 3 times no skill's cost and time on the move, for no gain on its graders |
-| design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied**: 1.00 on both cases, as were skill-creator, plugin-dev and no skill; on 24 overlapping skills, the new skill fired on 0.78 of its requests against 0.79 for no skill | | No measured gain over the model alone; 1.8 times no skill's cost on the hard case; its own firing check could not run there |
-| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Ahead on a live app, behind on static pages**: 30.5 of 40 planted problems against 26.5, 26.5, 23.5; static 0.94 against 0.94, 0.96, 0.98 | In a running app: 4 more problems than either other skill, from states and motion its guides name | Visual-consistency problems no guide named; on static pages, an image left without a reserved size |
+| grill | mattpocock grilling, superpowers brainstorming, no skill | **Tied on the common graders, ahead on recommendations**: 1.00 against mattpocock 1.00, no skill 0.97, brainstorming 0.96; a recommended answer on every question 1.00 against mattpocock 0.78 | Every deferred branch carries its risk and a lean; rounds of 5 questions or fewer (its own method, not scored) | |
+| lean | ponytail, karpathy-guidelines, caveman, no rules | **Tied on the task, ahead on code discipline**: task graders 1.00 for phro, ponytail and karpathy, caveman 0.97, no rules 0.93; among the arms that instruct minimal code, 1.00 against ponytail 0.83, karpathy 0.54 (no rules 0.67) | Leaves a test behind after a fix; no extra module or loop | |
+| reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead on the move**: moving a real repository, 7.0 of 7 graders in all 3 runs against 6.7 and 6.3; the plan case 1.00 for all | A concrete target layout every run; tests pinning behaviour before a move; every path its documents name exists after it | Costs most: about 3 times the others' cost and time on the move |
+| design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied on firing, ahead on the rest**: on 24 overlapping skills the new skill's firing score 0.81 against 0.82 to 0.83, within one run's swing; one new skill, neighbours unharmed, joined to release and listing size 0.75 against 0.50 to 0.58 | Joins the new skill to its neighbour and keeps the listing small | Firing on unseen requests is no better than the model alone |
+| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Ahead on a live app, tied at the ceiling on static pages**: 30.5 of 40 planted problems against 26.5, 26.5, 23.5; static 0.99 against no skill 1.00, ui-ux-pro-max 0.96, frontend-design 0.94 | In a running app: 4 more problems than either other skill, from states and motion its guides name | Visual-consistency problems no guide named |
 | graph | graphify, gortex, grep | **Ahead on code and on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens; 20 unseen document queries: first 10 (grep 8), in the first five 18 (grep 15) | A document that describes code ranks under that code: 2 of 20 document queries missed the first five |
 | reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.89 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 1.6 to 1.9 times the pick's tokens, for the picture the pick drops |
 
-"Ahead" means the highest mean pass rate of the graders on these cases, not proof of a better skill in general: each suite has 1 to 5 cases and 2 or 3 runs per case. A difference of one grader in one case moves a score by about 0.03 to 0.10.
+Scores count only graders that any arm could pass by doing the task well; graders written from one skill's own method moved to the capability tables in [benchmark-design.md](benchmark-design.md), which also lists where a harder common case is still needed. "Ahead" means the highest mean pass rate of those graders on these cases, not proof of a better skill in general: each suite has 1 to 5 cases and 2 or 3 runs per case. A difference of one grader in one case moves a score by about 0.03 to 0.10.
 
 ## How it was measured
 
@@ -128,7 +128,7 @@ A plugin of 24 skills whose descriptions overlap (weekly-report, release, change
 - The target misses are requests on which Haiku called no skill at all, the same for every arm: two requests phrased as a summary ("Summarize the user-visible features and fixes that shipped since v2.3", "v2.3.0 이후로 고객 입장에서 달라진 점 정리해줘") started it 0 and 2 times in 50 calls across all results.
 - One call per request first showed phro alone harming no neighbour (every other arm lost one). Over five calls that was noise: the lost request (a launch announcement) went to its skill in 27 of 50 calls after the changes and in 1 of 5 before. No arm lost a neighbour request on a majority of calls, except superpowers in one run.
 - Every arm grew the skill listing past the limit of 15% (8,870 characters against 7,713): phro to 9,091 and 9,152, the others to 9,082 to 9,961.
-- The arms could run `python`, `git` and `node` but not `claude`, so none could run a firing check of its own; each tried. design's measuring step, the part meant to set it apart, did not run here.
+- design's own firing check did run: phro measured 22 of 22 on the log's requests and 6 of 6 on requests held back while writing (Sonnet, stub bodies); no skill measured 11 of 12, then 14 of 14, on the log with Haiku. On requests neither had seen, both fired on about 0.78. A check on the prompts the description was written from, or on another model than the one that will choose, overstates firing.
 - phro cost 1.8 times no skill.
 
 ## upgrade-uiux
@@ -219,6 +219,15 @@ The November bench picked, per format, the best route among about eleven engines
 - Over the whole corpus, 311 of 338 documents convert. Of the rest, 7 are files that no longer exist on this machine, one is an encrypted IRM pdf that is refused as it should be, and the others are refused or empty by design (password-protected or near-empty test files).
 - The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
 - Two scorer faults were fixed in the bench copy before these numbers: tables written without outer pipes were not parsed, and the token counter priced them as prose.
+
+## Remeasure at 3 runs (2026-12-18)
+
+Every scoreboard row above for grill, lean, reconstruction, design and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
+
+- Skill changes measured here: grill names each deferred branch with its risk and lean; reconstruction checks that every path its documents name exists; design describes a skill by the shapes users ask in; upgrade-uiux reserves an image's box even when the file is not there to measure (static image-size 0 of 3 before, 3 of 3 after).
+- Grader faults fixed for every arm alike: two grill gap graders that demanded a deferred question be asked now; the lean brevity cap; reconstruction's test-path count that took in-memory paths; four upgrade-uiux patterns that failed a fix whose comment named the old value; the eval sandbox, which kept every arm from reading its own skill files until reads of the arm folder were allowed.
+- One open grader limit: upgrade-uiux's `overall` judge sees only the result file, not the original, so "clearly better" splits its votes; shown both files, the same judge passed phro's failed run 3 of 3.
+
 
 ## Limits
 

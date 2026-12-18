@@ -404,9 +404,12 @@ def cmd_summary(a):
         (select count(*) from edge e where e.src = n.id),
         (select count(*) from edge e join node m on m.id = e.src where e.dst = n.id and m.kind = 'eval')
         from node n where n.kind = 'skill' order by n.id"""
+    listed = 0
     for row in db.execute(query):
         extra = "\t%d\t%d" % used(row[0].split(":", 1)[1]) if used else ""
         print("\t".join(map(str, row)) + extra)
+        listed += row[1]
+    print(f"listing_tok\t{listed}")
     if used:
         kinds = dict(db.execute("select id, kind from node"))
         print("reference\treads")

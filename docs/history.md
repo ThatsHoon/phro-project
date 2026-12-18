@@ -1,6 +1,6 @@
 # History
 
-How each part of this plugin was built: its goal, which ideas came from where and how they were combined, what measuring changed, the key decisions and the dates. The seven main skills come first, each with an idea-lineage table; how they compare with outside plugins on the same tasks is in [benchmark.md](benchmark.md). Then come the other skills, the skills removed or merged, and the features that are not skills.
+How each part of this plugin was built: its goal, which ideas came from where and how they were combined, what measuring changed, the key decisions and the dates. The seven main skills come first, each with an idea-lineage table; how they compare with outside plugins on the same tasks is in [benchmark.md](benchmark.md). From 2026-12-18 a score counts only graders any arm could pass by doing the task well; graders written from one skill's own method became capability tables ([benchmark-design.md](benchmark-design.md)). A score must also be independent: raising it never costs any skill a strength it has by design, so phro is expected at or above every arm on every scored metric, and a gap is a fault to fix. Measured at 3 runs per arm. Then come the other skills, the skills removed or merged, and the features that are not skills.
 
 Condensed from the design specs, implementation plans and handoff notes written from November to December 2026; the working notes are kept outside the repository. A section marked "from commit history" had no spec and is rebuilt from its SKILL.md, README section and commit messages. Dates are commit dates. Plugin versions are quoted only where a commit message names one.
 
@@ -51,7 +51,8 @@ What sets the combination apart from the general skill builders: skill-creator a
 
 **Added / changed**
 Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05. Joins with the project's other skills 2026-12-18. The same day step 3 looks in the project's code through the code graph, step 7b names this plugin's own parts as the usual partners, and steps 5b and 10's script rules moved to `references/mistake.md` and `references/build.md`, read only when they apply.
-- 2026-12-18, hard benchmark case (a release-notes skill added to a plugin of 24 overlapping skills, 36 held-out requests sent five times each to Haiku, `bench/hard/README.md`). Tied with no skill: the new skill fired on 0.78 of its requests against 0.79, no arm let a neighbour request fall to it, and every arm, phro included, grew the listing past 15% by adding boundary lines to neighbours. One call per request had shown phro alone sparing every neighbour; five calls showed that was noise. The arms could not run `claude`, so design's own firing check, the step meant to set it apart, never ran; the next case should allow it. No rule was changed from this case.
+- 2026-12-18, hard benchmark case (a release-notes skill added to a plugin of 24 overlapping skills, 36 held-out requests sent five times each to Haiku, `bench/hard/README.md`). Tied with no skill: the new skill fired on 0.78 of its requests against 0.79, no arm let a neighbour request fall to it, and every arm, phro included, grew the listing past 15% by adding boundary lines to neighbours. One call per request had shown phro alone sparing every neighbour; five calls showed that was noise. design's own firing check ran and reported 22 of 22 on the log's requests and 6 of 6 held back (Sonnet, stub bodies); unseen requests on Haiku gave 0.78, the same as no skill's 0.79.
+- 2026-12-18, 3-run remeasure. The route table's "miss, no skill" row now names the summary or question shape in the user's verb, and step 9's description covers the shapes users ask in (write, summarize, 정리, list what changed). A Haiku probe moved "what changed for customers since v2.3.0" from 0 of 3 to 3 of 3 with no neighbour taken. On the hard case firing stays level with no skill (0.81 against 0.83, within a run's swing), and the other outcome checks lead, 0.75 against 0.50 to 0.58.
 
 ---
 
@@ -88,6 +89,7 @@ The two outside skills measured against it: grilling (the parent) and superpower
 
 **Added / changed**
 Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05. `docs/core` and the code graph read before a round 2026-12-18, so a settled decision is not asked again. Benchmark the same day (see benchmark.md): when the tree file could not be written, 4 of 6 runs ended on the write failure instead of asking; the skill now asks the round anyway. `Later:` line the same day, after its weak spot: a gap cut from a round by the 5-question cap now shows with its risk before its round comes (score 0.97 to 0.99, phro arm only).
+- 2026-12-18, independence fix. Two gap graders demanded a deferred question be asked now, which the 5-question cap forbids by design; they now pass a gap listed for a later round. Each `Later:` item now carries its risk and the answer it leans to. Common score 1.00, tied with mattpocock; a recommended answer on every question 1.00 against 0.78.
 
 ---
 
@@ -125,6 +127,7 @@ The outside rulesets measured against it: ponytail (its parent), karpathy-guidel
 
 **Added / changed**
 Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18. Self-limiting rules loosened 2026-12-18 on the owner's word, after research on long-running agents: the whole request is delivered instead of a minimal version, every problem a user would hit is reported instead of one topic, a brief's bar is a minimum and risks outside it are reported, a list asked for in full is never cut, and a reason the code cannot show goes to a README or the docs. Not yet measured with and without lean. Typed only from 2026-12-18: its description cost every session, and the switch never needed the skill, since the prompt hook handles it. Measured with and without lean the same day (see benchmark.md). Every arm, lean included, opened a why-question with the missing record before the answer; rewording the answer-first rule left that at 0 of 3, so the wording was reverted.
+- 2026-12-18. The brevity grader (a length cap) was removed: a cap fights the rule to report every problem, so it is not an independent metric. Task graders 1.00, tied; code discipline 1.00 against ponytail 0.83.
 
 ---
 
@@ -169,6 +172,7 @@ The outside skill measured against it: mattpocock improve-codebase-architecture,
 **Added / changed**
 Added 2026-12-17, replacing restructure and modularize (0.36.0).
 - 2026-12-18, from the hard benchmark case (an order service moved with its tests kept green, `bench/hard/reconstruction`). Every arm kept the tests; phro cost about three times as much and was not ahead. Two of its misses became rules. The target now merges copies of one piece of logic that give different results into the copy the project meant, found from its changelog, commits and tests, and names the merge as a behaviour change; one run had kept all three rounding variants under new names, so the bug stayed. And `modularize.py alone` imports each Python module of a package by itself in a fresh process: a cycle that works only in one import order passed the folder-level `imports` check in one run. It runs in the baseline and is a phase gate.
+- 2026-12-18. Section 6 checks that every path the documents name exists (`R map` lists no `dangling` line in a file the reconstruction wrote), after the hard case caught a README naming a moved file. The test-path grader stopped counting in-memory probe paths. Moving the 70-file repository: 7 of 7 graders in all 3 runs, against 6.7 and 6.3.
 
 ---
 
@@ -225,6 +229,7 @@ Added 2026-12-05.
   - **Speed.** On a 15,000-node page, audit takes 2.1 s and a snapshot 0.6 s. Before rects and styles were read once per pass, audit took 2.9 s.
 - 2026-12-18: `agents/uiux-walker.md`. The walk's first turn read about 70.5k tokens before opening a file, in all four measured runs: the tools and instructions of a general-purpose agent, read again on every turn and more than half of each turn's context. An agent limited to file, shell and browser tools started at 5.4k on the same empty task. The handoff now spawns `<plugin>:uiux-walker` and falls back to `general-purpose` when the Agent tool does not know it. Its effect on a whole walk is not measured yet: a plugin agent loads at session start, so the comparison waits for a reload.
 - 2026-12-18, from the hard benchmark case (a four-page app with 40 planted problems, half only in a state, `bench/hard/README.md`). Given the URL only, the skill found 30.5 of 40 against 23.5 for no skill and 26.5 for the two other skills; with the source folder too, every arm found nearly all of them by reading code, so the source is left out of that case. The walker agent used 43% fewer tokens than a general agent and found 3.5 fewer. The misses no other arm had were consistency problems (one date written several ways, a selected chip that barely differs, a cut name with no way to read it), which no guide item names; `explore.md` gained a Consistency pass for them. It is not measured, since the case that found them is no longer unseen.
+- 2026-12-18. The layout guide reserves an image's box when width, height and aspect-ratio are missing, and when the file is not there to measure it uses the layout width and the ratio its use implies, named as an assumption. The 3-run remeasure first showed the eval sandbox refusing the skill's own guide files and four patterns failing fixes whose comments named the old value; both were fixed for every arm. Static pages 0.99 against no skill 1.00, at the ceiling; image-size 0 of 3 before the rule, 3 of 3 after.
 
 ---
 

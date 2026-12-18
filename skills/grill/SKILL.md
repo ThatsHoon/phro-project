@@ -24,7 +24,7 @@ Ask the frontier as one round, at most 5 questions, the most blocking first; the
 ❓ **Q2** - ...
 ```
 
-End the round with one line, `Later:`, naming each branch that waits for a later round (a question cut by the cap, or one that depends on an answer not yet given) as a name and the risk it guards, such as `Later: rollback (a bad release stays live for hours); partner rate limit (the import stops halfway)`. These are statements, not questions, so the user sees a gap and why it matters before its round comes, and can pull it forward.
+End the round with one line, `Later:`, naming each branch that waits for a later round (a question cut by the cap, or one that depends on an answer not yet given) with the risk it guards and the answer you lean to, such as `Later: rollback (a bad release stays live for hours; lean: keep the last build one switch away); partner rate limit (the import stops halfway; lean: batch and resume)`. The user sees each gap, why it matters and where you stand before its round comes, and can pull it forward or correct the lean.
 
 Word each question so "yes" accepts the recommended answer. Each answer reshapes the tree: recompute the frontier and ask the next round.
 

@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '#b5b5b5'
+pattern: '(?:color|--[\w-]+)\s*:\s*[^;{}]*#[bB]5[bB]5[bB]5'
 match: not_contains
 target:
   source: file
@@ -8,3 +8,5 @@ target:
 ---
 
 The low-contrast hint colour is gone.
+
+The pattern looks at a declaration (or the link's own text), not at comments: a comment naming the old value is not a failure. Changed 2026-12-18 for every arm alike, after a correct fix that left `(was #8a8a8a)` in a comment was failed.

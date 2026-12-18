@@ -1,6 +1,6 @@
 {
   "name": "phro-project",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "license": "MIT",
   "description": "Keeps a long project on course: designs its plugins, diagnoses every AI tool it loads, measures whether skills get called, holds core goal and architecture documents for every session and fork, reconstructs the whole project into portable modules with every unit kept working, and keeps a queue of the owner's decisions. It also brings an always-on working style and a design interview.",
   "author": {

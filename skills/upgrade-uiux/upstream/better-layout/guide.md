@@ -77,6 +77,7 @@ Never park a critical action where resizing, zoom or scrolling clips it. Keep it
 | `grid-template-columns: … 1fr` on a track holding long text or a wide table | `minmax(0, 1fr)` |
 | `text-overflow: ellipsis`, `truncate` or `overflow-wrap` on a flex child with no `min-width: 0` | `min-width: 0` on the flex child |
 | `border-radius: 50%`, `rounded-full` or an `<svg>` on a flex child with no `flex-shrink: 0` | `flex-shrink: 0` on the flex item |
+| `<img>`, `<video>` or `<iframe>` with no `width` and `height` attributes and no `aspect-ratio` | Set `width` and `height` from the file's real size (CSS `height: auto` keeps it responsive), or `aspect-ratio`, so the box is reserved before the file loads and nothing below it jumps. When the file is not there to measure, still reserve the box: the width the layout gives it and the ratio its use implies (a chart 16 / 9, an avatar 1 / 1), named as an assumption in the report |
 | `width: 100vw` | `width: 100%`; `100vw` includes the scrollbar and scrolls horizontally on desktop |
 | `height: 100vh` on a full-height mobile pane | `100dvh` tracks the toolbar. The on-screen keyboard resizes only the visual viewport, so keep the bottom action in stable chrome |
 | `height:` with a fixed length on a box holding text | `min-height`, or `max-height` with `overflow-y: auto` |

@@ -34,7 +34,7 @@ project.py tally <run>/result.json --cases cases.json
 
 `--cases` scores cases marked `"split": "test"` apart from the rest. They were kept from whoever wrote the description, so a clearly lower score there means the description was fitted to its cases.
 
-Always pass `--no-publish`. Pin the model, since firing rates differ widely between models. The cost ceiling is only checked before each run starts, so with `-j 4` spend can pass it by several runs: set it below what the user approved.
+Always pass `--no-publish`. Pin the model to the one that will choose in real use: the model this project's sessions run on, read from its settings or asked once. When the plugin is meant for other people, also run the smallest model it should work on. Firing rates differ widely between models, so a rate on any other model is a stand-in in the report. The number you report comes from `--runs 3`. The cost ceiling is only checked before each run starts, so with `-j 4` spend can pass it by several runs: set it below what the user approved.
 
 `unresolved` runs ended abnormally with no skill called yet. They are not misses. Each such `miss` line names the kind (`turn_limit`, `timeout`, `api_error`, `other`), and one `rerun` line per kind says what to do: a higher `--max-turns`, one more try, a rerun as is, or reading the error first. Rerun them before drawing a conclusion.
 
@@ -42,8 +42,8 @@ One run per case moves a rate by a whole case, so a difference of one or two cas
 
 | Result | Next step |
 |---|---|
-| miss, another skill took it | Read both descriptions. Fix the overlap or merge the skills |
-| miss, no skill | Sharpen the description first. Then `paths` for a skill tied to certain files. A hook only after those fail on a rerun |
+| miss, another skill took it | Read both descriptions. Fix the overlap or merge the skills. This is the only case that justifies editing the other skill's description |
+| miss, no skill | Read the prompt's shape. A request phrased as a summary or a question ("summarize what changed since 2.3", "정리해줘") reads as a one-step answer, and a description built from nouns does not claim it. Name that shape in the description with the user's own verb ("also when someone asks to summarize or 정리 what changed for users since a version"); in one measurement this moved such a request from 0 of 3 to 3 of 3 and took no neighbour's request. Then `paths` for a skill tied to certain files, then a standing rule at a step the model can see. A hook only after those fail on a rerun |
 | false fire | Narrow the description |
 | all pass | Stop. Add nothing |
 

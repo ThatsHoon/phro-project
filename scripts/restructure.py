@@ -112,7 +112,7 @@ class Scan:
         self.also = [Path(a).expanduser().resolve() for a in also]
         check_also(self.root, self.also)
         self.files, self.dirs, self.bulk = {}, set(), {}
-        self.edges, self.fragile, self.undecodable = [], [], []
+        self.edges, self.fragile, self.undecodable, self.dangling = [], [], [], []
         self.suffix = collections.defaultdict(list)
         self.mains = set()
         self.logic = {}
@@ -231,6 +231,10 @@ class Scan:
             if hit:
                 self.edge(src, hit[0], hit[1], number, start, end, raw, hit[2])
                 taken.append((start, end))
+            elif Path(src).suffix.lower() in DOC and "/" in raw and "." in raw.rsplit("/", 1)[-1] and not any(c.isspace() for c in raw) and not re.match(r"[A-Za-z]:|/", raw):
+                taken.append((start, end))
+                if f"{src}:{number}\t{raw}" not in self.dangling[-3:]:
+                    self.dangling.append(f"{src}:{number}\t{raw}")
 
         for found in QUOTED.finditer(masked):
             consider(found.start(2), found.end(2))
@@ -375,6 +379,7 @@ def smells(scan):
             out["archive-at-root"].append(rel)
     for rel in scan.undecodable:
         out["not-utf8"].append(rel)
+    out["dangling"].extend(scan.dangling)
     return out
 
 

@@ -309,8 +309,8 @@ def _test_path_candidates(source):
         if isinstance(node, ast.Call):
             func = node.func
             label = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-            if label in ("join", "Path", "joinpath"):
-                for arg in node.args:
+            if label in ("join", "Path", "joinpath", "open"):
+                for arg in (node.args[:1] if label == "open" else node.args):
                     parts.extend(pieces(arg))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             parts = pieces(node)
@@ -319,8 +319,6 @@ def _test_path_candidates(source):
             found.append("/".join(parts))
         elif len(parts) == 1 and isinstance(node, ast.Call):
             found.append(parts[0])
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(r"(?:[\w.-]+/)+[\w.-]+\.(?:%s)" % PATH_EXTENSIONS, node.value):
-            found.append(node.value)
     return found
 
 

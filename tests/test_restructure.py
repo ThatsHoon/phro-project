@@ -99,6 +99,13 @@ def demo():
         found = restructure.smells(scan)
         assert "docs/tool.py" in found["code-in-docs"] and "backup_old" in found["backup-folder"] and "unused.py" in found["orphan-code"]
         assert any("copy_of_helper" in row for row in found["duplicate"])
+        assert not found["dangling"], found["dangling"]
+        with tempfile.TemporaryDirectory() as other:
+            (Path(other) / "api").mkdir()
+            (Path(other) / "api/app.py").write_text("x = 1\n", encoding="utf-8")
+            (Path(other) / "api/README.md").write_text("Run `api/app.py` with `fixtures/gone.json`, not a path: `a/b c.d`.\n", encoding="utf-8")
+            gone = restructure.smells(restructure.Scan(Path(other), []))["dangling"]
+            assert gone == ["api/README.md:1\tfixtures/gone.json"], gone
         assert {"sys-path", "parents", "file-dir"} <= {row[1] for row in scan.fragile}
 
         original = fingerprint(root)

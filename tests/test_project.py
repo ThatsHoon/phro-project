@@ -195,6 +195,7 @@ def demo():
             return subprocess.run([sys.executable, "-I", "-X", "utf8", str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8").stdout
         said = cli("summary", str(proj))
         assert "skill:alpha" in said and "ghost" not in said, said
+        assert re.search(r"^listing_tok\t[1-9]\d*$", said, re.M), said
         assert cli("check", str(proj)).strip() == "FINDINGS\t0", "a routing case in the project's .claude counts as tested"
 
         cases = Path(d) / "cases.json"
