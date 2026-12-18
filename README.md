@@ -228,7 +228,7 @@ Fires only when you type it, and always on the whole project root. Long projects
 
 The import rules live in `contracts/modules.json`: `{"features": {"control/geo": ["shared"]}, "consumers": ["training", "examples", "tools"]}`. A feature imports itself and what its row lists; consumers may import features, never the reverse.
 
-### 7. Working style: `lean` and `grill`
+### 6. Working style: `lean` and `grill`
 
 `lean` is always on. A hook injects its rules from `skills/lean/SKILL.md`:
 

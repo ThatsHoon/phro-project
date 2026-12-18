@@ -318,7 +318,7 @@ def demo():
         (root / "docs/core/structure.json").write_text("{}\n", encoding="utf-8")
         readme = (root / "docs/core/README.md").read_text(encoding="utf-8") + "- `structure.md`\n"
         (root / "docs/core/README.md").write_text(readme, encoding="utf-8")
-        assert compass(root, "stamp").returncode == 0, "the rules step of the restructure skill leaves compass clean"
+        assert compass(root, "stamp").returncode == 0, "the documents step of the reconstruction skill leaves compass clean"
 
         assert tool(root, "undo", str(root), stamp, "--force").returncode == 0
         (root / "docs/core/structure.md").unlink()

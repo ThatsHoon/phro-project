@@ -25,7 +25,7 @@ These documents belong to one project. Use only the project at the given root: i
 | `architecture.md` | The whole system: its parts, how data moves between them, where each runs, then the design principles every part follows. A principle only one area follows goes in that area's document |
 | `features/<area>.md` | One per largest functional area: purpose, inputs and outputs, entry points, what is adopted now, the open problem |
 | `<name>.md` | A document the user asked for. Its `brief` in `core.json` records what they want it to hold |
-| `structure.md`, `units.json` | Folder rules and the unit ledger, written by the `reconstruction` skill |
+| `structure.md`, `structure.json`, `units.json` | Folder rules and the unit ledger, written by the `reconstruction` skill |
 | `core.json` | The list of documents and the sources each depends on |
 
 ## Writing rules
