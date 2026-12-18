@@ -38,7 +38,7 @@ In a project with this plugin, two sources come first. `docs/core` holds what wa
 
 ## The tree file
 
-Keep the tree in `grill-<topic>.md`, in the session scratchpad when the system prompt names one, else in the OS temp dir. It holds the settled decisions with their answers, the open questions, and the running fact lookups. Rewrite it after every round. Name its path in chat once. After a compaction, read it before asking the next round.
+Keep the tree in `grill-<topic>.md`, in the session scratchpad when the system prompt names one, else in the OS temp dir. It holds the settled decisions with their answers, the open questions, and the running fact lookups. Rewrite it after every round. Name its path in chat once. After a compaction, read it before asking the next round. If the file cannot be written, say so in one line and ask the round anyway: the round is the output, the file only protects it.
 
 ## Done
 
