@@ -10,7 +10,7 @@ Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`.
 
 ## 2. Run
 
-Every run costs money, about $0.13 per run with the skill and $0.08 without on Opus. State the estimate (cases x 3 runs x both arms, plus judge calls) and get a yes.
+Every run uses model time: subscription usage when Claude Code is logged in to claude.ai, API cost with a key; on Opus about $0.13 per run with the skill and $0.08 without at API prices. State the estimate (cases x 3 runs x both arms, plus judge calls) and get a yes.
 
 ```
 claude plugin eval "<copy>" --eval-dir evals/quality --case "<case glob>" --ablation with-without --runs 3 --no-publish --trust-plugin --keep-temp --model <model> --judge-model <contract's judge> --max-cost-usd <usd> -j 4 --json <out>/quality.json --report <out>/quality.html

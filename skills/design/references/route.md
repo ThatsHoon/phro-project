@@ -2,7 +2,7 @@
 
 Used by `design` step 11, and on its own when the user asks why a skill is not called. Report per skill: hits, false fires, and who took each miss. A pass rate with no confusion table cannot say what to fix.
 
-Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`. `<plugin>` is a plugin folder, or a project root, which means the skills in its `.claude`. Every model run costs money, about $0.15 per case at 55 skills on Opus. State the estimate (cases x runs x cost) and get a yes before any `claude plugin eval`.
+Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`. `<plugin>` is a plugin folder, or a project root, which means the skills in its `.claude`. Every model run uses model time: subscription usage when Claude Code is logged in to claude.ai, API cost with a key; about $0.15 per case at 55 skills on Opus at API prices. State the estimate (cases x runs x cost) and get a yes before any `claude plugin eval`.
 
 ## 1. Cases
 

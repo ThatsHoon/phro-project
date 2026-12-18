@@ -92,7 +92,9 @@ phro-project/
     once.py                    what a hook already said to a session, so a resume does not repeat it
     read.py, reader/           the document reader: a Read hook converts office, pdf and hwp files to Markdown; fetch for the web
   docs/
-    design-history.md          the goal and design process behind each skill and feature
+    history.md                 how each skill and feature was built: ideas, sources, measurements, decisions
+    benchmark.md               the main skills measured against outside plugins on the same tasks
+    design-history.md          in a project's copy, what design built there
   fixtures/
     midwork.jsonl              synthetic mid-task conversation that a routing run resumes
     make_midwork.py            regenerates it
@@ -259,7 +261,7 @@ No state lives in comments. A comment that records a shortcut, a limit or a skip
 
 `python -I -X utf8 scripts/lean.py stats <transcripts_dir> [--days N]` shows whether the answer rules hold: per arm (sessions that received lean and sessions that did not), the replies and the share with a visible list over 5 items or more than one question at the end. It counts and never prints text.
 
-The rules come from what pstack's design assumes about agents: they copy what they read, grade themselves on proxies, drift from the goal and keep adding what might help. So the rules keep stale text out of reach, ask for evidence a non-author can check, fix the finish line first, revert what a run did not prove, and settle facts by running something. [Design history](docs/design-history.md) keeps why each rule exists, with every other skill's goal and design.
+The rules come from what pstack's design assumes about agents: they copy what they read, grade themselves on proxies, drift from the goal and keep adding what might help. So the rules keep stale text out of reach, ask for evidence a non-author can check, fix the finish line first, revert what a run did not prove, and settle facts by running something. [History](docs/history.md) keeps why each rule exists, with every other skill's goal and design.
 
 `grill` interviews you about a plan in rounds of at most 5 numbered questions. Each question has a recommended answer and one line of reason. The design tree is kept in a file, so a compaction does not lose it.
 
