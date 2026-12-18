@@ -67,6 +67,7 @@ Take a request for a capability, or a mistake that keeps repeating, from start t
 - 2026-11-11 round: hook and MCP build references written from the official documentation; `check` flags unknown skill keys, unknown hook events, command hooks with no timeout and unpinned MCP servers; practices from three public skill and eval toolkits were read and the useful ones taken. Step 8b and `quality-test` came from the output-evals spec (see quality-test).
 - 2026-11-18, from the pstack study: step 5b places a repeated mistake by what enforces the fix (architecture, permission or hook, type or lint or test, written rule last), and a "scheduled run or loop" row with `references/runs.md` covers runs nobody watches (see Lessons from pstack).
 - 2026-12-05: design reads outside repositories by the repo-brief procedure before recommending an install.
+- 2026-12-18: the owner restated the purpose. design is a skill builder like the general skill-creator tools, and it lives inside the project so that a project-specific skill is designed together with its joins to the project's other skills. Step 7b now lists every part the new capability touches with the kind of join (feeds, fed, sequence, same moment, shared state), the point in real work and how often it comes up, proposes one join each (a handoff line, a standing rule naming the next skill, a shared script, an output format, a merge), and lets the user pick at most 5; each picked join gets firing cases with a control and a push to skip, and counts as verified only when the next skill fires after the earlier step in 2 of 3 runs without breaking the cases of a skill it edited. The same day the repo-brief steps it reads moved into `references/outside.md` when repo-brief left the plugin.
 
 **Key decisions**
 - Build only what the user asked for. If no one can name the real problem, recommend not building.
@@ -76,7 +77,7 @@ Take a request for a capability, or a mistake that keeps repeating, from start t
 - The final report separates Verified (run on the real thing), Stand-in (measured through a substitute such as stub bodies) and Not verified.
 
 **Added / changed**
-Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05.
+Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05. Joins with the project's other skills 2026-12-18.
 
 ---
 
@@ -268,7 +269,7 @@ Read one public repository so the user can decide at once whether to use it and 
 - Numbers a project reports about itself are marked as self-reported.
 
 **Added / changed**
-Added 2026-11-19. Reused by design 2026-12-05.
+Added 2026-11-19. Reused by design 2026-12-05. Moved out to its own plugin, phro-repo-brief, on 2026-12-18 at the owner's word; design keeps the reading and risk-signal steps in `skills/design/references/outside.md`.
 
 ---
 

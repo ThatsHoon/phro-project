@@ -223,8 +223,8 @@ def comment_rules():
 
 
 def design_reads_a_repository_as_repo_brief_does():
-    has_all("skills/design/SKILL.md", ("as sections 1 and 2 of `${CLAUDE_PLUGIN_ROOT}/skills/repo-brief/SKILL.md` say",))
-    has_all("skills/repo-brief/SKILL.md", ("## 1. Read", "## 2. Risk signals"))
+    has_all("skills/design/SKILL.md", ("as `${CLAUDE_PLUGIN_ROOT}/skills/design/references/outside.md` says",))
+    has_all("skills/design/references/outside.md", ("## Read", "## Risk signals"))
 
 
 def callers_from_the_graph():

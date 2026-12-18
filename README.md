@@ -33,7 +33,6 @@ Always-on cost, in every session of every project where the plugin is enabled:
 | 이 프로젝트에 능력을 더할 때 | "이 방식을 스킬로 만들고 앞으로 설계 때마다 호출해", "hwp 읽는 플러그인 찾아서 내장해", 또는 `/phro-project:design` |
 | 스킬이 안 불리는 것 같을 때 | `/phro-project:route-test`, 비용을 먼저 알려 줍니다 |
 | AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
-| 남의 레포가 쓸 만한지 볼 때 | `/phro-project:repo-brief <링크>`, 로컬 md 파일과 채팅 표로 정리합니다 |
 | UI·UX를 실제 화면에서 점검하고 고칠 때 | `/phro-project:upgrade-uiux`, 돌릴 스킬과 항목을 고르면 브라우저로 사용자처럼 걸어 보고 리포트·수정합니다 |
 
 제대로 돌면 이렇게 보입니다.
@@ -59,7 +58,6 @@ phro-project/
     update/SKILL.md            take a newer original into this project's copy, one way
     restructure/SKILL.md       reorganize a whole project
       references/test_structure.py   copied into the project: enforces its folder rules
-    repo-brief/SKILL.md        one GitHub repo read into a local Markdown brief and a chat table, typed only
     upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
       menu.md                  the choices asked on every call
       explore.md               how to walk, look and measure in the browser
@@ -108,7 +106,7 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure`, `repo-brief` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
 design -> build -> route-test -> use in real work -> diagnose-tools -> apply what you pick -> route-test
@@ -141,11 +139,11 @@ Say what the project should be able to do, and from when: "make this method a sk
    | MCP | It needs a connection or shared state that running a script cannot give |
 
 6. A project's skill goes in that project's copy of this plugin, never in the original, so no other project receives it and a sync cannot overwrite it. Updates flow one way, from the original into copies; nothing in a copy goes back.
-7. Write down the session token cost of a new skill and the descriptions it would overlap.
-8. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`.
+7. Write down the session token cost of a new skill and the descriptions it would overlap. Then design its joins with the project's other skills, scripts, hooks and standing rules: for each part it touches, the kind of join (it feeds this one, this one feeds it, one runs right after the other, both answer the same moment, both use the same file), the point in real work where that happens and how often. Each join gets one proposal, such as a handoff line in a body, a standing rule naming the next skill, a shared script, an output format the other reads, or a merge; you pick from at most 5, and a pair with no real point of contact gets none.
+8. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`. For each join you picked: a case where the earlier step happens and the next skill must fire, a control without the join, and one that pushes to skip it.
 9. Write the description last, in the words users really type.
 10. Build it if you asked for that, with its standing rule in the same step.
-11. Run `route-test` once you approve the cost, and report which existing cases broke. Until then it is reported as built and not measured.
+11. Run `route-test` once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
 
 ### 2. Measuring calls: `route-test`
 
