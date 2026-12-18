@@ -148,6 +148,12 @@ def demo():
         put(root, "tests/test_helper.py", "from core.shared import helper\n\nassert helper.g() == 41\n")
         tested = tool(root, "verify", str(root), stamp)
         assert tested.returncode == 0 and "logic-changed\tcore/shared/helper.py" in tested.stdout, tested.stdout
+        strong = text("tests/test_run.py")
+        put(root, "tests/test_run.py", strong.replace("assert f() == 42\n", "f()\n"))
+        weakened = tool(root, "verify", str(root), stamp)
+        assert weakened.returncode == 1 and "weaker-test\ttests/test_run.py\t1 checks, now 0" in weakened.stdout, weakened.stdout
+        assert "test-edited\ttests/test_run.py" in weakened.stdout, weakened.stdout
+        put(root, "tests/test_run.py", strong)
         put(root, "core/new_part.py", "X = 1\n")
         added = tool(root, "verify", str(root), stamp)
         assert added.returncode == 1 and "no-test\tcore/new_part.py" in added.stdout, added.stdout
@@ -364,7 +370,29 @@ def ledger_demo():
         units["units"]["run"]["entry"] = ["python run.py"]
         (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
         said = tool(root, "ledger", str(root))
+        assert said.returncode == 1 and "UNLISTED-CONTEXT\t1\n  docs/core/units.json" in said.stdout, "the core documents are agent text"
+        units["context"] = ["docs/core/"]
+        (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+        said = tool(root, "ledger", str(root))
         assert said.returncode == 0 and "unit\trun\tentry 1\tcontracts 1\ttests 2\tchecks 0" in said.stdout, said.stdout
+
+        put(root, "CLAUDE.md", "rules\n")
+        (root / ".claude/skills/x").mkdir(parents=True)
+        put(root, ".claude/skills/x/SKILL.md", "skill\n")
+        put(root, "vendored/lib/AGENTS.md", "theirs\n")
+        said = tool(root, "ledger", str(root))
+        assert "UNLISTED-CONTEXT\t2\n  .claude/skills/x/SKILL.md\n  CLAUDE.md" in said.stdout, said.stdout
+        memory = Path(tmp).parent / f"memory-{root.name}"
+        units["context"] += ["CLAUDE.md", ".claude/", memory.as_posix()]
+        (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+        said = tool(root, "ledger", str(root))
+        assert "UNCLAIMED\t0" in said.stdout and f"MISSING\t1\n  context\t{memory.as_posix()}" in said.stdout, said.stdout
+        memory.mkdir()
+        try:
+            said = tool(root, "ledger", str(root))
+        finally:
+            memory.rmdir()
+        assert said.returncode == 0 and "CONTEXT\t4" in said.stdout, said.stdout
     print("ledger ok")
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # reconstruction
 
-Output: a unit ledger the user confirms, an approved target, then that target in place on a branch with every unit still working, written folder rules, current development documents, a fresh code graph and a report.
+Output: a unit ledger the user confirms, an approved target, then that target in place on a branch with every unit still working, written folder rules, current development documents, an audited agent context, a fresh code graph and a report.
 
 First run `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/clone.py ensure <project root>` and do what it prints.
 
@@ -29,7 +29,7 @@ Scripts, which print paths and counts, never file contents:
 
 ## 1. Freeze and start
 
-1. Stop what writes to the project: sessions and forks working in it, scheduled tasks and jobs that write there. Readers such as servers may keep running on the main checkout. List sessions if a tool exists, list this project's scheduled tasks and running processes that use its paths, and get the user's yes. Resume them in section 9, or at a group merge in section 4.
+1. Stop what writes to the project: sessions and forks working in it, scheduled tasks and jobs that write there. Readers such as servers may keep running on the main checkout. List sessions if a tool exists, list this project's scheduled tasks and running processes that use its paths, and get the user's yes. Resume them in section 10, or at a group merge in section 4.
 2. If `docs/core` does not exist, run the compass skill's "Init" first (`${CLAUDE_PLUGIN_ROOT}/skills/compass/SKILL.md`); its areas need the user's yes.
 
 ## 2. The unit ledger
@@ -44,22 +44,26 @@ Before any proposal, write down everything that must still work afterwards. A un
 6. Data the repository does not track under each path: `git status --ignored --short` (weights, runtime state, local data, account files).
 7. Outside references: memory, scheduled tasks, settings, deployments, server scripts, other repositories and documents that name a path here.
 8. Line endings: `git ls-files --eol`. When they are mixed, every edit keeps each file's own endings.
+9. Agent context: every text an agent reads to work here. `CLAUDE.md`, `AGENTS.md` and their kin at any depth, `.claude/` (skills, agents, commands, hooks, settings), `docs/core`, this project's memory folder, plugin copies the project owns, and what hooks inject at session start. Mark which are loaded at every session start and count their lines.
 
 Write it to `docs/core/units.json`:
 ```
 {"units": {"<unit>": {"paths": ["src/stt/", "tools/stt_*.py"], "entry": ["python -m stt.serve (port 8091)"],
    "contracts": ["src/stt/schema.json"], "tests": ["tests/test_stt.py"], "checks": ["ruff check src/stt"]}},
- "legacy": ["old/"], "data": ["weights/stt/ (untracked)"], "outside": ["scheduled task nightly-eval runs tools/eval.py"]}
+ "legacy": ["old/"], "data": ["weights/stt/ (untracked)"], "outside": ["scheduled task nightly-eval runs tools/eval.py"],
+ "context": ["CLAUDE.md", ".claude/", "docs/core/", "~/.claude/projects/<this project>/memory/"]}
 ```
-A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`, and code the project did not write is a unit of its own. `legacy` lists what is already superseded; it is a key, not a folder name.
+A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`, and code the project did not write is a unit of its own. `legacy` lists what is already superseded; it is a key, not a folder name. `context` lists the agent context: patterns inside the root, absolute or `~` paths outside it.
 
 A unit of code the project did not write carries `"outside": true`, which exempts it from the test and entry checks.
 
-Run `R ledger <root>` until `UNCLAIMED`, `EMPTY`, `MISSING`, `UNLISTED-TEST` and `UNLISTED-ENTRY` are all 0: every file belongs to a unit or to legacy, every pattern matches something, every listed contract and test exists, every test file of the project's own code is in some unit's `tests`, and every Python main and `package.json` with scripts is named in some unit's `entry`. It reads `.gitignore` even where the root is not a repository, and lists each repository inside it by its own git.
+Run `R ledger <root>` until `UNCLAIMED`, `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY` and `UNLISTED-CONTEXT` are all 0: every file belongs to a unit, legacy or context, every pattern matches something, every listed contract, test and outside context path exists, every test file of the project's own code is in some unit's `tests`, every Python main and `package.json` with scripts is named in some unit's `entry`, and every agent instruction file and `docs/core` file is in `context`. It reads `.gitignore` even where the root is not a repository, and lists each repository inside it by its own git.
 
 Baseline: run every test and every check, twice for the suites, and save the outputs and collected counts under `.phro-project/reconstruction/baseline/`. A failure now is recorded, not blamed on the move; a test that differs between the two runs is marked flaky. A unit with no test gets one at its current location that pins what it does on real inputs, seen failing once by breaking the code.
 
-Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, and the estimate for the whole run: units, groups and phases, the baseline's run time, the hours the phases will take and the subagent rounds. Ask what is missing. Nothing goes further until the user confirms both.
+Agent baseline: pick 5 tasks from the project's recent real work (its queue, recent commits, open questions in `docs/core`), each a question an agent must answer before it edits: where the change goes, which tests cover it, what it must not import or break. Write each with its right answer named by ledger unit and the file inside it, so the answer still holds after the move, to `.phro-project/reconstruction/baseline/tasks.json`. Give each to a fresh subagent with the project root and the always-loaded context files from the ledger, never this conversation or the ledger, and record whether it was right, its tool calls and its tokens as the agent tool reports them.
+
+Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, the context entries and the always-loaded lines, and the estimate for the whole run: units, groups and phases, the baseline's run time, the hours the phases will take and the subagent rounds. Ask what is missing. Nothing goes further until the user confirms both.
 
 ## 3. Target
 
@@ -88,7 +92,7 @@ Shared formats first, then common layers, then modules from the most depended on
 1. Write `moves.json`, run `R plan <root> moves.json` and fix every error.
 2. `R apply <root> moves.json`. It moves files and rewrites imports, links, path strings and the `docs/core/core.json` sources. Fix every `manual` line, then every `fragile` one: replace `sys.path` hacks and `parents[N]` chains with real imports or one configured root. Edit the `units.json` patterns the rewrite could not follow, such as globs.
 3. The phase's `.gitignore` lines move with their paths.
-4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX` and `NO-TEST` at 0 and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; isolation for each module moved, by language: Python through `M imports <root> --rules <file>` at 0 and `M copytest <root> <module> --rules <file> --venv` OK, any other language by building and testing the module alone with its own tool (a Gradle module, a workspace package) and by `forbid` patterns for banned imports, and a language with neither is reported as not isolation-checked; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
+4. Gates, all required before the commit: `R verify <root> <stamp>` with `LOST`, `MISSING`, `SYNTAX`, `NO-TEST` and `WEAKER-TEST` at 0, every `TEST-EDITED` file named in the commit message with the reason, and every `OLD-MENTION` fixed or explained; `R ledger <root>` at 0; isolation for each module moved, by language: Python through `M imports <root> --rules <file>` at 0 and `M copytest <root> <module> --rules <file> --venv` OK, any other language by building and testing the module alone with its own tool (a Gradle module, a workspace package) and by `forbid` patterns for banned imports, and a language with neither is reported as not isolation-checked; every test and check against the baseline, with collected counts equal or higher. A new failure means fix it or `R undo <root> <stamp>`, never move on.
 
 Code whose logic changed, and new code, gets a test that imports it and fails if it breaks.
 
@@ -106,18 +110,33 @@ Code carries no explanations, so the documents must be current. Three layers, ea
 3. A README per module, at most 60 lines, under the same headings everywhere: what it does, how to run it, contract, tests, what it may import. The content of comments taken out of the code goes here or to `docs/core`.
 4. `docs/core/units.json` stays the complete machine list behind these; it is data, not a document, so it is not listed in `core.json`.
 5. `docs/core/structure.json` and `tests/test_structure.py` (copy `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/test_structure.py`), with the top-level list as the `top` rule and the allowed directions between groups as `layers` (Python) or `forbid` patterns (other languages). Plant one violation of each rule, see the test fail, remove it. A rule that cannot fail is removed or marked not enforced. `layers` reads Python imports only; write other languages' bans as `forbid` patterns.
-6. Cold read, the 30-minute check: give a fresh subagent only the tree down to module roots, `structure.md`, the group READMEs and the module READMEs, never the code or this conversation. Ask where 12 ledger units picked at random, at least one per group, have their entry, contract and tests, plus three questions a newcomer asks first: where a new feature of the commonest kind goes, what one module may import, and how to run the whole test suite. Check every answer against the ledger. A wrong or hesitant answer is a naming or document fault: fix the name or the document, not the question, and ask a fresh subagent again until all answers are right.
+6. Cold read, the 30-minute check: give a fresh subagent only the tree down to module roots, `structure.md`, the group READMEs and the module READMEs, never the code or this conversation. Ask where 12 ledger units picked at random, at least one per group, have their entry, contract and tests, plus three questions a newcomer asks first: where a new feature of the commonest kind goes, what one module may import, and how to run the whole test suite. Check every answer against the ledger. A wrong or hesitant answer is a naming or document fault: fix the name or the document, not the question, and ask a fresh subagent again. At most three rounds; what is still wrong after the third goes to the user with the faults found and the fixes tried.
 
 ## 7. Goals and core documents
 
 Read every document in `docs/core` against the new tree and follow the compass skill's "Refresh" section (`${CLAUDE_PLUGIN_ROOT}/skills/compass/SKILL.md`): fix paths and feature documents, drop what is no longer true, record what was ruled out, and write the drift line. The final goal changes only on the user's words; show where the reconstruction suggests it is out of date and ask. Then `C lint <root>` and `C stamp <root>`.
 
-## 8. Code graph
+## 8. Agent context
+
+What an agent reads before it works steers it more than the tree does, and it decays the same way: rules that repeat the code, rules that contradict each other, facts gone stale, and lessons ("X does not work") that stop an agent from trying again after the cause is gone. Audit every entry of the ledger's `context` (a rule, a memory file, a skill step, a hook's injected text) against the new tree and the current code, one by one, never by sampling.
+
+Deletion is the default. An entry stays only when it holds what the code, the documents and the checks cannot say: a user decision, a constraint from outside the repository, a fact that changed a past decision. Write one line per entry to `.phro-project/reconstruction/context.md` (entry, verdict, reason):
+- delete: the code, `structure.md`, a README or another entry already says it, or it no longer applies.
+- enforce: a hook, test or lint can check it. Write the check, see it fail on a planted violation, then delete the text.
+- merge: two entries say the same or contradict. Keep one copy where its readers look; a contradiction goes to the user.
+- fix: a path, name, count or fact that is wrong now.
+- recheck: a lesson that something fails, is slow or must be avoided. Find its cause and run the smallest check that shows whether the cause is still there. Keep it with the date and the check if it is; otherwise delete or reword it.
+- keep.
+
+The user's own words (decisions, preferences, goals, quotes) are never deleted or reworded without their yes: show those verdicts as one list and wait. Edits inside the repository go in the worktree with their own commit. Edits to files outside it (the memory folder, user settings) are drafted in `.phro-project/reconstruction/context-after/` and applied after the merge with the user's yes, with a copy of each file kept first.
+
+## 9. Code graph
 
 The index is kept per folder. Run `G index <worktree> --full` and `G status <worktree>`, and compare its subsystems with the modules: a subsystem spanning two modules, or a module split over several, goes in the report as a coupling to look at. After the user merges, run `G index <root> --full` in the main checkout; if the merge comes later, `progress.md` and the report hold that command as pending.
 
-## 9. Finish
+## 10. Finish
 
 1. Fix what names old paths outside the repository from the ledger's `outside` list; the untracked data moves after the merge, by the user's yes.
 2. Resume what section 1 paused.
-3. Report in the user's language: the tree before and after (top-level folders, file counts), the ledger table with each unit's state, `verify`, `ledger`, `imports`, `copytest` and `contracts` results, tests and checks against the baseline, the cold-read answers and how many rounds they took, comments moved to documents, graph subsystems against modules, what was left out, and the steps waiting for the user's yes (merge, push, data moves, deletions).
+3. Agent check: run the tasks of the agent baseline again with fresh subagents on the worktree, the audited context and the drafted copies. A task answered worse than before is a naming, document or context fault: fix it and run that task again, at most three rounds, as in the cold read.
+4. Report in the user's language: the tree before and after (top-level folders, file counts), the ledger table with each unit's state, `verify`, `ledger`, `imports`, `copytest` and `contracts` results, tests and checks against the baseline, the cold-read answers and how many rounds they took, the context verdicts by kind with the always-loaded lines before and after, the agent tasks before and after (right answers, tool calls, tokens), comments moved to documents, graph subsystems against modules, what was left out, and the steps waiting for the user's yes (merge, push, data moves, context edits outside the repository, deletions).

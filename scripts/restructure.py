@@ -53,12 +53,24 @@ FRAGILE = {
 }
 BACKUP_NAME = re.compile(r"(^|[_\-. ])(backup|bak|old|orig|copy|복사본|백업)([_\-. \d]|$)", re.I)
 BACKUP_FILE = re.compile(r"\.(bak|orig|old)(_|$|\.)|~$|\.bak_", re.I)
+CHECK_MARK = re.compile(r"\bassert|\bexpect\s*\(|\bshould\b|\braises\s*\(|\bdef test_|\b(?:it|test)\s*\(")
+AGENT_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules", "copilot-instructions.md"}
+AGENT_DIRS = {".claude", ".cursor", ".codex", ".gemini"}
 LOGIC_SKIP = re.compile(r"""^\s*(?:from\s+\S+\s+import\b|import\s+[\w.,\s]+(?:as\s+\w+)?\s*$|import\s.*\sfrom\s|const\s.*require\(|sys\.path\.|#|//|$)""")
 
 
 def is_test(rel):
     name = rel.rsplit("/", 1)[-1]
     return name.startswith("test_") or ".test." in name or "_test." in name or any(p in ("tests", "test", "__tests__") for p in rel.split("/")[:-1])
+
+
+def check_count(text):
+    return len(CHECK_MARK.findall(text))
+
+
+def agent_text(rel):
+    parts = rel.split("/")
+    return parts[-1] in AGENT_NAMES or bool(AGENT_DIRS & set(parts[:-1])) or rel.startswith("docs/core/")
 
 
 def sha(data):
@@ -709,7 +721,14 @@ def command_apply(args):
         print(f"error\t{error}; everything was put back")
         sys.exit(1)
     after = Scan(root, also)
-    journal = {"moves": moves, "done": done, "edited": edited, "also": also, "manual": manual, "fragile": fragile,
+    checks = {}
+    for rel, (kind, _) in scan.files.items():
+        if kind == "code" and is_test(rel) and (root / mapped(rel)).is_file():
+            try:
+                checks[mapped(rel)] = check_count(read_text(root / mapped(rel)))
+            except (OSError, UnicodeDecodeError):
+                pass
+    journal = {"checks": checks,"moves": moves, "done": done, "edited": edited, "also": also, "manual": manual, "fragile": fragile,
                "hashes": after.hashes, "logic": after.logic,
                "before": [e for e in scan.edges if e["how"] in HARD and not e["src"].startswith("also:")],
                "files": sorted(f for f, (k, _) in scan.files.items() if k == "code")}
@@ -790,6 +809,14 @@ def command_verify(args):
     tested = {e["dst"] for e in scan.edges if is_test(e["src"]) and e["how"] in {"import", "import~", "js", "path"}}
     stems = {Path(f).stem.removeprefix("test_").removesuffix("_test").split(".")[0] for f in code if is_test(f)}
     found["no-test"] = sorted(f for f in (changed | new) if not is_test(f) and f not in tested and Path(f).stem not in stems)
+    for rel, before in journal.get("checks", {}).items():
+        try:
+            now = check_count(read_text(root / rel)) if (root / rel).is_file() else 0
+        except (OSError, UnicodeDecodeError):
+            continue
+        if now < before:
+            found["weaker-test"].append(f"{rel}\t{before} checks, now {now}")
+    found["test-edited"] = sorted(f for f in changed if is_test(f))
     touched = {mapped(f) for f in journal["files"] if mapped(f) != f} | {i["after"] for i in journal["edited"] if not i["src"].startswith("also:")} | changed | new
     found["syntax"] = [f"{a}\t{b}" for a, b in syntax_errors(root, scan, {f for f in touched if f in scan.files})]
     keys = [k for k in journal["moves"] if not (root / k).exists()]
@@ -814,8 +841,8 @@ def command_verify(args):
                         for hit in pattern.findall(line):
                             if not (root / hit).exists() and not (root / posixpath.dirname(rel) / hit).exists():
                                 found["old-mention"].append(f"{rel}:{number}\t{hit}")
-    blocking = ("lost", "missing", "syntax", "no-test")
-    for kind in blocking + ("logic-changed", "new-code", "old-mention"):
+    blocking = ("lost", "missing", "syntax", "no-test", "weaker-test")
+    for kind in blocking + ("logic-changed", "test-edited", "new-code", "old-mention"):
         rows = found[kind]
         print(f"{kind.upper()}\t{len(rows)}")
         for row in rows[:args.limit]:
@@ -947,20 +974,26 @@ def command_ledger(args):
     units = data.get("units") or {}
     patterns = [(name, p) for name, unit in units.items() for p in unit.get("paths", [])]
     patterns += [("legacy", p) for p in data.get("legacy", [])]
+    context = data.get("context", [])
+    away = [p for p in context if Path(p).expanduser().is_absolute()]
+    inside = [p for p in context if p not in away]
+    patterns += [("context", p) for p in inside]
     files = project_files(root)
     unclaimed = [rel for rel in files if rel != args.file and not any(claims(p, rel) for _, p in patterns)]
     empty = [f"{name}\t{p}" for name, p in patterns if not any(claims(p, rel) for rel in files)]
     missing = [f"{name}\t{kind}\t{entry}" for name, unit in units.items() for kind in ("contracts", "tests")
                for entry in unit.get(kind, []) if listed_path(entry) and not (root / listed_path(entry)).exists()]
+    missing += [f"context\t{p}" for p in away if not Path(p).expanduser().exists()]
     exempt = [p for _, unit in units.items() if unit.get("outside") for p in unit.get("paths", [])] + data.get("legacy", [])
     own = [rel for rel in files if not any(claims(p, rel) for p in exempt)]
     tests = [listed_path(t) for unit in units.values() for t in unit.get("tests", []) if listed_path(t)]
     unlisted_tests = [rel for rel in own if test_file(rel) and not any(rel == t or (t.endswith("/") or "*" in t) and claims(t, rel) for t in tests)]
     entries = " ".join(e for unit in units.values() for e in unit.get("entry", [])).replace("\\", "/")
     unlisted_entries = [rel for rel in own if is_entry(root, rel) and not mentioned(rel, entries)]
-    print(f"UNITS\t{len(units)}\tFILES\t{len(files)}")
+    unlisted_context = [rel for rel in own if agent_text(rel) and not any(claims(p, rel) for p in inside)]
+    print(f"UNITS\t{len(units)}\tFILES\t{len(files)}\tCONTEXT\t{len(context)}")
     for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing),
-                        ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries)):
+                        ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries), ("UNLISTED-CONTEXT", unlisted_context)):
         print(f"{label}\t{len(rows)}")
         for row in rows[:args.limit]:
             print(f"  {row}")
@@ -969,7 +1002,7 @@ def command_ledger(args):
     for name, unit in units.items():
         counts = "\t".join(f"{k} {len(unit.get(k, []))}" for k in ("entry", "contracts", "tests", "checks"))
         print(f"unit\t{name}\t{counts}")
-    return 1 if unclaimed or empty or missing or unlisted_tests or unlisted_entries else 0
+    return 1 if unclaimed or empty or missing or unlisted_tests or unlisted_entries or unlisted_context else 0
 
 
 def main():
@@ -979,7 +1012,7 @@ def main():
     p.add_argument("root")
     p.add_argument("--out")
     p.add_argument("--also", action="append", default=[])
-    p = sub.add_parser("ledger", help="every file claimed by a unit or legacy, every pattern matching, every listed contract and test present")
+    p = sub.add_parser("ledger", help="every file claimed by a unit, legacy or context, every pattern matching, every listed contract, test and context path present, every test, entry and agent text listed")
     p.add_argument("root")
     p.add_argument("--file", default="docs/core/units.json")
     p.add_argument("--limit", type=int, default=40)
@@ -991,7 +1024,7 @@ def main():
     p.add_argument("root")
     p.add_argument("moves")
     p.add_argument("--limit", type=int, default=60)
-    p = sub.add_parser("verify", help="after apply: lost references, syntax, changed code without a test, old mentions")
+    p = sub.add_parser("verify", help="after apply: lost references, syntax, changed code without a test, tests with fewer checks, old mentions")
     p.add_argument("root")
     p.add_argument("stamp")
     p.add_argument("--limit", type=int, default=60)
