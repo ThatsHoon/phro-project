@@ -1,0 +1,20 @@
+{
+  "number": 506,
+  "title": "feat(settings): dark mode",
+  "state": "MERGED",
+  "mergedAt": "2026-11-20T06:30:00Z",
+  "closedAt": "2026-11-20T06:30:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "web"
+    }
+  ],
+  "author": {
+    "login": "hana"
+  },
+  "body": "Closes OPS-466. Theme tokens + `prefers-color-scheme`, manual override stored per user.\n\nRelease note: Dark mode is here. Turn it on in Settings > Appearance, or follow your system setting."
+}

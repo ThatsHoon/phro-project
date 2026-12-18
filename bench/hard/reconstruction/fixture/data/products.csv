@@ -1,0 +1,13 @@
+sku,name,category,price,stock,warehouse
+HDW-01,USB hub,hardware,24.99,12,W1
+HDW-02,Docking station,hardware,89.90,3,W1
+HDW-03,Mechanical keyboard,hardware,59.00,7,W2
+ACC-01,Laptop sleeve,accessories,18.50,25,W1
+ACC-02,Mouse pad,accessories,6.40,2,W2
+ACC-03,Webcam cover,accessories,3.20,40,W2
+ACC-04,Monitor stand,accessories,34.95,5,W2
+CAB-01,USB-C cable 1m,cables,2.50,4,W1
+CAB-02,HDMI adapter,cables,2.85,9,W2
+CAB-03,Ethernet cable 5m,cables,7.75,0,W1
+SFT-01,Backup licence,software,29.00,999,W1
+SFT-02,VPN licence,software,45.00,999,W1

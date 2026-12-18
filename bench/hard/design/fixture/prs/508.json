@@ -1,0 +1,17 @@
+{
+  "number": 508,
+  "title": "chore(deps): bump stripe-node to 17",
+  "state": "MERGED",
+  "mergedAt": "2026-11-27T09:02:00Z",
+  "closedAt": "2026-11-27T09:02:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "dependencies"
+    }
+  ],
+  "author": {
+    "login": "devon"
+  },
+  "body": "PLAT-102. Major bump, adapted two call sites.\n\nRelease note: none"
+}

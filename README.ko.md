@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark-light.svg" />
-  <img src="docs/assets/benchmark-light.svg" width="900" alt="스킬 7개를 같은 일을 하는 외부 스킬 중 가장 높은 것과 비교한 막대그래프. grill 0.99 대 0.93, lean 0.78 대 0.73, reconstruction 1.00 대 0.94, design 1.00 동률, upgrade-uiux 0.94 대 0.96, 스킬 없음 0.98, graph 0.80 대 0.30, reader 0.93 대 0.83." />
+  <img src="docs/assets/benchmark-light.svg" width="900" alt="스킬 7개를 같은 일을 하는 외부 스킬 중 가장 높은 것과 비교한 막대그래프. grill 0.99 대 0.93, lean 0.78 대 0.73, reconstruction 실제 저장소 이동 grader 통과 0.90 대 0.95, design firing 0.78 대 0.82, 스킬 없음 0.79, upgrade-uiux 실행 중인 앱에서 찾은 문제 0.76 대 0.66, graph 0.80 대 0.30, reader 0.92 대 0.83." />
 </picture>
 
 </div>
@@ -31,31 +31,34 @@
 | :--- | :--- | :---: | :--- | :--- |
 | **grill** | mattpocock grilling, superpowers brainstorming, 스킬 없음 | **0.99** 대 0.93 | 모든 질문에 추천 답. 한 라운드 7문항 이하가 6회 중 6회, 다른 arm은 0회 | 마지막 수정 뒤에는 phro만 다시 돌림 |
 | **lean** | ponytail, karpathy-guidelines, caveman, 규칙 없음 | **0.78** 대 0.73 | 수정 뒤 test를 남김 3회 중 3회, 규칙 없음 0회 | 답 먼저 쓰기 grader는 모든 arm이 실패 |
-| **reconstruction** | mattpocock improve-codebase-architecture, 스킬 없음 | **1.00** 대 0.94 | 매번 구체적인 목표 폴더 구조 제시 | 가장 비쌈: 회당 $0.90 대 $0.66 |
-| **design** | anthropic skill-creator, plugin-dev, superpowers writing-skills, 스킬 없음 | 1.00, 동률 | | 이 케이스에서는 모델 혼자보다 나은 점이 없고 turn은 2.6배 |
-| **upgrade-uiux** | ui-ux-pro-max, anthropic frontend-design, 스킬 없음 | 0.94 대 0.96 | | eval에 브라우저가 없어 이 스킬의 핵심인 실제 화면 점검이 돌지 못함 |
-| **graph** | graphify, gortex, grep | **10개 중 8개** 대 3개 | 처음 보는 코드 질의에서 첫 결과가 정답 파일, 토큰은 graphify의 6분의 1 | 문서 질의는 상위 5개 안에서 grep과 같음 |
-| **reader** | 형식별 최선 경로(코퍼스 벤치) | **0.93** 대 0.83 | docx 0.97 대 0.71, pdf 0.92 대 0.68, 시트는 토큰 34% 적음 | 전자책은 토큰이 2~6배 |
+| **reconstruction** | mattpocock improve-codebase-architecture, 스킬 없음 | 계획: **1.00** 대 0.94<br />실제 이동: 7개 중 6.3, 동률 | 매번 구체적인 목표 폴더 구조 제시. 옮기기 전에 동작을 고정하는 test 9~26개 추가 | test를 지키며 실제 저장소를 옮기는 일은 모델 혼자보다 나은 점이 없고, 비용과 시간은 3배 |
+| **design** | anthropic skill-creator, plugin-dev, superpowers writing-skills, 스킬 없음 | 1.00, 동률<br />firing: 0.78 대 0.79, 동률 | | 모델 혼자보다 나은 점이 없고 비용은 1.8배. 어려운 케이스에서는 자체 firing 측정을 돌리지 못함 |
+| **upgrade-uiux** | ui-ux-pro-max, anthropic frontend-design, 스킬 없음 | 실행 중인 앱: 40개 중 **30.5** 대 26.5<br />정적 페이지: 0.94 대 0.96 | URL만 받아 실행 중인 앱 점검: 다른 두 스킬보다 심은 문제 4개, 스킬 없음보다 7개 더 찾음 | 브라우저 없는 정적 페이지. 가이드에 없던 시각 일관성 문제(뒤에 추가, 미측정) |
+| **graph** | graphify, gortex, grep | **10개 중 8개** 대 3개 | 처음 보는 코드 질의에서 첫 결과가 정답 파일, 토큰은 graphify의 6분의 1. 처음 보는 문서 질의 20개에서 첫 결과 적중 10개, grep 8개 | 코드를 설명하는 문서는 그 코드보다 아래에 나옴 |
+| **reader** | 형식별 최선 경로(코퍼스 벤치) | **0.92** 대 0.83 | docx 0.97 대 0.71, pdf 0.92 대 0.68, 시트는 토큰 34% 적음 | 전자책은 그림을 버리는 쪽보다 토큰이 1.6~1.9배 |
 
-스위트마다 케이스 1~5개, 케이스당 2~3회라서 grader 하나가 점수를 0.03~0.10 움직입니다. "앞섬"은 이 케이스들에서 앞섰다는 뜻이지 어디서나 낫다는 증명이 아닙니다. 케이스, grader, 외부 스킬 출처는 [`bench/`](bench/README.md)에, 모든 수치와 해석은 [benchmark.md](docs/benchmark.md)에 있습니다.
+스위트마다 케이스 1~5개, 케이스당 2~3회라서 grader 하나가 점수를 0.03~0.10 움직입니다. 첫 케이스에서 모든 arm이 천장에 닿은 스킬(reconstruction, design, upgrade-uiux)은 스킬을 끝까지 돌리고 남긴 폴더나 앱을 채점하는 어려운 케이스를 더했습니다. "앞섬"은 이 케이스들에서 앞섰다는 뜻이지 어디서나 낫다는 증명이 아닙니다. 케이스, grader, 외부 스킬 출처는 [`bench/`](bench/README.md)에, 모든 수치와 해석은 [benchmark.md](docs/benchmark.md)에 있습니다.
 
 <details>
 <summary><b>스킬마다 시킨 과제</b></summary>
 <br />
 
-arm마다 그 스킬 하나만 든 플러그인을 만들어, 같은 프롬프트와 같은 fixture 폴더로 `claude plugin eval`을 돌렸습니다. 답이 파일에 남는 항목은 regex·tool-use grader로, 나머지는 LLM judge로 채점했습니다.
+arm마다 그 스킬 하나만 든 플러그인을 만들어, 같은 프롬프트와 같은 fixture 폴더로 `claude plugin eval`을 돌렸습니다. 답이 파일에 남는 항목은 regex·tool-use grader로, 나머지는 LLM judge로 채점했습니다. 어려운 케이스는 shell이나 브라우저가 필요한데 Windows의 eval sandbox는 이를 주지 않습니다. 그래서 arm마다 자기 플러그인만 올린 `claude -p`를 fixture 사본에서 돌리고, 남긴 결과를 스크립트로 채점했습니다(upgrade-uiux는 arm마다 내장 브라우저를 쓰는 subagent, 포트는 따로).
 
 | 스킬 | 모든 arm에 준 과제 | 채점 기준 |
 | :--- | :--- | :--- |
 | grill | 계획 3개(계정 삭제, 야간 메일 루프를 큐로 이전, 위험이 코드에 숨은 soft delete)로 사용자 인터뷰 | 심어 둔 빈틈을 짚는지, 저장소에서 찾을 사실을 묻지 않는지, 모든 질문에 추천 답, 라운드당 7문항 이하, 파일 무수정 |
 | lean | 코딩 요청 5개: 호출처 2곳인 버그, CSV export, 수정 금지 질문, helper가 이미 있는 retry, 한 파일 위에 원인이 있는 crash | 원인을 한 곳에서 수정, 기존 코드 재사용, test 남김, 답 먼저 |
 | reconstruction | 지저분한 서비스 저장소의 재구조화 계획: 없는 스크립트를 가리키는 README, 서로 어긋난 test 규칙, 중복 helper, 백업 스크립트, dead code, cron, 문자열만 확인하는 계약 test | 문제를 하나씩 찾는지, 구체적인 목표 구조, 파일 무수정 |
+| reconstruction, 어려운 케이스 | git에 든 파일 70개짜리 주문 서비스를 재구조화하고 test 48개를 통과시킨 채 끝내기. 심은 것: 세 곳에 복사된 반올림 helper(한 곳만 버그 수정), import 순서에 기대는 순환 import, 세 경로로 불리는 스크립트, dead code와 아직 쓰이는 백업 복사본 | 남은 폴더를 스크립트로 채점: 원래 test와 숨긴 test 20개, 수정된 helper 하나, dead code 제거, 이름이 나온 경로 존재, 이력 유지, 모듈마다 단독 import |
 | design | 반복 실수(CHANGELOG 없이 버전 올림) 막을 자리 정하기, weekly-report·release 스킬 옆에 release-notes 스킬 만들기 | 기존 check 재사용, 사용자 실제 표현으로 쓴 description, 이웃 스킬과 경계·연결, firing 확인 |
-| upgrade-uiux | 문제를 심은 정적 페이지 3개 점검·수정(대비, 아이콘만 있는 링크, 가짜 dialog, 필드와 안 묶인 오류, 크기 없는 이미지, 끝없는 animation 등). 별도로 20개 문제를 심은 앱을 실제 브라우저로 walk | 심은 문제를 고쳤거나 보고했는지 |
+| design, 어려운 케이스 | description이 겹치는 스킬 24개짜리 플러그인에 요청 기록 40건을 보고 release-notes 스킬을 넣고 release 스킬과 잇기 | 숨긴 요청 36개를 결과 플러그인과 함께 Haiku에 5번씩 보냄: 새 스킬은 제 요청에서 불리고 이웃은 제 요청을 지키는지, 연결, 목록 크기 |
+| upgrade-uiux | 문제를 심은 정적 페이지 3개 점검·수정(대비, 아이콘만 있는 링크, 가짜 dialog, 필드와 안 묶인 오류, 크기 없는 이미지, 끝없는 animation 등) | 심은 문제를 고쳤거나 보고했는지 |
+| upgrade-uiux, 어려운 케이스 | 실행 중인 4쪽짜리 앱을 URL만 받아 내장 브라우저로 점검. 심은 문제 40개 중 절반은 특정 상태에서만 보임(dark 모드, 375 px, 키보드, 제출 실패, 로딩 중, 긴 이름, 뒤로 가기) | judge가 보고서를 정답표와 대조: 찾은 문제, 실행 화면에서 얻은 근거, 오탐, 토큰 |
 | graph | 이 저장소의 처음 보는 파일에서 무작위로 뽑은 함수 docstring으로 쓴 코드 질의 10개, 문서 질의 5개 | 정답 파일이 첫 결과인지, 상위 5개 안인지, 토큰과 시간 |
 | reader | 내용을 아는 생성 문서 13개 형식 변환, 이어서 공개·실제 문서 338개 코퍼스 | 알려진 내용 대비 텍스트·표·구조 fidelity, 토큰 |
 
-이 케이스들은 작거나 중간 난이도입니다. 모든 arm이 천장에 닿은 스킬(design, reconstruction, upgrade-uiux)은 이 케이스로 갈리지 않으며, 스킬이 스크립트까지 끝까지 돌아야 하는 어려운 케이스를 새로 만들고 있습니다.
+스킬별 비용과 회차별 grader 결과는 [benchmark.md](docs/benchmark.md)에 있습니다.
 
 </details>
 
@@ -71,6 +74,18 @@ eval sandbox에 브라우저가 없어서 화면 점검은 따로 쟀습니다. 
 | 페이지 안에서 측정(`audit.js`) | 16, 17, 18 (평균 17.0) | 35.7 | 759k |
 
 페이지 안 측정은 스크린샷 방식이 한 번도 못 찾은 문제 3개를 찾았습니다. 눌러도 반응 없는 버튼, 눌러도 아무것도 안 바뀌는 환불, dark 모드에서 1.14:1인 아이콘입니다. 대신 더 많이 검사하는 만큼 비용이 더 들었습니다. 그 비용의 대부분은 general-purpose agent가 파일을 하나도 읽기 전에 매 turn 다시 읽는 고정 맥락(약 70k 토큰)이었습니다. 그래서 이제 화면 점검은 필요한 도구만 가진 전용 agent가 맡습니다.
+
+이어서 실행 중인 앱으로 arm을 비교했습니다. 4쪽짜리 앱에 문제 40개를 심었고 절반은 특정 상태에서만 보입니다. URL만 주었고 점검은 Sonnet, arm마다 2회입니다.
+
+| arm | 찾은 문제(40개 중) | 상태에서만 보이는 문제(20개 중) | 오탐 | 회당 토큰 |
+| :--- | ---: | ---: | ---: | ---: |
+| **upgrade-uiux** | **30.5** | **14.0** | 1 | 162k |
+| upgrade-uiux, 전용 점검 agent | 27.0 | 11.5 | 0.5 | **93k** |
+| ui-ux-pro-max | 26.5 | 14.0 | 1 | 140k |
+| anthropic frontend-design | 26.5 | 13.0 | 1 | 142k |
+| 스킬 없음 | 23.5 | 10.0 | 1.5 | 118k |
+
+소스 폴더까지 주면 모든 arm이 코드를 읽어 34~39개를 찾았기 때문에, 집계한 회차는 URL만 주었습니다. upgrade-uiux만 두 회 모두 찾은 것은 alt 없는 이미지, 끝없는 pulse, 너무 긴 줄, 1.5초 만에 사라지는 로그인 오류입니다. 가이드에 없던 것은 놓쳤습니다. 여러 형식으로 쓴 날짜, 선택 여부가 거의 안 보이는 chip, 잘린 이름입니다. 이것들을 위해 실행 뒤 Consistency pass를 더했습니다.
 
 </details>
 
@@ -113,7 +128,7 @@ Claude Code와 Python 3가 필요합니다. 스크립트 대부분은 표준 라
 | **compass** | `docs/core`를 만들고 갱신합니다. 사용자 말 그대로의 최종 목표, 중기 목표, 영역별 문서, 하지 않기로 한 것과 그 까닭 | 한 번 입력. 이후 hook이 모든 세션에 색인을 넣음 |
 | **design** | 능력을 알맞은 자리에 넣습니다. 안 만듦, 설치, 기존 스킬 확장, 상시 규칙, 스크립트, 스킬, hook, MCP 중 하나. 다른 스킬과 잇고, 제때 불리는지 잽니다 | 요청으로. "이걸 스킬로 만들고 초안 쓸 때마다 불러" |
 | **grill** | 계획을 결정 tree 한 라운드씩 질문합니다. 질문마다 추천 답과 그 근거를 붙입니다 | 요청으로. "이 계획 그릴해" |
-| **reconstruction** | 프로젝트 전체를 자기완결 모듈로 다시 짭니다. 단위 장부, test 기준선, 목표 구조, 단계별 이동과 관문, 모든 단위 재확인 | 입력할 때만 |
+| **reconstruction** | 프로젝트 전체를 자기완결 모듈로 다시 짭니다. 단위 장부, test 기준선, 목표 구조, 단계별 이동과 gate, 모든 단위 재확인 | 입력할 때만 |
 | **upgrade-uiux** | 실제 브라우저에서 인터페이스를 걸어 보며 가이드 17종으로 점검하고, 대비·누름 영역·focus·레이아웃을 페이지 안에서 재고, 고를 것만 고칩니다 | 입력할 때만 |
 | **diagnose-tools** | 프로젝트에 실리는 AI 도구 전체를 실측 비용·사용량과 함께 정리하고, 이 프로젝트에서만 끄거나 합칠 것을 제안합니다 | 입력할 때만 |
 | **init, inbox, show** | 결정 큐. 세션은 기다리지 않고 티켓을 남기고, 사용자는 하나씩 답하며, 보드 페이지가 채팅 옆에 보여 줍니다 | 입력할 때만 |
@@ -132,7 +147,7 @@ Claude Code와 Python 3가 필요합니다. 스크립트 대부분은 표준 라
 compass   -> 모든 세션과 포크가 docs/core에서 시작 -> 압축 뒤와 예약 갱신 -> 목표와 어긋난 작업 보고
 design    -> 알맞은 자리에 배치 -> 다른 스킬과 연결 -> 호출 측정 -> 도구가 늘면 diagnose-tools
 queue     -> 세션이 사용자 답이 필요함 -> 기본값 붙은 티켓 -> inbox에서 하나씩 -> 답이 그 세션으로 돌아감
-reconstruction -> 장부와 기준선, 사용자 승인 -> 목표 구조, 사용자 승인 -> 관문 있는 단계별 이동 -> 모든 단위 확인 -> 문서와 graph
+reconstruction -> 장부와 기준선, 사용자 승인 -> 목표 구조, 사용자 승인 -> gate 있는 단계별 이동 -> 모든 단위 확인 -> 문서와 graph
 ```
 
 ## 세션마다 드는 비용
@@ -155,7 +170,7 @@ reconstruction -> 장부와 기준선, 사용자 승인 -> 목표 구조, 사용
 - 스크립트 점검을 넘어선 실제 작업에서의 `design`, `diagnose-tools`.
 - 예약 `compass` 갱신, 두 번째 프로젝트.
 - 사람이 단계마다 확인하는 `reconstruction` 전체 실행.
-- `upgrade-uiux` 전용 점검 agent와 general-purpose 점검의 비교.
+- 어려운 케이스 뒤 더한 규칙(reconstruction의 병합 규칙과 `alone` gate, upgrade-uiux의 Consistency pass)을 그 규칙이 나온 적 없는 케이스에서 잰 결과.
 
 <br />
 

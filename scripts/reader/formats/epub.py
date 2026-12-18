@@ -258,11 +258,57 @@ class _Book:
         parts = self.spine(opf, root)
         self.check_drm(parts)
         self.targets = self.toc(opf, root)
-        for number, part in enumerate(parts, 1):
+        covers = self.covers(opf, root)
+        number = 0
+        for part in parts:
             if self.ctx.late():
                 break
+            if covers and self.cover_page(part, covers):
+                continue
+            number += 1
             self.add(doc, part, number)
         return self.finish(doc)
+
+    def covers(self, opf, root) -> set:
+        """Lowercased members that are the book's cover: the guide's cover page and the cover image (EPUB 2
+        `meta name="cover"`, EPUB 3 `properties="cover-image"`), each as the package names it."""
+        out, ids = set(), {}
+        man = first(root, "manifest")
+        for it in kids(man, "item") if man is not None else []:
+            href = _inside(opf, it.get("href", "").partition("#")[0])
+            if href is None:
+                continue
+            ids[it.get("id")] = href
+            if "cover-image" in it.get("properties", "").split():
+                out.add(href.lower())
+        for m in walk(root, "meta"):
+            if (m.get("name") or "").lower() == "cover" and m.get("content") in ids:
+                out.add(ids[m.get("content")].lower())
+        guide = first(root, "guide")
+        for r in kids(guide, "reference") if guide is not None else []:
+            if (r.get("type") or "").lower() == "cover":
+                href = _inside(opf, (r.get("href") or "").partition("#")[0])
+                if href:
+                    out.add(href.lower())
+        return out
+
+    def cover_page(self, part, covers) -> bool:
+        """A spine document with no text of its own that is the guide's cover page or shows only the cover
+        picture: its title and author the package already gives, so its picture is left out rather than sent to be
+        viewed. A picture page that is not the cover stays."""
+        try:
+            raw = self.pkg.read(part)
+        except ReadError:
+            return False
+        body = re.sub(rb"(?is)<(head|style|script|title)\b.*?</\1\s*>", b"", raw[:xhtml.MAX_DOC])
+        if re.sub(rb"&nbsp;|&#160;|\s", b"", re.sub(rb"(?s)<[^>]*>", b"", body)):
+            return False
+        if part.lower() in covers:
+            return True
+        shown = {_inside(part, unquote(m.decode("utf-8", "replace")))
+                 for m in re.findall(rb"""(?i)(?:src|href)\s*=\s*["']([^"']+)["']""", body)}
+        shown.discard(None)
+        return bool(shown) and all(s.lower() in covers for s in shown)
 
     def add(self, doc, part, number):
         try:

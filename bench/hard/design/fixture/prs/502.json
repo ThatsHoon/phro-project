@@ -1,0 +1,20 @@
+{
+  "number": 502,
+  "title": "fix(auth): session refresh loop on Safari 17",
+  "state": "MERGED",
+  "mergedAt": "2026-10-30T08:40:00Z",
+  "closedAt": "2026-10-30T08:40:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "auth"
+    }
+  ],
+  "author": {
+    "login": "jhpark"
+  },
+  "body": "Closes OPS-431.\n\nSafari 17 drops the refresh cookie when SameSite=None without Secure on localhost-like hosts; we now set Secure always and retry refresh once.\n\nRelease note: Fixed a sign-in loop that some Safari users hit after about an hour."
+}

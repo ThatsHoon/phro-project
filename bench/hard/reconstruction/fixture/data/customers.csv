@@ -1,0 +1,6 @@
+customer_id,name,email,region,tier
+C001,Ada Park,ada@example.com,CA,silver
+C002,Min Lee,min@example.com,NY,gold
+C003,Sam Cho,sam@example.com,TX,
+C004,Jo Han,jo@example.com,,silver
+C005,Ruth Kim,ruth@example.com,CA,

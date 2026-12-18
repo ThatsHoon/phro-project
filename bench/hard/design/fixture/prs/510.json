@@ -1,0 +1,17 @@
+{
+  "number": 510,
+  "title": "test(e2e): fix flaky checkout spec",
+  "state": "MERGED",
+  "mergedAt": "2026-12-04T01:15:00Z",
+  "closedAt": "2026-12-04T01:15:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "test"
+    }
+  ],
+  "author": {
+    "login": "hana"
+  },
+  "body": "PLAT-107. Waits for the payment iframe instead of a fixed sleep.\n\nRelease note: none"
+}

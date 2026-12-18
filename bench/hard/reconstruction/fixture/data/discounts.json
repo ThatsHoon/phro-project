@@ -1,0 +1,10 @@
+{
+  "codes": {
+    "WELCOME10": {"percent": 10},
+    "BULK15": {"percent": 15, "min_qty": 10}
+  },
+  "tiers": {
+    "gold": 5,
+    "silver": 2
+  }
+}

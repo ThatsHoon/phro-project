@@ -602,6 +602,19 @@ def test_drop_cap_picture_gives_its_letter():
     assert "주의전원" not in out and "OKdone" not in out and "“It was late" in out and out.count("![") == 2, out
 
 
+def test_cover_page_left_out_but_a_picture_page_kept():
+    cover = '<item id="cv" href="cover.png" media-type="image/png" properties="cover-image"/>'
+    chapters = {"title.xhtml": '<div><img src="cover.png" alt="cover"/></div>',
+                "c.xhtml": "<h1>One</h1><p>text</p>",
+                "plate.xhtml": '<p><img src="plate.png" alt=""/></p>'}
+    out, _ = md(epub_book(chapters, manifest_extra=cover,
+                          extra={"OEBPS/cover.png": PNG, "OEBPS/plate.png": PNG}))
+    assert out.count("![") == 1 and "One" in out, out
+    texted = {"title.xhtml": '<h1>Title</h1><img src="cover.png" alt=""/>', "c.xhtml": "<p>body</p>"}
+    out, _ = md(epub_book(texted, manifest_extra=cover, extra={"OEBPS/cover.png": PNG}))
+    assert out.count("![") == 1 and "Title" in out, out
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

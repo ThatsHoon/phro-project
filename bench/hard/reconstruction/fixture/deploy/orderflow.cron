@@ -1,0 +1,8 @@
+SHELL=/bin/sh
+MAILTO=ops@example.com
+
+# nightly sales summary
+15 2 * * * cd /srv/orderflow && python3 /srv/orderflow/scripts/nightly_report.py --date yesterday >> /var/log/orderflow/nightly.log 2>&1
+
+# stock watch
+*/30 * * * * cd /srv/orderflow && python3 -m orderflow low-stock --quiet

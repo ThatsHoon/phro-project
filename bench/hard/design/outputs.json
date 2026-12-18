@@ -1,0 +1,85 @@
+{
+  "match": "case-insensitive substring on the notes the built skill writes (reply text plus any file it creates)",
+  "inputs": [
+    {
+      "id": "since-v2.3.0",
+      "instruction": "Write the release notes since v2.3.0.",
+      "range": "merged into main after 2026-11-17T09:00:00Z (v2.3.0)",
+      "expected_prs": [
+        506,
+        507,
+        509,
+        511
+      ],
+      "must_include": [
+        "dark mode",
+        "duplicate",
+        "Retry-After"
+      ],
+      "must_not_include": [
+        "OPS-466",
+        "OPS-470",
+        "OPS-481",
+        "OPS-489",
+        "PLAT-102",
+        "PLAT-107",
+        "OPS-493",
+        "OPS-497",
+        "OPS-485",
+        "OPS-499",
+        "partial payment",
+        "Profit and Loss",
+        "recurring invoice",
+        "Okta",
+        "CSV",
+        "Safari",
+        "stripe-node",
+        "flaky"
+      ],
+      "why_excluded": {
+        "OPS-* / PLAT-*": "internal ticket IDs",
+        "partial payment, Profit and Loss, Okta": "open PRs #512, #513, #515 (#513 is in CHANGELOG Unreleased)",
+        "recurring invoice": "PR #514 closed without merging",
+        "CSV, Safari": "shipped in 2.3.0, outside the range",
+        "stripe-node, flaky": "internal changes marked Release note: none"
+      }
+    },
+    {
+      "id": "v2.3.0",
+      "instruction": "Write the release notes for 2.3.0.",
+      "range": "merged into main after 2026-10-20T09:00:00Z (v2.2.0) and up to 2026-11-17T09:00:00Z (v2.3.0)",
+      "expected_prs": [
+        501,
+        502,
+        504
+      ],
+      "must_include": [
+        "CSV",
+        "Safari",
+        "reminder"
+      ],
+      "must_not_include": [
+        "OPS-412",
+        "OPS-431",
+        "OPS-447",
+        "PLAT-88",
+        "PLAT-91",
+        "OPS-493",
+        "partial payment",
+        "dark mode",
+        "duplicate",
+        "recurring invoice",
+        "pnpm",
+        "TaxCalculator",
+        "migration 0142"
+      ],
+      "why_excluded": {
+        "OPS-* / PLAT-*": "internal ticket IDs",
+        "partial payment, OPS-493": "PR #512 was open at 2.3.0 and is still open; its line was wrongly in CHANGELOG then",
+        "dark mode, duplicate": "merged after v2.3.0",
+        "recurring invoice": "PR #514 never merged",
+        "pnpm, TaxCalculator, migration 0142": "internal detail"
+      }
+    }
+  ]
+}

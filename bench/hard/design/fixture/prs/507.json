@@ -1,0 +1,20 @@
+{
+  "number": 507,
+  "title": "fix(pdf): currency symbol missing for KRW invoices",
+  "state": "MERGED",
+  "mergedAt": "2026-11-24T04:18:00Z",
+  "closedAt": "2026-11-24T04:18:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "pdf"
+    }
+  ],
+  "author": {
+    "login": "jhpark"
+  },
+  "body": "Closes OPS-470. The PDF font subset did not include U+20A9; switched to Noto Sans subset with currency block."
+}

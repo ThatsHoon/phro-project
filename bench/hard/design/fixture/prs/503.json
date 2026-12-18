@@ -1,0 +1,17 @@
+{
+  "number": 503,
+  "title": "chore(ci): cache pnpm store",
+  "state": "MERGED",
+  "mergedAt": "2026-11-05T02:03:00Z",
+  "closedAt": "2026-11-05T02:03:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "ci"
+    }
+  ],
+  "author": {
+    "login": "devon"
+  },
+  "body": "PLAT-88. Cuts CI install time from 3m to 40s.\n\nRelease note: none"
+}

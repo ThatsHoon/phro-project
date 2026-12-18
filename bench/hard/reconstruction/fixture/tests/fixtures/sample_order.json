@@ -1,0 +1,12 @@
+{
+  "created": "2026-11-05",
+  "customer": "Min Lee",
+  "eta_days": 4,
+  "lines": [
+    {"qty": 1, "sku": "HDW-03"},
+    {"qty": 2, "sku": "ACC-01"},
+    {"qty": 1, "sku": "SFT-01"}
+  ],
+  "order_id": 1003,
+  "status": "paid"
+}

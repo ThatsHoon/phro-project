@@ -1,0 +1,4 @@
+{
+  "W1": {"name": "Incheon", "base_days": 1, "remote_regions": ["TX"]},
+  "W2": {"name": "Busan", "base_days": 2, "remote_regions": ["NY", "TX"]}
+}

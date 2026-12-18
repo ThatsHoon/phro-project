@@ -1,0 +1,20 @@
+{
+  "number": 511,
+  "title": "fix(api): send Retry-After on 429",
+  "state": "MERGED",
+  "mergedAt": "2026-12-09T08:27:00Z",
+  "closedAt": "2026-12-09T08:27:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "api"
+    }
+  ],
+  "author": {
+    "login": "jhpark"
+  },
+  "body": "Closes OPS-489. Rate-limited responses now carry `Retry-After` in seconds, as the API docs already promised.\n\nRelease note: API responses that hit the rate limit now include a Retry-After header telling you when to try again."
+}

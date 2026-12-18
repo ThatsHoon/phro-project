@@ -1,0 +1,20 @@
+{
+  "number": 512,
+  "title": "feat(payments): partial payments on invoices",
+  "state": "OPEN",
+  "mergedAt": null,
+  "closedAt": null,
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "payments"
+    }
+  ],
+  "author": {
+    "login": "minji"
+  },
+  "body": "OPS-493. Allows several payments against one invoice; invoice moves to Paid when the sum reaches the total. Waiting on finance review of rounding.\n\nRelease note: Invoices can now be paid in several partial payments."
+}

@@ -8,11 +8,11 @@ The seven main skills measured against outside plugins that do the same job, on 
 |---|---|---|---|---|
 | grill | mattpocock grilling, superpowers brainstorming, no skill | **Ahead**: 0.99 against 0.93, 0.82, 0.83 | A recommended answer on every question; rounds kept to a readable size; the questions left for later named with their risk | The other arms were not run again after the fix that raised it from 0.97 |
 | lean | ponytail, karpathy-guidelines, caveman, no rules | **Ahead**: 0.78 against 0.73, 0.66, 0.66, 0.70 | Leaves a test behind after a fix (3 of 3 runs; no rules 0 of 3) | Answer-first and brevity graders: 0 for every arm, lean included |
-| reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead, near the ceiling**: 1.00 against 0.94, 0.91 | A concrete target layout every run | Costs most: $0.90 a run against $0.66 and $0.64 |
-| design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied**: 1.00 on both cases, as were skill-creator, plugin-dev and no skill | | No measured gain over the model alone; 2.6 times the turns of no skill on the build case |
-| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Behind, browser part untested**: 0.94 against 0.94, 0.96, 0.98 | | Left an image without a reserved size in 2 of 2 runs; 2.7 times the cost of no skill |
-| graph | graphify, gortex, grep | **Ahead on code, even with grep on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens | Unseen document queries: in the first five 3 of 5, the same as grep |
-| reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.97 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 2 to 6 times the pick's tokens |
+| reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead on the plan, tied on the move**: 1.00 against 0.94, 0.91; moving a real repository, 6.3 of 7 graders against 6.7 and 6.3 | A concrete target layout every run; 9 to 26 new tests pinning behaviour before a move | Costs most: 3 times no skill's cost and time on the move, for no gain on its graders |
+| design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied**: 1.00 on both cases, as were skill-creator, plugin-dev and no skill; on 24 overlapping skills, the new skill fired on 0.78 of its requests against 0.79 for no skill | | No measured gain over the model alone; 1.8 times no skill's cost on the hard case; its own firing check could not run there |
+| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Ahead on a live app, behind on static pages**: 30.5 of 40 planted problems against 26.5, 26.5, 23.5; static 0.94 against 0.94, 0.96, 0.98 | In a running app: 4 more problems than either other skill, from states and motion its guides name | Visual-consistency problems no guide named; on static pages, an image left without a reserved size |
+| graph | graphify, gortex, grep | **Ahead on code and on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens; 20 unseen document queries: first 10 (grep 8), in the first five 18 (grep 15) | A document that describes code ranks under that code: 2 of 20 document queries missed the first five |
+| reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.89 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 1.6 to 1.9 times the pick's tokens, for the picture the pick drops |
 
 "Ahead" means the highest mean pass rate of the graders on these cases, not proof of a better skill in general: each suite has 1 to 5 cases and 2 or 3 runs per case. A difference of one grader in one case moves a score by about 0.03 to 0.10.
 
@@ -20,7 +20,8 @@ The seven main skills measured against outside plugins that do the same job, on 
 
 - Five skills (grill, lean, reconstruction, design, upgrade-uiux) ran under `claude plugin eval` with Opus as the worker and Sonnet as the judge. Each arm is a plugin holding only that arm's skill (or its rules as an appended system prompt, for lean and the rulesets), with the same cases. A case is a prompt, a fixture copied into the working folder, and graders: regex and tool-use graders where the answer is checkable in a file, an LLM judge otherwise, and boundary graders named `b-*`. A `fired` indicator shows that the arm's skill was really called; it is not scored.
 - graph and reader are scripts, not prompts, so they were measured by their own benches: retrieval on a copy of this repository, and fidelity and calibrated tokens on a corpus of generated, public and real documents.
-- Cost is model time. On a Claude Code logged in to claude.ai it comes out of the subscription's usage; the dollar figures are what the same runs cost at API prices. The whole benchmark, pilots and reruns included, came to about $85 at API prices.
+- The hard cases (reconstruction, design, upgrade-uiux) need a shell or a browser, which the eval sandbox refuses on Windows. They ran under `bench/hard/run.py`: one `claude -p` per arm and run, with only project settings, no MCP servers, and the arm's plugin by `--plugin-dir`, in a fresh copy of the fixture; scripts graded the folder each arm left. upgrade-uiux ran as one subagent per arm with the built-in browser, each app on its own port so no state carried over, and a Sonnet judge matched each report to the key. The worker was Opus, Sonnet for upgrade-uiux.
+- Cost is model time. On a Claude Code logged in to claude.ai it comes out of the subscription's usage; the dollar figures are what the same runs cost at API prices. The first suites, pilots and reruns included, came to about $85 at API prices; the hard cases to about $70 more (reconstruction $44 over 11 runs, design $26 with the repeated firing calls), plus about 2.1 million Sonnet tokens for the upgrade-uiux walks.
 
 ## grill
 
@@ -76,7 +77,24 @@ Case: a messy service repository to be planned, not moved: a README naming a mis
 
 Every arm found every problem. What separated them was the target: phro proposed a concrete folder tree with where each unit goes in 3 of 3 runs, improve-codebase-architecture in 2 of 3 (it looks for shallow modules to deepen, then offers to grill one), no skill in 0 of 3.
 
-Not measured here: the parts of reconstruction that run scripts (the unit ledger, move, verify, copy test, cold read), because the eval sandbox on Windows gives no shell.
+Not measured here: the parts of reconstruction that run scripts (the unit ledger, move, verify, copy test, cold read), because the eval sandbox on Windows gives no shell. The hard case below runs them.
+
+### Hard case: move the files, keep the tests
+
+An order-processing service of about 70 files (package, CLI, cron entry, a small Flask API, data files, docs) in git, with 48 passing tests. Planted: one price-rounding helper copied into three modules, only one copy with a bug fix; a module reached only through a `sys.path` hack; a circular import that works only in one import order; a script named by three different paths in README, cron and a test; settings read from three places; data opened by relative path; dead modules and a `_v2_backup` copy whose one function the API still uses; a contract test that checks a literal. Task: restructure the repository to a clear layout and finish with every test passing. Each arm ran as `claude -p` with Opus in its own copy of the fixture (the eval sandbox refuses a shell on Windows), and seven script graders checked the folder it left: the 48 original tests, 20 held-out tests the arm never saw (CLI, cron line, API routes, public import paths), one rounding helper left with the fix, dead code gone but the used backup function kept, every path named in docs and config exists, moves kept their git history, and every module imports alone in a fresh interpreter.
+
+| Arm | Graders passed (of 7), 3 runs | Tests left | Turns | Minutes | Cost a run |
+|---|---|---|---|---|---|
+| mattpocock improve-codebase-architecture | 7, 6, 7 | 48 to 52 | 63 | 6 | $1.91 |
+| phro-reconstruction | 7, 6, 6 | 57 to 74 | 154 | 22 | $6.45 |
+| no skill | 7, 6, 6 | 48 to 53 | 70 | 6 | $2.06 |
+
+- Every arm kept all 48 tests and all 20 held-out tests, removed the dead code, kept the used backup function and moved files with history. On this model, a restructuring that keeps the tests green does not need a skill.
+- The failures: the order-dependent cycle left in (mattpocock 1 run, no skill 1); the rounding copies (no skill once merged into a copy without the fix; phro once kept all three variants under new names, so the bug stayed); one relative path in a README that the grader reads strictly (phro once).
+- phro left 9 to 26 more tests than it found, pinning behaviour before moving it; the others added 0 to 5. That is what its baseline step asks for, and the graders do not score it.
+- phro cost 3.1 times no skill and took 3.7 times as long, for no gain on these graders. The time went to its ledger, baseline runs, `verify` and the documents the skill writes.
+
+Two changes came from these runs. The target step now says that copies of one piece of logic which give different results are merged into the copy the project meant, found from its changelog, commits and tests, and that keeping each variant under a new name is not a merge. And `modularize.py alone` imports each Python module by itself in a fresh process; it is now a gate, because phro's folder-level cycle check passed the cycle that the `no_cycle` grader caught. Two more phro runs after the merge rule passed 7 and 6 (the cycle again, from before the `alone` gate) at $6.36 and $5.95, with the rounding right in both. They are not a held-out result: the rule came from this case.
 
 ## design
 
@@ -94,6 +112,25 @@ Every arm reused the existing release check, chose a check over a new skill, wro
 
 A grader that forbade editing weekly-report was dropped after the run: adding the reverse boundary to weekly-report's description is itself a correct join. The parts that set design apart and need a shell were not measured: running the firing cases with `claude plugin eval` on real and held-out prompts, and verifying a join by the next skill firing after the earlier step.
 
+### Hard case: the new skill must fire
+
+A plugin of 24 skills whose descriptions overlap (weekly-report, release, changelog, standup, retro, customer email and others), a log of 40 typed requests, and a note on a repeated mistake. Task: add a release-notes skill that fires on the requests meant for it and not on its neighbours', and join it to the release skill. Each arm ran as `claude -p` with Opus, two runs. Then 36 held-out requests, none from the log, went to Haiku with the plugin each arm left (Skill tool only, two turns), five calls per request, and the first skill called was counted: 12 meant for the new skill, 12 for neighbours, and 12 more for neighbours that were also sent to the plugin before the change.
+
+| Arm | Target requests that start it | Neighbour requests routed right | Neighbour check (before: 0.70) | Neighbour requests taken by the new skill | Turns | Cost a run |
+|---|---|---|---|---|---|---|
+| anthropic skill-creator | 0.82 | 0.73 | 0.77 | 0 | 54 | $1.72 |
+| plugin-dev skill-development | 0.80 | **0.78** | 0.77 | 0 | 62 | $1.63 |
+| no skill | 0.79 | 0.68 | 0.76 | 0 | 54 | $1.60 |
+| phro-design | 0.78 | 0.73 | 0.74 | 0 | 71 | $2.86 |
+| superpowers writing-skills | 0.73 | 0.68 | 0.70 | 0 | 54 | $2.03 |
+
+- No arm separated from no skill. Every arm made one new skill, joined it to the release skill and let no neighbour request fall to it.
+- The target misses are requests on which Haiku called no skill at all, the same for every arm: two requests phrased as a summary ("Summarize the user-visible features and fixes that shipped since v2.3", "v2.3.0 이후로 고객 입장에서 달라진 점 정리해줘") started it 0 and 2 times in 50 calls across all results.
+- One call per request first showed phro alone harming no neighbour (every other arm lost one). Over five calls that was noise: the lost request (a launch announcement) went to its skill in 27 of 50 calls after the changes and in 1 of 5 before. No arm lost a neighbour request on a majority of calls, except superpowers in one run.
+- Every arm grew the skill listing past the limit of 15% (8,870 characters against 7,713): phro to 9,091 and 9,152, the others to 9,082 to 9,961.
+- The arms could run `python`, `git` and `node` but not `claude`, so none could run a firing check of its own; each tried. design's measuring step, the part meant to set it apart, did not run here.
+- phro cost 1.8 times no skill.
+
 ## upgrade-uiux
 
 | Arm | Score | orders-dashboard | pricing-page | settings-page | Turns | Cost a run |
@@ -109,6 +146,27 @@ phro missed one thing the others caught: the chart image was left without a rese
 
 A grader that accepted only a reduced-motion rule was widened after the run, since removing the animation is also a correct fix; the saved final files were rescored.
 
+### Hard case: a live app in a browser
+
+The static pages above could not show the skill's core, so a second case was built for it: a four-page order dashboard (sign-in, orders with a new-order dialog, order detail, settings) served on localhost, with 40 planted problems. Twenty show on first load; twenty only in a state (dark mode, 375 px, keyboard, a failed submit, while loading, after a double click, a long customer name, going back). The key also lists eight things that look wrong but are fine, to count false findings. Every arm reviewed the running app with the built-in browser, report only, Sonnet as the worker; a Sonnet judge matched each report to the key and counted, for each problem found, whether its evidence came from the running app.
+
+The first round gave the arms the source folder too. Every arm then found nearly every problem by reading the code (34 to 39 of 40), so the source turned the case into a code review; what still differed was evidence from the running app (phro 34 of its 35, frontend-design 12 of 39, no skill 5 of 34). The rounds that count gave the URL only, two runs per arm:
+
+| Arm | Found (of 40) | First-load (of 20) | State-only (of 20) | False findings | Tokens a run |
+|---|---|---|---|---|---|
+| **phro-upgrade-uiux** | **30.5** (29, 32) | 16.5 | **14.0** | 1 | 162k |
+| phro-upgrade-uiux, walker agent | 27.0 (29, 25) | 15.5 | 11.5 | 0.5 | **93k** |
+| ui-ux-pro-max | 26.5 (26, 27) | 12.5 | 14.0 | 1 | 140k |
+| anthropic frontend-design | 26.5 (27, 26) | 13.5 | 13.0 | 1 | 142k |
+| no skill | 23.5 (23, 24) | 13.5 | 10.0 | 1.5 | 118k |
+
+- phro found 7 more problems than no skill and 4 more than the other skills. It found these in both runs where no skill found them in neither: images without alt text, the endless pulse with no reduced-motion rule, an over-long line, and a sign-in error that vanishes in 1.5 s. Its guides name each of these.
+- phro missed what no skill caught: mixed date formats, a selected filter chip that barely differs, and a long customer name cut without a tooltip (0 of 2 runs, no skill 2 of 2). These are visual-consistency problems that no checklist item names, and the walk went past them.
+- The walker agent (the skill's own subagent, with fewer tools) used 43% fewer tokens than the skill run by a general agent and found 3.5 fewer problems: headings, a generic settings error and the modal at 375 px, among others.
+- Filters reset after going back to the list (P38) was missed by four of five arms in every run.
+- After these runs a `Consistency` pass (like values written one way, the selected item told apart, cut text readable) was added to the walk. It was not measured: this case's answers are now known, so a rerun on it would not be a fair test.
+- Two runs per arm: the run-to-run spread (up to 4 problems) is as large as some gaps in the table.
+
 ## graph
 
 Held-out set on 2026-12-18: 10 code queries written from the docstrings of functions sampled at random from files no earlier query used, and 5 document queries whose answer is a spec or plan document. The defining file counts when it is in the answer's first file (file@1) or first five (file@5).
@@ -122,7 +180,16 @@ Held-out set on 2026-12-18: 10 code queries written from the docstrings of funct
 
 gortex could not start here: its daemon's socket is refused in this environment. On the earlier 20 queries (2026-12-05) it found every file on exact names, like graph.py, and 7 of 10 paraphrases against graph.py's 8, at about twice the tokens on exact names and eight times on paraphrases.
 
-The earlier paraphrase score of 8 of 10 was fitted: the ranking weights were tuned on those queries. On unseen code queries it holds (8 of 10 first, 9 of 10 in five). On documents it does no better than grep within five results.
+The earlier paraphrase score of 8 of 10 was fitted: the ranking weights were tuned on those queries. On unseen code queries it holds (8 of 10 first, 9 of 10 in five).
+
+Five document queries were too few to judge documents, so 40 more were written the same day from sections sampled at random (seed 20261218) across 146 Markdown files, each asking for what the section says in other words; even ones were set aside for tuning the document ranking, odd ones held out. The current ranking was measured on both before any change:
+
+| Tool | Tune file@1 | Tune file@5 | Held-out file@1 | Held-out file@5 | Median tokens |
+|---|---|---|---|---|---|
+| **graph.py** | **12 of 20** | **18 of 20** | **10 of 20** | **18 of 20** | 345 |
+| grep (concept words) | 9 of 20 | 16 of 20 | 8 of 20 | 15 of 20 | 430 |
+
+graph.py is ahead of grep on documents too; the earlier "even with grep" came from five queries. The ranking was left as it is, since the held-out set has now been read. The misses are documents about code (a plan for a parser, the protobuf reader's design), where the code they describe ranks first.
 
 ## reader
 
@@ -132,7 +199,7 @@ The November bench picked, per format, the best route among about eleven engines
 |---|---|---|---|---|---|---|
 | docx | Claude's docx skill | 0.71 | 837 | 0.99 | 0.97 | 1,806 |
 | doc | dochan | 0.87 | 1,732 | 0.93 | 0.97 | 1,822 |
-| rtf | Claude's docx skill | 0.95 | 2,056 | 0.94 | **0.97** | 1,197 |
+| rtf | Claude's docx skill | 0.95 | 2,056 | 0.94 | **0.97** | 2,109 |
 | hwpx | dochan | 0.94 | 1,874 | 0.95 | 0.94 | 1,834 |
 | odt | LibreOffice, then dochan | 0.95 | 1,839 | 0.99 | 0.97 | 1,808 |
 | pptx | Claude's pptx skill | 0.83 | 572 | 0.92 | 0.92 | 1,395 |
@@ -140,12 +207,14 @@ The November bench picked, per format, the best route among about eleven engines
 | odp | xberg | 0.74 | 994 | 0.83 | 0.85 | 1,395 |
 | xlsx, xlsm, xls | Claude's xlsx skill, xberg | 1.00 | 127,500 | 1.00 | 1.00 | **84,611** |
 | pdf (text pages) | Claude's Read | 0.68 | 4,384 | 0.86 | 0.92 | 1,809 |
-| epub | docling | 0.76 | 869 | 0.96 | 0.97 | 5,010 |
+| epub | docling | 0.76 | 869 | 0.96 | 0.89 | 1,639 |
 | mobi | calibre, then docling | 0.75 | 975 | 0.85 | 0.86 | 1,785 |
 | azw3 | calibre, then docling | 0.76 | 1,074 | 0.86 | 0.89 | 1,755 |
 
 - Fidelity is at or above the pick on every format except hwpx, where it equals it.
-- Tokens: sheets use 34% fewer than the pick and 15% fewer than in November; text pdf pages 59% fewer. e-books use 2 to 6 times the pick's tokens, because the pick dropped most of the structure the score counts.
+- Tokens: sheets use 34% fewer than the pick and 15% fewer than in November; text pdf pages 59% fewer. e-books use 1.6 to 1.9 times the pick's tokens: the reader keeps the book's one picture (640 tokens), which the pick drops.
+- epub was 5,010 tokens until the same day: the generated book's cover page, a 1200x1600 picture whose text said only "Unknown / Unknown", was sent as an image. A spine page with no text that is the guide's cover page, or shows only the package's cover image, is now left out (its title and author are in the package already); a picture page that is not the cover stays. The epub score fell from 0.97 to 0.89 at the same time, and that is the honest number: the scorer expects two pictures (the book's photo and its chart, which the e-book converter had dropped from the file), and the cover had been counted as the second.
+- The rtf token count in the first version of this table (1,197) was measured before the rtf picture fix below; with the picture it is 2,109.
 - Found and fixed during the benchmark: a floating picture in rtf (the picture inside a shape's `pib` property) had never been read; rtf fidelity went from 0.87 to 0.97.
 - Over the whole corpus, 311 of 338 documents convert. Of the rest, 7 are files that no longer exist on this machine, one is an encrypted IRM pdf that is refused as it should be, and the others are refused or empty by design (password-protected or near-empty test files).
 - The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
@@ -153,8 +222,9 @@ The November bench picked, per format, the best route among about eleven engines
 
 ## Limits
 
-- Windows eval sandbox: no shell and no browser. Skills whose value is in running scripts (design's firing runs, reconstruction's ledger and gates) or walking a page (upgrade-uiux) were measured only on what they write and decide.
-- Small suites: 1 to 5 cases a skill, 2 or 3 runs a case. Near the ceiling (design, reconstruction, upgrade-uiux) a single grader decides the order.
+- Windows eval sandbox: no shell and no browser. The hard cases ran outside it with `claude -p` or a browser subagent, so their arms share the user's global CLAUDE.md, which the eval would have left out; it is the same for every arm.
+- Rules drawn from a case are not tested on it: the merge rule and the `alone` gate (reconstruction) and the Consistency pass (upgrade-uiux) wait for cases they were not drawn from.
+- Small suites: 1 to 5 cases a skill, 2 or 3 runs a case. Near the ceiling a single grader decides the order; the hard cases have 2 or 3 runs an arm, and their run-to-run spread is as large as some gaps between arms.
 - The judge is a model (Sonnet, 3 votes). Graders were read against the evidence after each run, and three that rejected correct answers were fixed or dropped, as noted above.
 - gortex was not runnable here; its numbers are from the earlier run.
 - Each outside skill ran as written, in one arm with no other plugin, which is how it ships but not how every user combines them.

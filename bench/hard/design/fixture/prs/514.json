@@ -1,0 +1,20 @@
+{
+  "number": 514,
+  "title": "feat(invoices): recurring invoice templates",
+  "state": "CLOSED",
+  "mergedAt": null,
+  "closedAt": "2026-12-06T05:00:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "invoices"
+    }
+  ],
+  "author": {
+    "login": "hana"
+  },
+  "body": "OPS-485. Closed: replaced by the scheduling work in OPS-502.\n\nRelease note: Save an invoice as a recurring template that is sent every month."
+}

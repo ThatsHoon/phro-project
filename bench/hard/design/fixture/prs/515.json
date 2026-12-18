@@ -1,0 +1,23 @@
+{
+  "number": 515,
+  "title": "fix(auth): SSO login for Okta tenants",
+  "state": "OPEN",
+  "mergedAt": null,
+  "closedAt": null,
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "auth"
+    },
+    {
+      "name": "draft"
+    }
+  ],
+  "author": {
+    "login": "jhpark"
+  },
+  "body": "OPS-499. Draft. Okta sends the email claim under a different key for some tenants.\n\nRelease note: Fixed SSO sign-in for some Okta workspaces."
+}

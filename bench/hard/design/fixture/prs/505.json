@@ -1,0 +1,17 @@
+{
+  "number": 505,
+  "title": "refactor(billing): extract TaxCalculator",
+  "state": "MERGED",
+  "mergedAt": "2026-11-14T10:51:00Z",
+  "closedAt": "2026-11-14T10:51:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "refactor"
+    }
+  ],
+  "author": {
+    "login": "seo"
+  },
+  "body": "PLAT-91. Pulls tax logic out of BillingService. No behaviour change; snapshot tests unchanged.\n\nRelease note: none"
+}

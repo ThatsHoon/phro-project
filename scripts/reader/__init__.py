@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .exts import FORMATS
 
-VERSION = "0.10.0"
+VERSION = "0.10.1"
 
 # when the reader was imported: the CLI child passes it to the pdf and djvu page loops' deadlines
 STARTED = time.monotonic()

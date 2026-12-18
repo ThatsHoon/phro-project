@@ -10,6 +10,8 @@ Standard library only. Prints paths and counts, never file contents.
   copytest  <root> <feature> [--rules F] [--venv]    copy the feature and what it may import to an empty dir, run its tests
   contracts <root> [--rules F] [--doc F]             contract files per feature, the schema each example names,
                                                      and their link from the contract doc
+  alone     <root>                                   import every package module on its own in a fresh interpreter;
+                                                     a cycle that works only in one import order fails here
 """
 import argparse
 import ast
@@ -174,6 +176,44 @@ def cmd_contracts(a):
     return 1 if bad else 0
 
 
+def package_modules(root):
+    for p in py_files(root):
+        if p.name == "__main__.py" or not (p.parent / "__init__.py").exists():
+            continue
+        top = p.parent
+        while (top.parent / "__init__.py").exists() and top.parent != root.parent:
+            top = top.parent
+        parts = p.relative_to(top.parent).with_suffix("").parts
+        yield top.parent, ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def cmd_alone(a):
+    root = Path(a.root).resolve()
+    mods = sorted(set(package_modules(root)))
+    probe = "import importlib, sys; sys.path.insert(0, sys.argv[1]); importlib.import_module(sys.argv[2])"
+    flags = 0x08000000 if os.name == "nt" else 0
+    bad = []
+    for i in range(0, len(mods), 8):
+        procs = [(mod, subprocess.Popen([sys.executable, "-I", "-c", probe, str(base), mod], cwd=root,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                        errors="replace", creationflags=flags))
+                 for base, mod in mods[i:i + 8]]
+        for mod, p in procs:
+            try:
+                err = p.communicate(timeout=a.timeout)[1]
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
+                bad.append((mod, f"no answer in {a.timeout}s"))
+                continue
+            if p.returncode:
+                bad.append((mod, (err.strip().splitlines() or ["exit %d" % p.returncode])[-1]))
+    for m, e in bad:
+        print(f"FAIL\t{m}\t{e[:200]}")
+    print(f"modules\t{len(mods)}\tfail\t{len(bad)}")
+    return 1 if bad else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -188,8 +228,11 @@ def main(argv=None):
         if name == "contracts":
             p.add_argument("--doc", default="contracts/README.md")
         p.add_argument("--rules", default="contracts/modules.json")
+    p = sub.add_parser("alone")
+    p.add_argument("root")
+    p.add_argument("--timeout", type=int, default=60)
     a = ap.parse_args(argv)
-    return {"imports": cmd_imports, "copytest": cmd_copytest, "contracts": cmd_contracts}[a.cmd](a)
+    return {"imports": cmd_imports, "copytest": cmd_copytest, "contracts": cmd_contracts, "alone": cmd_alone}[a.cmd](a)
 
 
 if __name__ == "__main__":

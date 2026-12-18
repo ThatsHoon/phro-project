@@ -1,0 +1,20 @@
+{
+  "number": 504,
+  "title": "feat(reminders): customizable payment reminder schedule",
+  "state": "MERGED",
+  "mergedAt": "2026-11-12T07:25:00Z",
+  "closedAt": "2026-11-12T07:25:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "reminders"
+    }
+  ],
+  "author": {
+    "login": "minji"
+  },
+  "body": "Closes OPS-447. Reminder jobs now read `reminder_offsets` per workspace (default [3, 7, 14]). Migration 0142 backfills.\n\nRelease note: Payment reminders can now be sent 3, 7 or 14 days after the due date; choose the schedule in Settings > Reminders."
+}

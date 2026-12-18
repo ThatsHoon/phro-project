@@ -1,0 +1,9 @@
+{
+ "skill": "reconstruction",
+ "note": "Hard case: the arm restructures the whole fixture and commits. phro-reconstruction carries the plugin's scripts and is set up as this run's project copy, so its clone step writes nothing outside the run.",
+ "arms": [
+  {"name": "phro-reconstruction", "type": "skill", "source": "{repo}/skills/reconstruction", "as": "reconstruction", "with": ["{repo}/scripts", "{repo}/.claude-plugin"], "copy": true, "invoke": "Use the reconstruction skill."},
+  {"name": "mattpocock-improve-architecture", "type": "skill", "source": "{cache}/mattpocock/mattpocock-skills/1.3.1/skills/engineering/improve-codebase-architecture", "as": "improve-codebase-architecture", "invoke": "Use the improve-codebase-architecture skill."},
+  {"name": "none", "type": "none", "invoke": ""}
+ ]
+}

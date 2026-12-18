@@ -1,0 +1,20 @@
+{
+  "number": 509,
+  "title": "feat(clients): merge duplicate clients",
+  "state": "MERGED",
+  "mergedAt": "2026-12-02T03:44:00Z",
+  "closedAt": "2026-12-02T03:44:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "clients"
+    }
+  ],
+  "author": {
+    "login": "seo"
+  },
+  "body": "Closes OPS-481. New merge flow on the client page; invoices and payments move to the kept record, the other is archived.\n\nRelease note: You can now merge duplicate client records from the client page; their invoices and payments move to the record you keep."
+}

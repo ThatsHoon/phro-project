@@ -72,6 +72,17 @@ def main():
         assert "MISSING\tapp/stt" in out and "not linked" in out, out
         geo = next(l for l in out.splitlines() if "\tcontrol/geo\t" in l)
         assert geo.startswith("MISSING") and "a.json names no schema" in geo and "b.json names missing gone.json" in geo, out
+
+        alone = root / "alone"
+        for rel, text in {"cyc/__init__.py": "", "cyc/a.py": "import cyc.b\nA = 1\n",
+                          "cyc/b.py": "from cyc.a import A\n", "ok/__init__.py": "", "ok/x.py": "X = 1\n"}.items():
+            (alone / rel).parent.mkdir(parents=True, exist_ok=True)
+            (alone / rel).write_text(text, encoding="utf-8")
+        code, out = run("alone", str(alone))
+        assert code == 1 and "modules\t5\tfail\t1" in out, out
+        assert out.startswith("FAIL\tcyc.a\t") and "ImportError" in out, out
+        code, out = run("alone", str(alone / "ok"))
+        assert code == 0 and out.strip() == "modules\t2\tfail\t0", out
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("pass")

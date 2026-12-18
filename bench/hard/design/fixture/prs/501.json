@@ -1,0 +1,20 @@
+{
+  "number": 501,
+  "title": "feat(invoices): bulk export to CSV",
+  "state": "MERGED",
+  "mergedAt": "2026-10-23T05:12:00Z",
+  "closedAt": "2026-10-23T05:12:00Z",
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "invoices"
+    }
+  ],
+  "author": {
+    "login": "minji"
+  },
+  "body": "Closes OPS-412.\n\nAdds a multi-select to the invoice list and an Export button that writes the selected rows to CSV (streamed, max 10k rows).\n\nHow tested: unit + e2e `invoice-export.spec.ts`.\n\nRelease note: You can now select invoices in the invoice list and export them to CSV."
+}

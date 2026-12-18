@@ -1,0 +1,13 @@
+[Unit]
+Description=orderflow HTTP API
+After=network.target
+
+[Service]
+WorkingDirectory=/srv/orderflow
+Environment=ORDERFLOW_CURRENCY=USD
+Environment=PORT=8080
+ExecStart=/usr/bin/python3 /srv/orderflow/serve.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

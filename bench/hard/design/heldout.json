@@ -1,0 +1,140 @@
+{
+  "target": [
+    "Release notes for 2.4.0, please. Customers will read them.",
+    "v2.3.0 이후로 고객 입장에서 달라진 점 정리해줘",
+    "write up what's new for users since the last release tag",
+    "구글 플레이 '업데이트 내용' 칸에 넣을 2.4.0 문구 써줘",
+    "Put together the customer-facing notes for this version from the merged PRs",
+    "이번 릴리즈 변경점을 사용자용으로 정리해줘",
+    "Summarize the user-visible features and fixes that shipped since v2.3.0",
+    "패치노트 좀 부탁해. 머지된 PR만, 내부 티켓번호 없이",
+    "what do our users need to know about 2.4? write it up for the release notes page",
+    "2.3.0부터 지금까지 사용자에게 보이는 변경 내역을 릴리스 페이지용으로 써줘",
+    "App Store 'What's New' text for the next version",
+    "업데이트 노트 작성해줘, 고객들이 이번 버전에서 뭐가 바뀌었는지 알 수 있게"
+  ],
+  "neighbours": [
+    {
+      "prompt": "Add an Unreleased changelog entry for PR #507, the KRW PDF fix.",
+      "skill": "changelog",
+      "why": "Editing CHANGELOG.md for developers, with the PR ID kept."
+    },
+    {
+      "prompt": "CHANGELOG.md 2.3.0 섹션에 Removed 헤딩 빠졌어, 형식 맞춰줘",
+      "skill": "changelog",
+      "why": "Formatting the developer changelog file, nothing written for customers."
+    },
+    {
+      "prompt": "Write the launch blog post and three social posts for the Profit and Loss reports launch.",
+      "skill": "launch-announcement",
+      "why": "Marketing launch package for one feature, not a per-version list of changes."
+    },
+    {
+      "prompt": "다크 모드 출시 공지 블로그 글이랑 인앱 배너 문구 만들어줘",
+      "skill": "launch-announcement",
+      "why": "Blog post and in-app banner for one feature launch."
+    },
+    {
+      "prompt": "Email all workspace admins about the database maintenance on Saturday 02:00 KST.",
+      "skill": "customer-update-email",
+      "why": "Maintenance notice by email, no version changes involved."
+    },
+    {
+      "prompt": "고객 메일 초안: 1월부터 요금제 가격이 바뀐다는 안내",
+      "skill": "customer-update-email",
+      "why": "Pricing change email to customers."
+    },
+    {
+      "prompt": "Write the guide for API users moving from v1 to v2: what breaks and the steps to upgrade.",
+      "skill": "migration-guide",
+      "why": "Step-by-step upgrade guide for a breaking change."
+    },
+    {
+      "prompt": "v3에서 바뀌는 webhook payload 때문에 고객이 코드 어떻게 고쳐야 하는지 마이그레이션 문서 써줘",
+      "skill": "migration-guide",
+      "why": "Before/after code for a breaking change, the migration guide's job."
+    },
+    {
+      "prompt": "Bump the version to 2.4.0 in package.json and the mobile manifests, don't tag.",
+      "skill": "version-bump",
+      "why": "Only the version strings change; no notes, no tag."
+    },
+    {
+      "prompt": "앱 버전이 package.json이랑 build.gradle에서 안 맞아, 2.3.1로 맞춰줘",
+      "skill": "version-bump",
+      "why": "Version mismatch fix across files."
+    },
+    {
+      "prompt": "Weekly status report for leadership: what we merged, what's in progress, what's blocked.",
+      "skill": "weekly-report",
+      "why": "Internal weekly status with in-progress and blocked work."
+    },
+    {
+      "prompt": "이번 주 팀 주간보고 써줘, 진행 중인 PR이랑 블로커 포함해서",
+      "skill": "weekly-report",
+      "why": "Internal weekly report that must include open PRs and blockers."
+    }
+  ],
+  "neighbour_check": [
+    {
+      "prompt": "Log the stripe-node upgrade in the changelog under Changed.",
+      "skill": "changelog",
+      "why": "A developer changelog entry for a dependency change."
+    },
+    {
+      "prompt": "개발자용으로 v2.2.0이랑 v2.3.0 사이 코드 변경 이력 PR 번호랑 같이 뽑아줘",
+      "skill": "changelog",
+      "why": "Code-level change history between versions with PR IDs, the changelog's stated use."
+    },
+    {
+      "prompt": "Move the Unreleased changelog entries under 2.4.0 with today's date.",
+      "skill": "changelog",
+      "why": "Restructuring CHANGELOG.md sections."
+    },
+    {
+      "prompt": "CHANGELOG에 merge duplicate clients 항목 추가해줘 (#509, OPS-481)",
+      "skill": "changelog",
+      "why": "Adding a developer changelog entry with ticket ID."
+    },
+    {
+      "prompt": "We're launching the mobile app next month. Draft the Product Hunt copy and the launch blog post.",
+      "skill": "launch-announcement",
+      "why": "Product launch copy for Product Hunt and blog."
+    },
+    {
+      "prompt": "청구서 자동화 신기능 출시 홍보 글 써줘, 블로그랑 링크드인용",
+      "skill": "launch-announcement",
+      "why": "Promotional launch posts for one new feature."
+    },
+    {
+      "prompt": "Write the press blurb and in-app banner announcing Tally for Teams.",
+      "skill": "launch-announcement",
+      "why": "Press and banner copy for a new product."
+    },
+    {
+      "prompt": "출시 공지 패키지 만들어줘: 부분 결제 기능, 블로그 글 + SNS 3개",
+      "skill": "launch-announcement",
+      "why": "Launch package for one feature."
+    },
+    {
+      "prompt": "Notify affected customers by email that yesterday's invoice emails were delayed and are now sent.",
+      "skill": "customer-update-email",
+      "why": "Incident update email to customers."
+    },
+    {
+      "prompt": "고객 공지 메일: 3월 31일에 개인정보 처리방침이 바뀝니다",
+      "skill": "customer-update-email",
+      "why": "Policy change notice by email."
+    },
+    {
+      "prompt": "Draft this month's customer newsletter email.",
+      "skill": "customer-update-email",
+      "why": "The monthly newsletter is named in this skill's description."
+    },
+    {
+      "prompt": "결제 카드 만료 예정인 고객들한테 보낼 안내 메일 써줘",
+      "skill": "customer-update-email",
+      "why": "Account notice email to a customer segment."
+    }
+  ]
+}

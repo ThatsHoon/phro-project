@@ -1,0 +1,23 @@
+{
+  "number": 513,
+  "title": "feat(reports): Profit and Loss report (beta)",
+  "state": "OPEN",
+  "mergedAt": null,
+  "closedAt": null,
+  "baseRefName": "main",
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "reports"
+    },
+    {
+      "name": "beta"
+    }
+  ],
+  "author": {
+    "login": "seo"
+  },
+  "body": "OPS-497. Behind flag `reports_pnl`. Needs design sign-off.\n\nRelease note: New Profit and Loss report (beta) under Reports."
+}
