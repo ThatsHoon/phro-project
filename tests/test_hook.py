@@ -8,8 +8,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-START = ["compass", "lean", "queue", "daily", "graph", "read"]
-PROMPT = ["lean", "queue", "daily"]
+START = ["compass", "lean", "queue", "graph", "read"]
+PROMPT = ["lean", "queue"]
 
 
 def python(script, *args, event, env, flags=("-I", "-X", "utf8")):
@@ -26,7 +26,7 @@ def world():
     (project / ".git").mkdir()
     (project / "a.py").write_text("a = 1", encoding="utf-8")
     env = {**os.environ, "CLAUDE_CONFIG_DIR": str(base / "config"), "PHRO_GRAPH_DIR": str(base / "graph"),
-           "PHRO_GRAPH_CHILD": "", "PHRO_DAILY_CHILD": "", "CLAUDE_PROJECT_DIR": str(project)}
+           "PHRO_GRAPH_CHILD": "", "CLAUDE_PROJECT_DIR": str(project)}
     done = python("queue.py", "init", str(project), event={}, env=env)
     assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
     return base, project, env

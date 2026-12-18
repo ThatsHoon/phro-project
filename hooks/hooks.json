@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" compass lean queue daily graph read",
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" compass lean queue graph read",
             "timeout": 30
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" lean queue daily",
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" lean queue",
             "timeout": 15
           }
         ]

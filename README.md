@@ -12,7 +12,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 
 - One skill description, `design`, about 80 tokens. The other four skills are not listed, so they cost nothing until you type them.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
-- `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue`, `daily` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
+- `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
 - The graph's part of session start, `graph.py hook`, in a git checkout that holds code, or a plain project folder already indexed with code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change; a symbol nothing uses adds nothing. See [Code graph](#code-graph).
 
 ## 새 프로젝트에서 쓰기
@@ -477,14 +477,6 @@ claude plugin install queue-panel@queue-panel --scope local
 ```
 
 Then `/reload-plugins`. Every project registers the marketplace under the one name `queue-panel`; the panel code is the same in every copy, so the last one registered serves all of them.
-
-## Daily report
-
-Each copy holds its own setting, `"daily"` in its `origin.json`, and `update` never changes it. A new copy starts off (`init` writes `"daily": false`); a copy made before this setting existed has no key and keeps running. `daily.py on` and `daily.py off` switch it. Once on, a project's copy writes `docs/daily/<YYYY-MM-DD>(<요일>).md` on each weekday: what was finished since the previous weekday and what comes today, in short Korean list items (style in `skills/daily/SKILL.md`). No scheduler: `daily.py hook` runs at every session start and prompt, and the first one after 08:00 KST that finds today's file missing starts `daily.py run` in the background. `run` reads the tails of every session transcript of the project for the period (previous weekday 00:00 to today 00:00 KST, so Monday covers Friday to Sunday), the project's commits, the queue's closed and open tickets, the decisions sessions logged in `queue/trail.tsv` and the current goals in `docs/core/README.md`, leaves out of transcripts, tickets and decisions alike the sessions and stretches listed in `~/.claude/private-sessions.txt` (`daily.py private` adds the running session; format in `skills/daily/SKILL.md`), asks `claude -p --model sonnet` with no tools, checks the form and writes the file. A failure is kept in `docs/daily/.state/<date>.error` and retried after 30 minutes. The original plugin never writes one.
-
-```bash
-python -I -X utf8 <copy>/scripts/daily.py run --force [--date YYYY-MM-DD]
-```
 
 ## Document reader
 

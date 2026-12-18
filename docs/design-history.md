@@ -51,7 +51,7 @@ A short weekday morning report, written by a project's copy from its own session
 - The report is a status note the owner reads, not proof of work.
 
 **Added / changed**
-Added 2026-11-10. Opt-in and private list 2026-11-16. Trail source 2026-11-18. Console fix 2026-12-11.
+Added 2026-11-10. Opt-in and private list 2026-11-16. Trail source 2026-11-18. Console fix 2026-12-11. Removed 2026-12-18 on the owner's word (0.35.2): the skill, `scripts/daily.py`, its hooks and the `daily` key that `init` wrote. Reports already written in copies stay where they are.
 
 ---
 
