@@ -711,7 +711,7 @@ def _child(cmd, start, timeout):
 def _detached(cmd):
     """Starts cmd with no standard streams, in its own process group, and does not wait for it."""
     if _windows():
-        kw = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+        kw = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
     else:
         kw = {"start_new_session": True}
     try:

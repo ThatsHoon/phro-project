@@ -40,6 +40,26 @@ Each main skill ran against the outside skills that do the same job, on the same
 Each suite holds 1 to 5 cases with 2 or 3 runs a case, so one grader in one case moves a score by 0.03 to 0.10. "Ahead" means ahead on these cases, not proof of a better skill everywhere. The cases, graders and outside sources are in [`bench/`](bench/README.md); every number and what it means is in [benchmark.md](docs/benchmark.md).
 
 <details>
+<summary><b>What each skill was asked to do</b></summary>
+<br />
+
+Each arm is a plugin holding only that arm's skill, run under `claude plugin eval` on the same prompt and fixture folder. Graders are regex and tool-use checks where the answer lands in a file, and an LLM judge otherwise.
+
+| Skill | Task given to every arm | Graded on |
+| :--- | :--- | :--- |
+| grill | Interview the user on 3 plans: deleting accounts, moving a nightly email loop onto a queue, a soft delete whose risks sit in the code | Each planted gap raised; repository facts looked up, not asked; a recommendation on every question; rounds of 7 or fewer; no file changed |
+| lean | 5 coding requests: a bug with two callers, a CSV export, a why-question, a retry where a helper exists, a crash caused one file upstream | Root cause fixed once, existing code reused, a test left behind, the answer first |
+| reconstruction | Plan the restructure of a messy service repository: a README naming a missing script, contradictory test rules, a duplicated helper, a backup script, dead code, a cron entry, a contract test checking only a literal | Each problem found; a concrete target layout; no file changed |
+| design | Place a fix for a repeated mistake (version bumps without a CHANGELOG entry), and build a release-notes skill beside existing weekly-report and release skills | Existing check reused; description from users' own phrasings; boundaries and joins to the neighbouring skills; a firing check |
+| upgrade-uiux | Review and fix 3 static pages with planted problems (contrast, icon-only link, fake dialog, unlabelled error, image without size, endless animation…); separately, walk a planted app with 20 problems in a real browser | Each planted problem fixed or reported |
+| graph | 10 code queries written from randomly sampled functions' docstrings and 5 document queries, on unseen files of this repository | The defining file first, or in the first five; tokens and seconds |
+| reader | Convert generated documents of known content in 13 formats, then a corpus of 338 public and real files | Text, table and structure fidelity against the known content; tokens |
+
+These cases are small to medium. Where every arm reached the ceiling (design, reconstruction, upgrade-uiux), they do not separate the skills; harder cases that make the skill run its scripts end to end are being built.
+
+</details>
+
+<details>
 <summary><b>upgrade-uiux in a real browser</b></summary>
 <br />
 

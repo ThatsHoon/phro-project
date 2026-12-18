@@ -40,6 +40,26 @@
 스위트마다 케이스 1~5개, 케이스당 2~3회라서 grader 하나가 점수를 0.03~0.10 움직입니다. "앞섬"은 이 케이스들에서 앞섰다는 뜻이지 어디서나 낫다는 증명이 아닙니다. 케이스, grader, 외부 스킬 출처는 [`bench/`](bench/README.md)에, 모든 수치와 해석은 [benchmark.md](docs/benchmark.md)에 있습니다.
 
 <details>
+<summary><b>스킬마다 시킨 과제</b></summary>
+<br />
+
+arm마다 그 스킬 하나만 든 플러그인을 만들어, 같은 프롬프트와 같은 fixture 폴더로 `claude plugin eval`을 돌렸습니다. 답이 파일에 남는 항목은 regex·tool-use grader로, 나머지는 LLM judge로 채점했습니다.
+
+| 스킬 | 모든 arm에 준 과제 | 채점 기준 |
+| :--- | :--- | :--- |
+| grill | 계획 3개(계정 삭제, 야간 메일 루프를 큐로 이전, 위험이 코드에 숨은 soft delete)로 사용자 인터뷰 | 심어 둔 빈틈을 짚는지, 저장소에서 찾을 사실을 묻지 않는지, 모든 질문에 추천 답, 라운드당 7문항 이하, 파일 무수정 |
+| lean | 코딩 요청 5개: 호출처 2곳인 버그, CSV export, 수정 금지 질문, helper가 이미 있는 retry, 한 파일 위에 원인이 있는 crash | 원인을 한 곳에서 수정, 기존 코드 재사용, test 남김, 답 먼저 |
+| reconstruction | 지저분한 서비스 저장소의 재구조화 계획: 없는 스크립트를 가리키는 README, 서로 어긋난 test 규칙, 중복 helper, 백업 스크립트, dead code, cron, 문자열만 확인하는 계약 test | 문제를 하나씩 찾는지, 구체적인 목표 구조, 파일 무수정 |
+| design | 반복 실수(CHANGELOG 없이 버전 올림) 막을 자리 정하기, weekly-report·release 스킬 옆에 release-notes 스킬 만들기 | 기존 check 재사용, 사용자 실제 표현으로 쓴 description, 이웃 스킬과 경계·연결, firing 확인 |
+| upgrade-uiux | 문제를 심은 정적 페이지 3개 점검·수정(대비, 아이콘만 있는 링크, 가짜 dialog, 필드와 안 묶인 오류, 크기 없는 이미지, 끝없는 animation 등). 별도로 20개 문제를 심은 앱을 실제 브라우저로 walk | 심은 문제를 고쳤거나 보고했는지 |
+| graph | 이 저장소의 처음 보는 파일에서 무작위로 뽑은 함수 docstring으로 쓴 코드 질의 10개, 문서 질의 5개 | 정답 파일이 첫 결과인지, 상위 5개 안인지, 토큰과 시간 |
+| reader | 내용을 아는 생성 문서 13개 형식 변환, 이어서 공개·실제 문서 338개 코퍼스 | 알려진 내용 대비 텍스트·표·구조 fidelity, 토큰 |
+
+이 케이스들은 작거나 중간 난이도입니다. 모든 arm이 천장에 닿은 스킬(design, reconstruction, upgrade-uiux)은 이 케이스로 갈리지 않으며, 스킬이 스크립트까지 끝까지 돌아야 하는 어려운 케이스를 새로 만들고 있습니다.
+
+</details>
+
+<details>
 <summary><b>upgrade-uiux를 실제 브라우저에서 잰 결과</b></summary>
 <br />
 

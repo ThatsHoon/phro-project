@@ -458,3 +458,10 @@ def test_a_folder_of_documents_alone_gets_the_rule_once_indexed():
     run(root, env, "index")
     code, out = hook(root, env, "{}")
     assert code == 0 and "impact <path>" in out, (code, out)
+
+
+def test_background_spawns_get_a_hidden_console_not_none():
+    # A detached child has no console, so on Windows its own console children open a visible terminal window.
+    for path in (GRAPH, HERE / "scripts/reader/gate.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "0x00000008" not in text and "DETACHED_PROCESS" not in text, path

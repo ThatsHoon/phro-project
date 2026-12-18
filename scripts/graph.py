@@ -1395,7 +1395,7 @@ def hook():
             return before_edit(root, event)
         if event.get("hook_event_name") == "SubagentStart":
             return for_subagent(root, event)
-        flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
+        flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=flags, start_new_session=sys.platform != "win32", close_fds=True)

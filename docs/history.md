@@ -256,6 +256,7 @@ Answer two questions cheaply when continuing project work: what depends on this 
 - Not made a skill, to avoid listing cost and call competition. The standing rule is one line (87 tokens measured); a `PreToolUse` hook on Edit names up to 6 users of a function about to change, once per symbol per session. The hook was planned to wait for a measured skip of the rule and was added on 2026-12-05 anyway.
 - Visualization and wiki generation were left out of the first design (2026-12-05) and clustering kept; visualization came back on 2026-12-17 as a board page only, sent to the page and never to the model.
 - Fixes found in use: background child windows on Windows, minified files and name-only edges inflating subsystems, non-terminal output lost when relaunching in the venv, symlinked interpreters on Linux.
+- 2026-12-18: terminal windows still flashed on every session start. The background index was started detached, so it had no console; on Windows `isatty()` is true for the null device, so the index took the terminal branch and relaunched itself in the venv without the no-window flag, and a console-less parent's child gets a new visible console (a Windows Terminal window, seen with a window watcher). The index and the reader's daily prune now start with a hidden console instead (`CREATE_NO_WINDOW`), which every child inherits; a test keeps `DETACHED_PROCESS` out of both.
 
 **Key decisions**
 - Every edge is marked EXTRACTED (the source states it) or INFERRED (name match only); more than three same-name candidates are not linked.
