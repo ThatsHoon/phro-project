@@ -7,6 +7,7 @@ form. One SQLite file per checkout in the user's cache, no daemon; every query f
   graph.py status [DIR]             what the index holds
   graph.py setup                    the venv with tree-sitter, for languages other than Python
   graph.py hook                     SessionStart: start a refresh, print the standing rule
+                                    SubagentStart: the same rule for an agent with a shell, once the index holds code
                                     PreToolUse on Edit: name the callers of the symbol about to change, once a session
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
@@ -1177,6 +1178,20 @@ def before_edit(root, event):
                          ensure_ascii=False))
 
 
+def for_subagent(root, event):
+    """A subagent that can run a shell gets the rule too, once the index holds code: no refresh, the session's own runs."""
+    sys.path.append(str(HERE))
+    import agents
+    if not agents.has_shell(event.get("agent_type"), event.get("cwd")):
+        return
+    db = connect(root, create=False)
+    if db is None or not db.execute("select 1 from meta where key='indexed_at'").fetchone() \
+            or not db.execute("select 1 from files where kind='code' limit 1").fetchone():
+        return
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart",
+                                             "additionalContext": RULE.format(script=Path(__file__).resolve().as_posix())}}))
+
+
 def hook():
     """A hook must never break a session, so every failure ends silently."""
     try:
@@ -1189,6 +1204,8 @@ def hook():
             return
         if event.get("hook_event_name") == "PreToolUse":
             return before_edit(root, event)
+        if event.get("hook_event_name") == "SubagentStart":
+            return for_subagent(root, event)
         flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

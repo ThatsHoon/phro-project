@@ -1,11 +1,12 @@
 ---
 name: lean
-description: The always-on working style of this plugin, minimal code and answers shaped for action, injected by a hook into every session and subagent. Use only when the user says phro-lean, asks what lean mode does or which rules it holds, or asks to turn it on or off ("phro-lean on", "phro-lean off", "lean 모드 꺼", "lean 모드가 뭐야"). Not for ordinary coding tasks; the hook already supplies the rules there.
+description: The always-on working style of this plugin, minimal code and answers shaped for action, injected by a hook into every session and subagent. Type it to read the rules; "phro-lean off" or "phro-lean on" as the whole prompt switches them for the session.
+disable-model-invocation: true
 ---
 
 # lean
 
-A hook injects the sections below: Build, Answer and Switch into the main session, Build and Report into each subagent, and Report alone into the read-only built-ins (Explore, Plan, claude-code-guide, web-fetch). On a resume, a part the session already holds unchanged is not injected again. `phro-lean off` and `phro-lean on`, typed as the whole prompt, switch them for the current session only.
+A hook injects the sections below: Build, Answer and Switch into the main session, Build and Report into each subagent, and Report alone into an agent whose tools cannot edit files (Explore, Plan, or an agent whose definition lists no Edit or Write). On a resume, a part the session already holds unchanged is not injected again. `phro-lean off` and `phro-lean on`, typed as the whole prompt, switch them for the current session only.
 
 ## Build
 

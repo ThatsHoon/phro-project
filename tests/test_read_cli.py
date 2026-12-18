@@ -477,6 +477,13 @@ def test_fetch_unpacks_a_korean_zip_and_converts_each_file():
     assert "입찰 참가자격" in Path(out.getvalue().strip()).read_text(encoding="utf-8")
     said = json.loads(read._hint(b'{"hook_event_name": "SubagentStart"}'))["hookSpecificOutput"]["additionalContext"]
     assert "fetch <url>" in said and read._hint(b'{"hook_event_name": "SessionStart"}') == said and read._hint(b'{"hook_event_name": "Stop"}') is None
+    assert read._hint(b'{"hook_event_name": "SubagentStart", "agent_type": "Explore"}'), "an agent that can fetch hears how"
+    assert read._hint(b'{"hook_event_name": "SubagentStart", "agent_type": "kit:nowhere"}'), "an unknown agent may have every tool"
+    tools = Path(tempfile.mkdtemp()) / ".claude/agents"
+    tools.mkdir(parents=True)
+    (tools / "reader.md").write_text("---\nname: reader\ntools: Read, Grep\n---\n", encoding="utf-8")
+    event = json.dumps({"hook_event_name": "SubagentStart", "agent_type": "reader", "cwd": str(tools.parents[1])}).encode()
+    assert read._hint(event) is None, "an agent with no way to fetch gets no fetch hint"
 
 
 def main():

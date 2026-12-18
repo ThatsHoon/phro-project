@@ -185,6 +185,16 @@ def test_bad_ticket():
     assert [t["title"] for t in board(root)["tickets"]] == ["good"]
 
 
+def test_board_prints_the_waiting_tickets_in_order():
+    root = fresh()
+    low = path_of(ask(root, title="later", priority="3"))
+    high = path_of(ask(root, title="first", priority="1"))
+    path_of(q(root, "decide", path_of(ask(root, title="settled")).stem, "--text", "A"))
+    out = q(root, "board").stdout
+    assert re.findall(r"^WAITING\t(\S+)\t", out, re.M) == [high.stem, low.stem], out
+    assert re.search(r"^OK\tboard\t.*\t3 tickets: 1 ready, 2 needs-owner$", out, re.M), out
+
+
 def test_bad_links():
     root = fresh()
     good = path_of(ask(root, title="good"))
@@ -342,11 +352,12 @@ def test_hook_routing():
     queue_py = SCRIPT.as_posix()
     start = hook(root, A, "SessionStart")
     assert f"--session {A}" in start and queue_py in start, start
-    commands = [re.sub(r"\s--[a-z]+$", "", c.split(" <")[0]) for c in re.findall(r"`([^`]*queue\.py[^`]*)`", start)]
-    assert len(commands) == 6, start
-    for c in commands:
-        ran = subprocess.run(shlex.split(c) + ["--help"], capture_output=True, text=True, encoding="utf-8", env=ENV)
-        assert ran.returncode == 0 and "usage:" in ran.stdout, c + ran.stderr
+    queue_cmd = re.search(r"Q below is `([^`]*queue\.py[^`]*)`", start).group(1)
+    named = re.findall(r"`Q ([a-z]+)", start)
+    assert named == ["ask", "decide", "done", "log", "pause"], start
+    for name in named:
+        ran = subprocess.run(shlex.split(queue_cmd) + [name, "--help"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+        assert ran.returncode == 0 and "usage:" in ran.stdout, name + ran.stderr
     t = path_of(ask(root, title="Pick a backbone"))
     assert t.stem in hook(root, A, "SessionStart"), "the owner's open tickets are listed at start"
     other = hook(root, B, "UserPromptSubmit", f"{t.stem}: take A")

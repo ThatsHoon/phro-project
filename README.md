@@ -10,7 +10,8 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- One skill description, `design`, about 80 tokens. The other four skills are not listed, so they cost nothing until you type them.
+- Four skill descriptions in the listing, `design`, `grill`, `show` and `update`, about 1,860 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
+- What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the queue rule (about 1,050 bytes), the code graph rule (about 400 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds code. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
 - The graph's part of session start, `graph.py hook`, in a git checkout that holds code, or a plain project folder already indexed with code: one standing rule, 87 tokens as measured with the path of this repository (the script's path is part of it), and a background refresh of the code graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change; a symbol nothing uses adds nothing. See [Code graph](#code-graph).
@@ -48,18 +49,29 @@ Always-on cost, in every session of every project where the plugin is enabled:
 ```
 phro-project/
   .claude-plugin/plugin.json   manifest
-  hooks/hooks.json             SessionStart: prints the core index
+  hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
   skills/
     design/SKILL.md            adding a capability: find it, place it, build it, make it fire
       references/runs.md       the prompt of a run nobody watches: finish condition, permissions, budget, trail
       references/route.md      whether skills get called on real prompts, and who takes each miss
       references/quality-run.md   what a skill produces with and without it, against its contract
       references/outside.md    reading an outside repository before an install
+      references/mistake.md    a repeated mistake: the rung that enforces the fix
+      references/build.md      a script or hook with several steps or a side effect: logs, refusals, no retried side effect
+      references/hooks.md      building a hook and its tests
+      references/mcp.md        building an MCP server and its tests
+      references/quality.md    writing a skill's contract and quality cases
+    grill/SKILL.md             a design interview, one round of the decision tree at a time
+    lean/SKILL.md              the always-on working style the hooks inject, typed only
+    init/SKILL.md              the project's copy, its decision queue and the queue panel, once per project
+    inbox/SKILL.md             the owner's waiting decisions, one at a time
+    show/SKILL.md              the board page: decisions, running work, core documents, the code map
     diagnose-tools/SKILL.md    every AI tool the project loads: measured cost, overlaps, unused, this plugin's structure; per-project proposals
     compass/SKILL.md           build and refresh docs/core
     update/SKILL.md            take a newer original into this project's copy, one way
     reconstruction/SKILL.md    rebuild the whole project into modules, every unit kept working, then graph and core documents
       references/test_structure.py   copied into the project: enforces its folder rules
+      references/context.md    the agent context audit: one verdict per entry, deletion by default
     upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
       menu.md                  the choices asked on every call
       explore.md               how to walk, look and measure in the browser
@@ -72,7 +84,13 @@ phro-project/
     graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
     hook.py                    runs every module's hook of an event in one process: one Python start per session start and per prompt
     requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
-    restructure.py             map, plan, apply, verify and undo of a move. Standard library only
+    restructure.py             map, ledger, plan, apply, verify and undo of a move. Standard library only
+    modularize.py              imports, copytest and contracts of portable modules. Standard library only
+    queue.py                   the decision queue: tickets, board, trail, pause, the board page server and its hook
+    lean.py                    injects the lean rules; stats with and without them
+    agents.py                  the tools a subagent type may call, so subagent hooks inject only what it can use
+    once.py                    what a hook already said to a session, so a resume does not repeat it
+    read.py, reader/           the document reader: a Read hook converts office, pdf and hwp files to Markdown; fetch for the web
   docs/
     design-history.md          the goal and design process behind each skill and feature
   fixtures/
@@ -86,15 +104,15 @@ phro-project/
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py
     test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hook
-    test_restructure.py        a small real project moved end to end, then compass and restructure together
+    test_restructure.py        a small real project moved end to end, then compass and the reconstruction rules together
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
   evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
 ```
 
 | Part | Does | Does not |
 |---|---|---|
-| The three scripts | Read structure, list candidates, build tests, tally, check documents, move files, rewrite references | Judge |
-| The five skills | Procedure, judgment, checking candidates, proposals, writing documents | Edit a plugin or move a project unasked |
+| The scripts | Read structure, list candidates, build tests, tally, check documents, move files, rewrite references | Judge |
+| The skills | Procedure, judgment, checking candidates, proposals, writing documents | Edit a plugin or move a project unasked |
 | You | Pick proposals, give final goals, approve moves and spending | |
 
 ### Structure graph
@@ -233,7 +251,7 @@ The import rules live in `contracts/modules.json`: `{"features": {"control/geo":
 `lean` is always on. A hook injects its rules from `skills/lean/SKILL.md`:
 
 - Main session, at start, resume, clear and compact: **Build** (minimal code, root-cause fixes that start from earlier attempts in the git log and problem log, one runnable check seen failing, a number that looks too good checked for what else it measured, no comments, inherited claims checked and the rest of that work not redone, long work in checked units, repeated edits through a rerunnable script, what must outlive the context in a file) and **Answer** (the action or the answer first, the goal and its done check up front, the whole of what was asked, briefs that carry the goal, the done check and the proof to return, reversible calls made rather than asked, the evidence that was run, how each claim is known, every problem a user would hit reported, short visible lists unless all were asked for, and a proposed enforcement when a written rule is broken again). A resume that already holds the same text gets nothing, so the rules are not added twice.
-- Each subagent: **Build** and **Report** (status first, the brief's bar is the minimum and risks seen outside it are reported, evidence on each claim, inconclusive is not a pass, a problem the base already had in one line, long output to a file, at most 20 lines). The read-only built-ins, Explore, Plan, claude-code-guide and web-fetch, get **Report** alone.
+- Each subagent: **Build** and **Report** (status first, the brief's bar is the minimum and risks seen outside it are reported, evidence on each claim, inconclusive is not a pass, a problem the base already had in one line, long output to a file, at most 20 lines). An agent whose tools cannot edit files gets **Report** alone: the built-ins Explore, Plan, claude-code-guide and web-fetch, and any agent whose definition lists tools without Edit or Write.
 
 Type `phro-lean off` as the whole prompt to stop the rules for the current session and its subagents, and `phro-lean on` to bring them back. Other sessions are not affected. lean injects nothing while the original ponytail or i-have-adhd plugin is enabled, so the two never stack; disable those and lean takes over.
 
@@ -448,9 +466,9 @@ Then type `/reload-plugins` in a running session.
 Sessions and forks that need the owner's decision file a ticket instead of waiting in a chat nobody reads. Tickets are Markdown files in `<project>/queue/`, its own git repository; `scripts/queue.py` is the only writer and commits only the paths it wrote, so sessions writing at once never commit each other's files.
 
 - `/phro-project:init`: once per project. Makes the project's copy and the queue, and turns on the panel.
-- Routing by exact id: `queue.py hook` runs at session start and on every prompt. At start it gives the session the rule with its own id (`ask ... --session <UUID>`) and lists its open tickets. On every prompt it pulls this session's decided tickets ("decided for you: read <path>"), and when the prompt names another session's ticket id it says whose it is and how to record and deliver the answer without doing that work here. Tickets store the bare transcript UUID; `queue.py sessions` repairs older values.
+- Routing by exact id: `queue.py hook` runs at session start and on every prompt. At start it gives the session the rule with its own id (`ask ... --session <UUID>`) and lists its open tickets. The rule names `log` and `pause` with when to use them and leaves their options to `--help`, and it leaves delivery to the prompt hook below, which names the exact commands when they are needed. On every prompt it pulls this session's decided tickets ("decided for you: read <path>"), and when the prompt names another session's ticket id it says whose it is and how to record and deliver the answer without doing that work here. Tickets store the bare transcript UUID; `queue.py sessions` repairs older values.
 - Blocking or not: `ask --default "<what I do without an answer>"` makes a ticket can-wait, so only tickets that stop a session show as needing an answer. A session that went past its own ticket closes it with `done` or `decide --text "self: ..."`.
-- `/phro-project:inbox [id]`: walks the waiting tickets one at a time, highest priority first, records each answer and sends what `queue.py deliver` prints to the asking session.
+- `/phro-project:inbox [id]`: walks the waiting tickets one at a time, highest priority first, records each answer and sends what `queue.py deliver` prints to the asking session. It takes the tickets from the `WAITING` lines `queue.py board` prints, never by reading `board.json`, which is for the page and the panel.
 - A decided question is not asked again. A ticket returned three times becomes the question "close it or shrink it to one step".
 - The trail: in a run nobody watches, or work that spans sessions, a session records each fork, revert, finished unit and stop with `queue.py log <project> --session <UUID> --phase P --decision D --why W --evidence E --result R`. Rows go to `queue/trail.tsv`, append only and committed. A wrong row stays and a new one names it with `--supersedes <its ts>`. Each cell is one line of at most 300 characters, so detail goes in a file that `--evidence` names, and a cell a spreadsheet would run as a formula is quoted. Without it, the owner rebuilds from transcripts what an autonomous session decided and why.
 - Pause and pickup: work left for a later session goes through `queue.py pause <project> --session <UUID> --note <file> (--title T | --ticket ID)`, only when the owner says so or the session must end. The note needs `## Goal`, `## Verified`, `## Next` and `## Files`, none empty; it is kept at `queue/notes/<id>.md` and the ticket becomes `paused`. A new session, not a compaction or resume, sees up to 3 paused tickets of other sessions with their note paths, and takes one only when the owner asks: `move <id> doing`, check on the real files what the note calls verified, and go on from Next without redoing the rest. A handoff written by hand has no fixed shape and nothing tells a new session it exists.
@@ -560,6 +578,7 @@ python -I -X utf8 <copy>/scripts/graph.py impact table_def
 python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an encrypted Office file"
 ```
 
+- Who calls it: the session start rule and the edit hook; subagents with a shell through SubagentStart; `design` (step 3, what exists, and its joins), `grill` (facts before a round) and `reconstruction` (a second map beside the import clusters at the ledger, and the subsystems against the modules at the end).
 - No daemon. One SQLite file per checkout under the user's cache folder (`%LOCALAPPDATA%/phro-project/graph`, or `PHRO_GRAPH_DIR`), never inside the repository. Every query first re-reads the files whose size or modification time changed, so an answer follows the edits on disk.
 - A project folder that is not a git checkout works too: git lists it as if it were one, so its `.gitignore` files decide what is left out, and each checkout inside it is read as part of the same graph. The rule reaches a session there once an index with code exists. A folder with more than 20,000 code and document files is refused as not one project.
 - `find` matches Korean and other non-ASCII words by prefix, so a word with a particle attached is still found.

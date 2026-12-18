@@ -153,6 +153,7 @@ def demo():
         assert tree(newer) == before_newer, "the original never changes"
         assert "A new line in the original." in (copy / "skills/design/SKILL.md").read_text(encoding="utf-8"), out.stdout
         assert (copy / "skills/fresh/SKILL.md").exists() and not (copy / "skills/grill/SKILL.md").exists(), out.stdout
+        assert not (copy / "skills/grill").exists() and (copy / "skills").is_dir(), "a folder the removal left empty goes with it"
         assert (copy / "skills/own/SKILL.md").read_text(encoding="utf-8") == own, "what the project added stays"
         assert (copy / "skills/diagnose-tools/SKILL.md").read_text(encoding="utf-8") == changed, out.stdout
         assert "kept-changed\tskills/diagnose-tools/SKILL.md\n" in out.stdout, "both changed it: the copy keeps its own and is told the original moved"

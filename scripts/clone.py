@@ -268,6 +268,10 @@ def take(record, source, where, dry_run, history=None):
             return
         if kind == "removed":
             (HERE / rel).unlink()
+            folder = (HERE / rel).parent
+            while folder != HERE and not any(folder.iterdir()):
+                folder.rmdir()
+                folder = folder.parent
         else:
             (HERE / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / rel, HERE / rel)

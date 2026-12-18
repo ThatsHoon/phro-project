@@ -180,8 +180,10 @@ def hooks_json():
     cmd = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/lean.py" hook'
     hooks = json.loads((ROOT / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
     hint = 'python -I -S -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/read.py" hook'   # the document reader's fetch hint rides beside it
+    graph = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/graph.py" hook'   # the code graph rule, for agents with a shell
     assert hooks["SubagentStart"] == [{"hooks": [{"type": "command", "command": cmd, "timeout": 5},
-                                                 {"type": "command", "command": hint, "timeout": 5}]}], hooks.get("SubagentStart")
+                                                 {"type": "command", "command": hint, "timeout": 5},
+                                                 {"type": "command", "command": graph, "timeout": 5}]}], hooks.get("SubagentStart")
     for event in ("SessionStart", "UserPromptSubmit"):
         assert any("hook.py" in h["command"] and " lean " in h["command"] for e in hooks[event] for h in e["hooks"]), event
 
@@ -215,6 +217,7 @@ def comment_rules():
     compass_skill = (ROOT / "skills/compass/SKILL.md").read_text(encoding="utf-8")
     assert "debt" not in compass_skill and "(hook: guard.py)" in compass_skill
     assert "5b. A repeated mistake" in (ROOT / "skills/design/SKILL.md").read_text(encoding="utf-8")
+    has_all("skills/design/SKILL.md", ("`${CLAUDE_PLUGIN_ROOT}/skills/design/references/mistake.md`", "`${CLAUDE_PLUGIN_ROOT}/skills/design/references/build.md`"))
 
 
 def design_reads_a_repository_as_repo_brief_does():
@@ -250,8 +253,9 @@ def evidence_rules():
     assert "how to try it" not in text and "diagnostic question" not in text and "Quote only the log lines" not in text
     has_all("skills/grill/SKILL.md", ("A question that a quick run or prototype can settle is a fact too",
                                       "If `<root>/docs/core/` exists", "If `<root>/queue/` exists", "the tree file is the only record"))
-    has_all("skills/design/SKILL.md", ("the rule was the symptom", "names what is wrong, where, and the next step",
-                                       "stops the run before any side effect", "`echo-description`"))
+    has_all("skills/design/SKILL.md", ("`echo-description`",))
+    has_all("skills/design/references/mistake.md", ("the rule was the symptom",))
+    has_all("skills/design/references/build.md", ("names what is wrong, where, and the next step", "stops the run before any side effect"))
 
 
 def long_run_rules():
@@ -297,6 +301,15 @@ def read_only_subagent():
     for kind in ("general-purpose", "my-plugin:writer"):
         event = dict(sub("s1", cwd), agent_type=kind)
         assert "## Build" in json.loads(run(event, config, cwd)[1])["hookSpecificOutput"]["additionalContext"], kind
+    plugin = config.parent / "plugin"
+    write(plugin / "agents/reader.md", "---\nname: reader\ntools: Read, Grep, Glob\n---\nReads.\n")
+    write(plugin / "agents/editor.md", "---\nname: editor\ntools:\n  - Read\n  - Edit\n---\nEdits.\n")
+    write(plugin / "agents/any.md", "---\nname: any\n---\nEvery tool.\n")
+    write(config / "plugins/installed_plugins.json", json.dumps({"version": 2, "plugins": {"kit@market": [{"installPath": str(plugin)}]}}))
+    write(cwd / ".claude/agents/scout.md", "---\nname: scout\ntools: [WebSearch, WebFetch]\n---\n")
+    for kind, build in (("kit:reader", False), ("kit:editor", True), ("kit:any", True), ("scout", False), ("kit:missing", True)):
+        ctx = json.loads(run(dict(sub("s1", cwd), agent_type=kind), config, cwd)[1])["hookSpecificOutput"]["additionalContext"]
+        assert ("## Build" in ctx) == build and "## Report" in ctx, (kind, ctx[:120])
 
 
 def stats():

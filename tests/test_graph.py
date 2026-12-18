@@ -1,5 +1,6 @@
 """graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hook."""
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -353,3 +354,19 @@ def test_status_says_the_first_index_is_still_being_built():
         assert code == 0 and "6 code" in out, out
     finally:
         del os.environ["PHRO_GRAPH_DIR"]
+
+
+def test_a_subagent_with_a_shell_gets_the_rule_once_the_index_holds_code():
+    root, env = checkout()
+    config = Path(tempfile.mkdtemp())
+    env = {**env, "CLAUDE_CONFIG_DIR": str(config)}
+    event = lambda kind: json.dumps({"hook_event_name": "SubagentStart", "agent_type": kind, "cwd": str(root)})
+    assert hook(root, env, event("general-purpose")) == (0, ""), "nothing before the index exists"
+    run(root, env, "find", "price")
+    code, out = hook(root, env, event("general-purpose"))
+    said = json.loads(out)["hookSpecificOutput"]
+    assert said["hookEventName"] == "SubagentStart" and "impact <name>" in said["additionalContext"], out
+    assert "impact <name>" in hook(root, env, event("Explore"))[1], "a read-only agent with a shell can query the graph"
+    (root / ".claude/agents").mkdir(parents=True)
+    (root / ".claude/agents/scout.md").write_text("---\nname: scout\ntools: WebSearch, WebFetch\n---\n", encoding="utf-8")
+    assert hook(root, env, event("scout")) == (0, ""), "an agent without a shell cannot run the graph"

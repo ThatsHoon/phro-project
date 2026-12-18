@@ -9,7 +9,7 @@
 UserPromptSubmit "phro-lean off|on" (the whole prompt) switches the current session; the marker is <config>/phro-lean/off/<session_id>.
 
 SessionStart gets Build, Answer and Switch, except on a resume that already holds them unchanged. SubagentStart
-gets Build and Report, and Report alone for the read-only built-in agents. Nothing is injected while the
+gets Build and Report, and Report alone for an agent that cannot edit files (agents.py reads its tools). Nothing is injected while the
 original ponytail or i-have-adhd plugin is enabled, so the two never stack. A hook never blocks: any failure prints nothing.
 """
 import json
@@ -20,13 +20,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agents
 import once
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SKILL = PLUGIN / "skills/lean/SKILL.md"
 MAIN = ["Build", "Answer", "Switch"]
 SUB = ["Build", "Report"]
-READ_ONLY = {"Explore", "Plan", "claude-code-guide", "web-fetch"}
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s")
 HEADER = "PHRO-LEAN ON. The rules below apply to every response in this session."
 ORIGINALS = ("ponytail@", "i-have-adhd@")
@@ -115,7 +115,7 @@ def handle(event):
     if name == "SessionStart":
         text = main_text()
         return text if once.needed(sid, "lean", text, event.get("source")) else ""
-    names = ["Report"] if event.get("agent_type") in READ_ONLY else SUB
+    names = ["Report"] if agents.read_only(event.get("agent_type"), event.get("cwd")) else SUB
     ctx = sections(SKILL.read_text(encoding="utf-8"), names)
     return json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": ctx}})
 

@@ -77,7 +77,7 @@ Take a request for a capability, or a mistake that keeps repeating, from start t
 - The final report separates Verified (run on the real thing), Stand-in (measured through a substitute such as stub bodies) and Not verified.
 
 **Added / changed**
-Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05. Joins with the project's other skills 2026-12-18.
+Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05. Joins with the project's other skills 2026-12-18. The same day step 3 looks in the project's code through the code graph, step 7b names this plugin's own parts as the usual partners, and steps 5b and 10's script rules moved to `references/mistake.md` and `references/build.md`, read only when they apply.
 
 ---
 
@@ -120,7 +120,7 @@ Interview the user one design-tree round at a time, with a recommended answer an
 - The interview ends only when the frontier is empty and the user confirms.
 
 **Added / changed**
-Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05.
+Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05. `docs/core` and the code graph read before a round 2026-12-18, so a settled decision is not asked again.
 
 ---
 
@@ -141,7 +141,7 @@ The owner answers any waiting decision from one place, one ticket at a time, and
 - Blocking and can-wait are separated by `ask --default`, so "waiting on you" means a session is really stopped.
 
 **Added / changed**
-Added 2026-11-10; routing and drop the same day.
+Added 2026-11-10; routing and drop the same day. Waiting tickets from the `WAITING` lines of `board` 2026-12-18, instead of reading the whole `board.json` (15 KB on a real project) each call.
 
 ---
 
@@ -183,7 +183,7 @@ One always-on working style for every session and subagent: minimal code and ans
 - The rules are English plain text without persona.
 
 **Added / changed**
-Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18. Self-limiting rules loosened 2026-12-18 on the owner's word, after research on long-running agents: the whole request is delivered instead of a minimal version, every problem a user would hit is reported instead of one topic, a brief's bar is a minimum and risks outside it are reported, a list asked for in full is never cut, and a reason the code cannot show goes to a README or the docs. Not yet measured with and without lean.
+Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18. Self-limiting rules loosened 2026-12-18 on the owner's word, after research on long-running agents: the whole request is delivered instead of a minimal version, every problem a user would hit is reported instead of one topic, a brief's bar is a minimum and risks outside it are reported, a list asked for in full is never cut, and a reason the code cannot show goes to a README or the docs. Not yet measured with and without lean. Typed only from 2026-12-18: its description cost every session, and the switch never needed the skill, since the prompt hook handles it.
 
 ---
 
@@ -364,7 +364,7 @@ Open the project's board beside the chat: decisions waiting on the owner, runnin
 - The final goal shows the owner's quoted words under their labels.
 
 **Added / changed**
-Added 2026-11-10. Code map 2026-12-17.
+Added 2026-11-10. Code map 2026-12-17. The waiting count from `board` output 2026-12-18.
 
 ---
 
@@ -469,7 +469,7 @@ Answer two questions cheaply when continuing project work: what depends on this 
 - Fixes go to the original and reach copies through `update`; the copy is not edited.
 
 **Added / changed**
-Added 2026-12-05. Non-git folders, Korean search, Kotlin, edit hook, area line 2026-12-05. Board Code map 2026-12-17.
+Added 2026-12-05. Non-git folders, Korean search, Kotlin, edit hook, area line 2026-12-05. Board Code map 2026-12-17. Subagents with a shell get the rule, and design, grill and reconstruction call it, 2026-12-18: in 13 days no session but its builder ran `find` or `impact`, although the rule reached every session.
 
 ---
 
@@ -494,7 +494,7 @@ A project runs many sessions at once. When one needs the owner's decision it ask
 - Output of the script is paths and counts, never ticket bodies.
 
 **Added / changed**
-Added 2026-11-10 (script, panel, inbox, init, show, routing). Trail, pause and rule sweep 2026-11-18. Board Code map 2026-12-17.
+Added 2026-11-10 (script, panel, inbox, init, show, routing). Trail, pause and rule sweep 2026-11-18. Board Code map 2026-12-17. Session-start rule halved 2026-12-18 (2,176 to 1,049 bytes): one alias for the script path, delivery left to the prompt hook, `log` and `pause` options left to `--help`; in a month of use `log` ran 11 times, `pause` never.
 
 ---
 
@@ -515,7 +515,7 @@ What a project builds with the plugin must never enter the original, so the orig
 - Per-copy settings such as `daily` live in the copy's `origin.json` and survive `update`.
 
 **Added / changed**
-Added 2026-11-05. Git-original handling 2026-11-11. Kept-changed 2026-11-16. Naming 2026-11-30.
+Added 2026-11-05. Git-original handling 2026-11-11. Kept-changed 2026-11-16. Naming 2026-11-30. A removal takes the folders it leaves empty 2026-12-18, after a sync left five empty skill folders in a copy.
 
 ---
 
@@ -538,7 +538,26 @@ Deliver the lean rules into every session and subagent without a skill call, wit
 - The test suite pins the byte caps and that key rule lines reach the right roles.
 
 **Added / changed**
-Added 2026-11-10. Dedupe and role scoping 2026-11-18. One-process hook 2026-12-05.
+Added 2026-11-10. Dedupe and role scoping 2026-11-18. One-process hook 2026-12-05. Role scoping by the agent's own tool list (`scripts/agents.py`) 2026-12-18: plugin agents that only read or search got Build, 2.5 KB each, and the fetch hint without a way to fetch.
+
+---
+
+## Synergy and token review (0.37.0)
+
+**Goal**
+The owner asked, 2026-12-18, that every skill be judged on two things, without subagents: whether it calls the plugin's other parts at the right moment, as the code graph had done by folding two outside tools into one engine with no daemon, and whether any structure spends tokens for nothing.
+
+**How it was designed**
+- Read every skill body and its references, measured each hook's injection per event on a real project, and counted from that project's transcripts which skills, scripts and subcommands were really called.
+- Findings: no skill named the code graph, and nobody but its builder had run it; the queue rule repeated the script path six times and described delivery the prompt hook already gives; plugin agents that only read got the code rules; inbox and show read the whole board file to count; design loaded two conditional steps on every call; lean was listed every session for a question nobody asked.
+
+**Key decisions**
+- Joins go where real work passes: design and grill read the code graph and `docs/core` before building or asking, reconstruction uses the graph's subsystems as a second map, and design's join step names the graph, the queue, `docs/core`, the reader and grill as the usual partners.
+- What a hook injects follows what the receiving agent can use, read from its tool list; an agent whose definition is not found keeps everything.
+- Nothing was cut from what a session can do: options moved behind `--help` and conditional steps behind references the body names.
+
+**Added / changed**
+2026-12-18 (0.37.0).
 
 ---
 

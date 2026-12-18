@@ -34,6 +34,8 @@ When the user accepts a whole round with one word and a decision in it is costly
 
 Finding facts is your job, never the user's. When a question needs a fact from the files, tools or the web, look it up, or send a sub-agent, and do not ask the user for it. A question that a quick run or prototype can settle is a fact too: settle it that way and give the result in the round. A running lookup blocks only the questions downstream of it; ask the rest of the frontier now. Decisions belong to the user: put each to them and wait.
 
+In a project with this plugin, two sources come first. `docs/core` holds what was already decided: read the document for the area before a round, and never ask again what it settles. The code graph answers where code lives and what a change touches (`find` and `impact`, as the session's code graph rule names them), faster than reading folders.
+
 ## The tree file
 
 Keep the tree in `grill-<topic>.md`, in the session scratchpad when the system prompt names one, else in the OS temp dir. It holds the settled decisions with their answers, the open questions, and the running fact lookups. Rewrite it after every round. Name its path in chat once. After a compaction, read it before asking the next round.

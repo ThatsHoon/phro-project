@@ -16,4 +16,4 @@ The page is `${CLAUDE_PLUGIN_ROOT}/ui/board.html`. `queue.py serve` hands it out
    If the entry exists but names another `<script>` (an older copy), change only that path.
 2. Start it with `preview_start {name: "work-queue"}`.
 3. Read the first line with `preview_logs`. `SERVING<TAB><url>` or `RUNNING<TAB><url>` with another port than 8765 means 8765 was taken: open that url with `navigate`. Without the browser pane (a terminal session), give the owner the url to open.
-4. Reply in one line: how many decisions are waiting and how many core documents the page shows (read `<root>/queue/board.json` and `<root>/docs/core/core.json`).
+4. Reply in one line: how many decisions are waiting (the `WAITING` lines of `python -I -X utf8 <script> board <root>`) and how many core documents the page shows (the `docs` list of `<root>/docs/core/core.json`).

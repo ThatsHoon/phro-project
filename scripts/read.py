@@ -92,11 +92,16 @@ def _hint(raw: bytes):
     gate alone never fires for them: an agent with only WebFetch once wrote a zip of hwp off as unreadable)."""
     import json
     try:
-        name = json.loads(raw.decode("utf-8", "replace") or "{}").get("hook_event_name")
+        event = json.loads(raw.decode("utf-8", "replace") or "{}")
+        name = event.get("hook_event_name")
     except (ValueError, AttributeError):
         return None
     text = HINT.format(read=os.path.abspath(__file__))
     if name == "SubagentStart":
+        import agents
+        tools = agents.tools_of(event.get("agent_type"), event.get("cwd"))
+        if tools is not None and not tools & {"WebFetch", "Bash", "PowerShell"}:
+            return None
         return json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}})
     return text if name == "SessionStart" else None
 

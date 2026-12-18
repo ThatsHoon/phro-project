@@ -642,7 +642,11 @@ def cmd_pause(a):
 
 def cmd_board(a):
     data = board(a.root)
-    return qdir(a.root) / "board.json", f"{len(data['tickets'])} tickets"
+    for t in data["tickets"]:
+        if t["status"] == "needs-owner":
+            print(f"WAITING\t{t['id']}\t{t['priority']}\t{clean(t['title'])[:80]}")
+    counts = ", ".join(f"{n} {s}" for s, n in data["counts"].items() if n)
+    return qdir(a.root) / "board.json", f"{len(data['tickets'])} tickets" + (f": {counts}" if counts else "")
 
 
 def cmd_deliver(a):
@@ -683,20 +687,13 @@ def cmd_sessions(a):
     return qdir(a.root) / "board.json", f"{len(changed)} fixed"
 
 
-RULE = ("When you need the owner's decision, open a ticket with `{queue} ask {root} --session {sid}` (add --help for its options) "
-        "and also ask in chat in one line naming the ticket id. Give --default \"<what you will do without an answer>\" whenever going on is reasonable, "
-        "and go on with it; a ticket without a default blocks, so stop after asking. "
-        "Record whichever answer comes first with `{queue} decide {root} <id> --text <answer>`. "
-        "When you go past your own ticket, close it with `{queue} done {root} <id>`, or decide it with --text \"self: <what you did>\". "
-        "When the owner answers here a ticket another session owns, record it with decide, run `{queue} deliver {root} <id>` "
-        "and send the printed message to the printed session; do not do that ticket's work here. "
-        "If an answer names no ticket id and this session owns no waiting ticket, ask the owner for the id in one line. "
-        "In a run nobody watches, or work that will span sessions, record each fork, revert, finished unit and stop with "
-        "`{queue} log {root} --session {sid} --phase <p> --decision <what> --why <why> --evidence <path, commit or command> --result <state>`; "
-        "correct a wrong row with a new one, --supersedes <its ts>. "
-        "To leave unfinished work for a later session, only when the owner says so or this session must end, write a note with "
-        "## Goal, ## Verified, ## Next and ## Files, then run `{queue} pause {root} --session {sid} --note <file> --title <title>` "
-        "(or --ticket <id> for a ticket you hold).")
+RULE = ("Owner decisions go through the queue; Q below is `{queue}`. When you need one, run `Q ask {root} --session {sid}` "
+        "(--help lists its options) and also ask in chat in one line naming the ticket id. Give --default \"<what you will do without an answer>\" "
+        "whenever going on is reasonable, and go on with it; without a default the ticket blocks, so stop after asking. "
+        "Record whichever answer comes first with `Q decide {root} <id> --text <answer>`, and close a ticket you went past with `Q done {root} <id>`. "
+        "An answer that names no ticket id while this session owns no waiting ticket: ask the owner for the id in one line. "
+        "In a run nobody watches, or work that will span sessions, record each fork, revert, finished unit and stop with `Q log` (see its --help). "
+        "Leave unfinished work for a later session only when the owner says so or this session must end, with `Q pause` (see its --help).")
 
 
 def find_root(start):
@@ -779,12 +776,13 @@ def main(argv=None):
     s = sub.add_parser("done"); s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_done)
     s = sub.add_parser("drop", help="the owner removes a waiting question; closes it with a record line")
     s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_drop)
-    s = sub.add_parser("log", help="one row of the decision trail, append-only")
+    s = sub.add_parser("log", help="one row of the decision trail, append-only: each fork, revert, finished unit and stop of a run "
+                                   "nobody watches; correct a wrong row with a new one and --supersedes")
     s.add_argument("root"); s.set_defaults(fn=cmd_log)
     s.add_argument("--session", required=True); s.add_argument("--phase", required=True); s.add_argument("--decision", required=True)
     s.add_argument("--why", required=True); s.add_argument("--evidence", required=True, help="a path, commit, URL or command, not prose")
     s.add_argument("--result", required=True); s.add_argument("--supersedes", help="the ts of the row this one corrects")
-    s = sub.add_parser("pause", help="leave unfinished work, with a resume note, for a later session")
+    s = sub.add_parser("pause", help="leave unfinished work, with a resume note, for a later session; --ticket for a ticket you hold")
     s.add_argument("root"); s.set_defaults(fn=cmd_pause)
     s.add_argument("--session", required=True); s.add_argument("--note", required=True, help="a Markdown file with ## Goal, ## Verified, ## Next, ## Files")
     s.add_argument("--title"); s.add_argument("--ticket"); s.add_argument("--priority", **prio)

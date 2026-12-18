@@ -24,7 +24,7 @@ Scripts, which print paths and counts, never file contents:
 - Every write happens on a branch in a worktree: `git worktree add .worktrees/reconstruction-<date> -b reconstruction-<date>` with `.worktrees/` in `.git/info/exclude`. One commit per phase, with the repository's own author. Merging and pushing are the user's call.
 - A worktree holds no untracked files. Before the baseline, make every `data` entry of the ledger reachable at the same path inside the worktree (a link, or the configured root the code reads), and run the baseline and every gate in the worktree, so both see the same files.
 - A root that is not a repository: each repository inside it keeps its own history and gets its own branch and commits; moving such a repository's folder moves its `.git` with it. Whether the root becomes one repository is decided with the user in the target. Until then `undo` is the only way back for files outside those repositories, and the proposal says so.
-- Keep `.phro-project/reconstruction/progress.md` in the project root (not the worktree) current after every step: the stage, the user's approvals in their words, the ledger and baseline state, each finished phase with its stamp and commit, the next step and open questions. After a compaction, read it before anything else, continue from its next step, and never redo a finished phase.
+- Keep `.phro-project/reconstruction/progress.md` in the project root (not the worktree) current after every step: the stage, the user's approvals in their words, the ledger and baseline state, each finished phase with its stamp and commit, the next step and open questions. After a compaction, read it before anything else, then read again the section of this file its next step is in, since a compaction keeps only the start of a long skill; continue from that step, and never redo a finished phase.
 - Never print a secret. Files such as `.env`, keys and tokens move by path, unread.
 
 ## 1. Freeze and start
@@ -36,7 +36,7 @@ Scripts, which print paths and counts, never file contents:
 
 Before any proposal, write down everything that must still work afterwards. A unit is one thing the project does for someone: a feature, a model, a service, a tool, a shared format. Find each from facts, never by asking:
 
-1. `R map <root>` with `--also` for this project's memory folder and each folder of its own scheduled tasks. Read the clusters, hubs, cycles, duplicates and backups.
+1. `R map <root>` with `--also` for this project's memory folder and each folder of its own scheduled tasks. Read the clusters, hubs, cycles, duplicates and backups. Then `G index <root> --full` and `G status <root>`: the graph's subsystems group files by which symbols use each other, a second map beside the import clusters. A subsystem that crosses folders is a unit candidate, and `G impact <name>` answers who depends on a file before it is placed.
 2. Entry points: every `__main__`, CLI, server route, worker, hook, scheduled task, launch config, CI job, package script and notebook someone runs.
 3. Contracts: schemas, OpenAPI, message and file formats, CLI flags, environment variables, ports, model file names and versions, anything another program or person depends on.
 4. Tests: every test file and how it runs; the count each runner collects (`pytest --collect-only -q` and the like).
@@ -118,17 +118,7 @@ Read every document in `docs/core` against the new tree and follow the compass s
 
 ## 8. Agent context
 
-What an agent reads before it works steers it more than the tree does, and it decays the same way: rules that repeat the code, rules that contradict each other, facts gone stale, and lessons ("X does not work") that stop an agent from trying again after the cause is gone. Audit every entry of the ledger's `context` (a rule, a memory file, a skill step, a hook's injected text) against the new tree and the current code, one by one, never by sampling.
-
-Deletion is the default. An entry stays only when it holds what the code, the documents and the checks cannot say: a user decision, a constraint from outside the repository, a fact that changed a past decision. Write one line per entry to `.phro-project/reconstruction/context.md` (entry, verdict, reason):
-- delete: the code, `structure.md`, a README or another entry already says it, or it no longer applies.
-- enforce: a hook, test or lint can check it. Write the check, see it fail on a planted violation, then delete the text.
-- merge: two entries say the same or contradict. Keep one copy where its readers look; a contradiction goes to the user.
-- fix: a path, name, count or fact that is wrong now.
-- recheck: a lesson that something fails, is slow or must be avoided. Find its cause and run the smallest check that shows whether the cause is still there. Keep it with the date and the check if it is; otherwise delete or reword it.
-- keep.
-
-The user's own words (decisions, preferences, goals, quotes) are never deleted or reworded without their yes: show those verdicts as one list and wait. Edits inside the repository go in the worktree with their own commit. Edits to files outside it (the memory folder, user settings) are drafted in `.phro-project/reconstruction/context-after/` and applied after the merge with the user's yes, with a copy of each file kept first.
+Audit every text an agent reads to work here, as `${CLAUDE_PLUGIN_ROOT}/skills/reconstruction/references/context.md` says: deletion by default, the user's own words only on their yes, edits outside the repository drafted and applied after the merge.
 
 ## 9. Code graph
 
