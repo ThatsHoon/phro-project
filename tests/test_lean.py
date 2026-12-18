@@ -104,7 +104,11 @@ def fixed_rules():
               "Where a test-first process or the plan names tests, follow that instead",
               "Once you return, you are finished",
               "Write no comments",
-              "The brief's bar is the whole bar",
+              "The brief's bar is the minimum",
+              "Deliver the whole of what the user asked",
+              "Report every problem a user would hit",
+              "unless the user asked for all",
+              "A reason the code cannot show goes to a README or the docs",
               "propose in the same reply the strongest enforcement that fits"):
         assert s in text, s
 
@@ -236,7 +240,7 @@ def evidence_rules():
               "seen failing once on broken code before it counts",
               "checked on the real artifact before you build on it or report it"):
         assert s in main and s in sub, s
-    for s in ("the check that shows done, the proof to return", "name the fuller one in one line",
+    for s in ("the check that shows done, the proof to return", "Deliver the whole of what the user asked",
               "the check that will show it done", "never loosen it to finish", "A choice that is cheap to undo is yours",
               "Never hand the user a check you could run", "ran it, read it (file:line) or inferred",
               "agreeing is not the default"):

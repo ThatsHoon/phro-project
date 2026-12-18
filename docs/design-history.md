@@ -183,7 +183,7 @@ One always-on working style for every session and subagent: minimal code and ans
 - The rules are English plain text without persona.
 
 **Added / changed**
-Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18.
+Added 2026-11-10. Renamed-copy switch 2026-11-30. 0.20.0 to 0.22.0 2026-11-18. Self-limiting rules loosened 2026-12-18 on the owner's word, after research on long-running agents: the whole request is delivered instead of a minimal version, every problem a user would hit is reported instead of one topic, a brief's bar is a minimum and risks outside it are reported, a list asked for in full is never cut, and a reason the code cannot show goes to a README or the docs. Not yet measured with and without lean.
 
 ---
 
