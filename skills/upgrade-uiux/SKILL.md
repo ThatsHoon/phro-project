@@ -1,6 +1,6 @@
 ---
 name: upgrade-uiux
-description: Reviews and improves an interface by walking it in a real browser as a user would, with the sixteen jakubkrehel/skills guides (accessibility, layout, writing, typography, color, UI polish, motion, change review, variants, stress test, state workbench, design build, interface explain, afk, upskill). Asks which skills and which items to run first. Runs only when you type it.
+description: Reviews and improves an interface by walking it in a real browser as a user would, with the seventeen jakubkrehel/skills guides (accessibility, layout, writing, typography, color, UI polish, motion, change review, variants, stress test, state workbench, design build, interface explain, viewport audit, afk, upskill). Asks which skills and which items to run first. Runs only when you type it.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Output: the selected guides run on the user's interface, with findings a person can see in the product, and the fixes the user chose applied and looked at again.
 
-The guides are `upstream/<name>/guide.md` in this folder, copied from jakubkrehel/skills 1.23.0 (commit `672ae44`). Each guide's supporting files sit beside it.
+The guides are `upstream/<name>/guide.md` in this folder, copied from jakubkrehel/skills 1.26.1 (commit `f8457b0`). Each guide's supporting files sit beside it.
 
 ## 1. Ask what to run
 
@@ -30,7 +30,7 @@ Every selected skill except `upskill` works from the rendered product. Read [exp
 
 ## 4. Run the selection
 
-Order: `explain-interface` and `upskill` stand alone. `build-design`, `state-machine`, `break` and `variant` come before reviews, since they produce what a review looks at. `afk` runs last, as it takes hours.
+Order: `explain-interface` and `upskill` stand alone. `build-design`, `state-machine`, `break` and `variant` come before reviews, since they produce what a review looks at. `viewport-audit` comes after the reviews, so its sweep sees their fixes. `afk` runs last, as it takes hours.
 
 Reviews:
 

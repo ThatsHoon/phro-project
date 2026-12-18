@@ -75,7 +75,7 @@ phro-project/
     upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
       menu.md                  the choices asked on every call
       explore.md               how to walk, look and measure in the browser
-      upstream/                the sixteen jakubkrehel/skills guides, 1.23.0
+      upstream/                the seventeen jakubkrehel/skills guides, 1.26.1
   scripts/
     project.py                 plugin structure, routing tests. Standard library only
     tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only

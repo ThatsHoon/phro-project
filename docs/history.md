@@ -178,7 +178,8 @@ Review and improve an interface by walking it in a real browser as a user would,
 
 | Idea | Where it came from | How it entered upgrade-uiux | What measuring changed |
 |---|---|---|---|
-| Sixteen focused interface guides (accessibility, layout, writing, typography, color, polish, motion, review, variants, stress test, states, build, explain, afk, upskill, integrated review) | jakubkrehel/skills, vendored and pinned (2026-12-05) | `upstream/<name>/guide.md`, read only when selected | |
+| Focused interface guides (accessibility, layout, writing, typography, color, polish, motion, review, variants, stress test, states, build, explain, viewport audit, afk, upskill, integrated review) | jakubkrehel/skills, vendored and pinned: sixteen at 1.23.0 (2026-12-05), seventeen at 1.26.1 (2026-12-18) | `upstream/<name>/guide.md`, read only when selected | |
+| The width list and overflow sweep: both sides of every breakpoint, container-query crossings, 320 to 1920, measured in one page from narrow to wide | jakubkrehel/skills viewport-audit (2026-12-06) | `explore.md`'s Widths pass, which had checked the supported widths, 375 and 320 only | |
 | Choose skills and items before anything runs | Own | `menu.md` | |
 | Findings are seen in the rendered product, with measured contrast and hit areas as evidence | Own | `explore.md`, which wins over a guide where they disagree about the browser | The 2026-12-18 benchmark ran without a browser (the eval sandbox has none), so this part was not measured |
 
@@ -196,6 +197,7 @@ The outside skills measured against it: ui-ux-pro-max (a searchable database of 
 
 **Added / changed**
 Added 2026-12-05.
+- 2026-12-18: the guides raised from 1.23.0 to 1.26.1, 22 upstream commits. The new `viewport-audit` skill joins the menu in place of `upskill`, which is now typed under Other: a question holds four options, and `upskill` is the one skill that does not look at the interface. `explore.md`'s Widths pass takes viewport-audit's width list, `measure.js` sweep and screenshot checklist. The upstream rule sections that say what counts as a finding (**Show the failure, not the difference**, **Measured, not estimated**, **Voice is the product's, not yours**) apply to every menu item. The MIT notice of the copied guides, missing since 2026-12-05, was added to `THIRD_PARTY_NOTICES.md`.
 
 ---
 
