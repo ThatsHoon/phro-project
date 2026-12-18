@@ -857,7 +857,7 @@ def test_ooxml_four_converted():
 
 
 def test_readme_formats_match():
-    text = (HERE / "README.md").read_text(encoding="utf-8")
+    text = (HERE / "docs" / "reference.md").read_text(encoding="utf-8")
     sec = text.split("## Document reader", 1)[1].split("\n## ", 1)[0]
     for ext in sorted(reader.BUILT):
         assert "`" + ext + "`" in sec, ext

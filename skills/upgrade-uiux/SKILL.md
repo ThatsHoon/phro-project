@@ -14,6 +14,24 @@ The guides are `upstream/<name>/guide.md` in this folder, copied from jakubkrehe
 
 Follow [menu.md](menu.md): which skills, then which items in each, then whatever input is still missing. Run nothing before the answers are in. State the final selection in one line before starting.
 
+Then, when the Agent tool is available, hand steps 2 to 6 to one fresh subagent instead of running them here. A walk takes dozens of browser calls, and each call made here would re-read this whole conversation first.
+
+The brief holds:
+- This folder's absolute path, with "follow SKILL.md from step 2".
+- The selection line and every menu answer, verbatim.
+- The target URL and the source folder.
+- The user's language.
+- A report file path outside the project.
+- "Ask nothing. When something blocks you, such as a sign-in, a missing input or a choice the menu did not settle, stop and name it."
+
+Spawn it as `<plugin>:uiux-walker`, where `<plugin>` is the prefix of this skill's own name. That agent carries only the file, shell and browser tools a walk needs, so each of its turns re-reads far less than a general agent's. If the Agent tool does not know it, use `general-purpose`. Pass no model.
+
+When the subagent returns:
+- Read the report file and give it to the user.
+- On a blocker, ask the user, then continue the same subagent with SendMessage.
+
+Commits, pushes and deploys stay here, on the user's word. Without the Agent tool, run the steps in this session.
+
 ## 2. Read only what was selected
 
 Read the `guide.md` of each selected skill, and a supporting file when the guide links it from a selected item. A guide that was not selected is not read and not applied.

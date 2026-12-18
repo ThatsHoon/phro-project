@@ -24,6 +24,8 @@ Ask the frontier as one round, at most 5 questions, the most blocking first; the
 ❓ **Q2** - ...
 ```
 
+End the round with one line, `Later:`, naming each branch that waits for a later round (a question cut by the cap, or one that depends on an answer not yet given) as a name and the risk it guards, such as `Later: rollback (a bad release stays live for hours); partner rate limit (the import stops halfway)`. These are statements, not questions, so the user sees a gap and why it matters before its round comes, and can pull it forward.
+
 Word each question so "yes" accepts the recommended answer. Each answer reshapes the tree: recompute the frontier and ask the next round.
 
 When at most 2 decisions remain and both are cheap to reverse, ask them in one line each, without the round format.

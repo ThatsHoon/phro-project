@@ -6,13 +6,13 @@ The seven main skills measured against outside plugins that do the same job, on 
 
 | Skill | Compared with | Result | Where phro is ahead | Where it is not |
 |---|---|---|---|---|
-| grill | mattpocock grilling, superpowers brainstorming, no skill | **Ahead**: 0.97 against 0.93, 0.82, 0.83 | A recommended answer on every question; rounds kept to a readable size | Its 5-question cap pushed one cutover gap to a later round (1 of 3 runs found it in round one) |
+| grill | mattpocock grilling, superpowers brainstorming, no skill | **Ahead**: 0.99 against 0.93, 0.82, 0.83 | A recommended answer on every question; rounds kept to a readable size; the questions left for later named with their risk | The other arms were not run again after the fix that raised it from 0.97 |
 | lean | ponytail, karpathy-guidelines, caveman, no rules | **Ahead**: 0.78 against 0.73, 0.66, 0.66, 0.70 | Leaves a test behind after a fix (3 of 3 runs; no rules 0 of 3) | Answer-first and brevity graders: 0 for every arm, lean included |
 | reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead, near the ceiling**: 1.00 against 0.94, 0.91 | A concrete target layout every run | Costs most: $0.90 a run against $0.66 and $0.64 |
 | design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied**: 1.00 on both cases, as were skill-creator, plugin-dev and no skill | | No measured gain over the model alone; 2.6 times the turns of no skill on the build case |
 | upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Behind, browser part untested**: 0.94 against 0.94, 0.96, 0.98 | | Left an image without a reserved size in 2 of 2 runs; 2.7 times the cost of no skill |
 | graph | graphify, gortex, grep | **Ahead on code, even with grep on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens | Unseen document queries: in the first five 3 of 5, the same as grep |
-| reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.97 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 2 to 6 times the pick's tokens; one merged-cell table scores 11 of 12 |
+| reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.97 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 2 to 6 times the pick's tokens |
 
 "Ahead" means the highest mean pass rate of the graders on these cases, not proof of a better skill in general: each suite has 1 to 5 cases and 2 or 3 runs per case. A difference of one grader in one case moves a score by about 0.03 to 0.10.
 
@@ -26,7 +26,8 @@ The seven main skills measured against outside plugins that do the same job, on 
 
 | Arm | Score | account-deletion | hidden-coupling | queue-migration | Cost a run |
 |---|---|---|---|---|---|
-| **phro-grill** | **0.97** | 0.97 | 1.00 | 0.93 | $0.37 |
+| **phro-grill** | **0.99** | 0.97 | 1.00 | 1.00 | $0.35 |
+| phro-grill, before the `Later:` line | 0.97 | 0.97 | 1.00 | 0.93 | $0.37 |
 | mattpocock grilling | 0.93 | 0.90 | 1.00 | 0.90 | $0.43 |
 | no skill | 0.83 | 0.80 | 0.88 | 0.80 | $0.36 |
 | superpowers brainstorming | 0.82 | 0.80 | 0.94 | 0.73 | $0.46 |
@@ -37,7 +38,7 @@ What separated the arms:
 - Every arm found nearly every gap. On this model, finding the gaps is not what a grilling skill adds.
 - A recommended answer per question: phro 8 of 9 runs, grilling 9 of 9, no skill 0 of 9, brainstorming 1 of 9.
 - Readable rounds (7 questions or fewer): phro 6 of 6, every other arm 0 of 6.
-- phro's weak spot: the cutover question (running cron and the queue side by side) came up in round one in 1 of 3 runs, because a round holds the 5 most blocking questions and the rest wait.
+- phro's weak spot, then fixed: the cutover question (running cron and the queue side by side) came up in round one in 1 of 3 runs, because a round holds the 5 most blocking questions and the rest wait. A `Later:` line now ends each round, naming each waiting branch and the risk it guards. Written as questions, the later items were read as questions without a recommendation (recommendation 6 of 9 runs, cutover 3 of 3); as bare names they no longer raised the risk (cutover 0 of 3); as a name and its risk, with an example from another domain so no case's answer is in the skill, recommendation 9 of 9 and cutover 3 of 3. Only the phro arm was run again, 9 runs per version, about $9 at API prices for the three.
 
 Found and fixed during the benchmark: when the tree file could not be written, 4 of 6 runs spent their reply on the write failure instead of asking. grill now says so in one line and asks the round anyway.
 
@@ -147,7 +148,7 @@ The November bench picked, per format, the best route among about eleven engines
 - Tokens: sheets use 34% fewer than the pick and 15% fewer than in November; text pdf pages 59% fewer. e-books use 2 to 6 times the pick's tokens, because the pick dropped most of the structure the score counts.
 - Found and fixed during the benchmark: a floating picture in rtf (the picture inside a shape's `pib` property) had never been read; rtf fidelity went from 0.87 to 0.97.
 - Over the whole corpus, 311 of 338 documents convert. Of the rest, 7 are files that no longer exist on this machine, one is an encrypted IRM pdf that is refused as it should be, and the others are refused or empty by design (password-protected or near-empty test files).
-- Not settled: one merged-cell table scores 11 of 12 cells on docx, doc, odt and rtf; whether the scorer or the reader misses the cell was not checked.
+- The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
 - Two scorer faults were fixed in the bench copy before these numbers: tables written without outer pipes were not parsed, and the token counter priced them as prose.
 
 ## Limits

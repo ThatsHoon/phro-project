@@ -70,6 +70,7 @@ Interview the user one design-tree round at a time, with a recommended answer an
 | A question a quick run can settle is a fact | pstack lessons (2026-11-18) | Facts and decisions section | |
 | Settled decisions outlast the interview | Own (2026-12-05) | Decisions go to the matching core document, unanswered ones to queue tickets | |
 | Read what the project already decided before asking | Synergy review (2026-12-18) | `docs/core` and the code graph read before a round | |
+| A `Later:` line naming each waiting branch and the risk it guards | Own, from the benchmark's weak spot (2026-12-18) | Round format | The cutover gap in round one went from 1 of 3 runs to 3 of 3. Written as questions, the later items cost the recommendation grader 3 of 9 runs; as bare names, the cutover risk was lost. Name and risk kept both |
 
 The two outside skills measured against it: grilling (the parent) and superpowers brainstorming, which asks one question at a time toward a written design.
 
@@ -85,7 +86,7 @@ The two outside skills measured against it: grilling (the parent) and superpower
 - The interview ends only when the frontier is empty and the user confirms.
 
 **Added / changed**
-Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05. `docs/core` and the code graph read before a round 2026-12-18, so a settled decision is not asked again. Benchmark the same day (see benchmark.md): when the tree file could not be written, 4 of 6 runs ended on the write failure instead of asking; the skill now asks the round anyway.
+Added 2026-11-10. Run-settled facts 2026-11-18. Result persistence 2026-12-05. `docs/core` and the code graph read before a round 2026-12-18, so a settled decision is not asked again. Benchmark the same day (see benchmark.md): when the tree file could not be written, 4 of 6 runs ended on the write failure instead of asking; the skill now asks the round anyway. `Later:` line the same day, after its weak spot: a gap cut from a round by the 5-question cap now shows with its risk before its round comes (score 0.97 to 0.99, phro arm only).
 
 ---
 
@@ -180,6 +181,7 @@ Review and improve an interface by walking it in a real browser as a user would,
 |---|---|---|---|
 | Focused interface guides (accessibility, layout, writing, typography, color, polish, motion, review, variants, stress test, states, build, explain, viewport audit, afk, upskill, integrated review) | jakubkrehel/skills, vendored and pinned: sixteen at 1.23.0 (2026-12-05), seventeen at 1.26.1 (2026-12-18) | `upstream/<name>/guide.md`, read only when selected | |
 | The width list and overflow sweep: both sides of every breakpoint, container-query crossings, 320 to 1920, measured in one page from narrow to wide | jakubkrehel/skills viewport-audit (2026-12-06) | `explore.md`'s Widths pass, which had checked the supported widths, 375 and 320 only | |
+| Look only where something changed, and decide without an image where a number can | walidboulanouar/freefall, a desktop voice agent that sends a frame only when the screen changed and keeps bounded decisions text-only (2026-12-18) | `audit.js`: `audit()` returns a screen's measurements as short lines, `change()` returns whether an action changed anything and where, and the walk zooms on that region | Three walks per side on a planted test app (Sonnet, `bench/upgrade-uiux/walk`), the new side improved between runs. Planted problems found, of 20: old 15, 18, 16 (mean 16.3); new 16, 17, 18 (mean 17.0), plus problems no old run found (a dead Choose button, a refund that changes nothing, a dark icon at 1.14:1). Cost in input-equivalent tokens: old 418k to 608k (mean 541k, 24 turns); new 642k to 826k (mean 759k, 36 turns). The new side does more passes, so it takes more turns; images were never the cost (1 to 3k tokens a run). Every run's first turn was 70.5k tokens before any file was read: the general-purpose subagent's own tools and prompt, re-read on every turn. A narrowly tooled agent starts at 5.4k |
 | Choose skills and items before anything runs | Own | `menu.md` | |
 | Findings are seen in the rendered product, with measured contrast and hit areas as evidence | Own | `explore.md`, which wins over a guide where they disagree about the browser | The 2026-12-18 benchmark ran without a browser (the eval sandbox has none), so this part was not measured |
 
@@ -198,6 +200,28 @@ The outside skills measured against it: ui-ux-pro-max (a searchable database of 
 **Added / changed**
 Added 2026-12-05.
 - 2026-12-18: the guides raised from 1.23.0 to 1.26.1, 22 upstream commits. The new `viewport-audit` skill joins the menu in place of `upskill`, which is now typed under Other: a question holds four options, and `upskill` is the one skill that does not look at the interface. `explore.md`'s Widths pass takes viewport-audit's width list, `measure.js` sweep and screenshot checklist. The upstream rule sections that say what counts as a finding (**Show the failure, not the difference**, **Measured, not estimated**, **Voice is the product's, not yours**) apply to every menu item. The MIT notice of the copied guides, missing since 2026-12-05, was added to `THIRD_PARTY_NOTICES.md`.
+- 2026-12-18: `audit.js` and `serve.py`.
+  - **Load by fetch.** A page loads `audit.js` with a one-line fetch from `serve.py`, so the script is never typed into the page, which had cost its size in output tokens. Behind a strict CSP it is pasted once, and `sessionStorage` brings it back after a reload.
+  - **Pass 1 hardened `change()`.** Before this, `change()` compared two snapshots at the moment of the call. Tests on the walk app found eight ways it misled, and each was fixed:
+    - Answers slower than 0.3 s read as none. It now waits up to 4 s and reports the delay.
+    - Feedback below the fold read as none. Offscreen changes are now counted.
+    - A scroll moved every box. Boxes are now kept in page coordinates, except fixed and sticky ones.
+    - A framework redrawing the same content read as a change. Items are now keyed by their path in the tree, not by node.
+    - A toggle that changed only `aria-expanded` read as nothing. State attributes are now compared.
+    - A spinner's rotation changed its box. Boxes under a running animation are now ignored.
+    - A live counter or a carousel read as an answer. They are now learned while the agent thinks: whatever changes between the last call and the next input event, and repeats, is left out.
+    - Clicking a dead button counted as a change, because focus moved onto it. Pointer focus no longer counts.
+  - **Pass 2: the user asked for weaknesses not yet imagined.** Five more came out:
+    - An answer that arrives after the wait. It is now reported on the next call as late.
+    - Text that pushes everything below it down. This is reported as `shifted`, not as change.
+    - Shadow DOM. It is walked.
+    - Canvas, video, iframes and text over images. These are listed as `blind` and `contrastUnknown`, where only the eye decides.
+    - Repeated audit lines and grouped animations. They now print once with a count: 3,000 identical buttons print as one line, and 3,000 spinners as one animation kind.
+  - **Audit diff.** `audit('diff')` prints only what changed, for the dark theme, other widths and fix checks.
+  - **Pass 3: one call measures more.** `focusWalk()` focuses every Tab stop and returns the stops with no visible focus change, in one call instead of a Tab and a check per stop. It refuses to measure a page without keyboard focus, where `:focus` never matches. `screen()` returns the change, the audit and the focus walk together. In dark, `audit()` lists the screens not yet audited in dark, after a run checked dark on one screen of three. `ms` now counts from the input to the first related DOM change, after a run reported 5 s for an answer that came at once.
+  - **The walk runs in a subagent.** `SKILL.md` step 1 hands steps 2 to 6 to one fresh subagent once the menu is answered, so the walk's browser calls do not re-read the conversation that asked for it.
+  - **Speed.** On a 15,000-node page, audit takes 2.1 s and a snapshot 0.6 s. Before rects and styles were read once per pass, audit took 2.9 s.
+- 2026-12-18: `agents/uiux-walker.md`. The walk's first turn read about 70.5k tokens before opening a file, in all four measured runs: the tools and instructions of a general-purpose agent, read again on every turn and more than half of each turn's context. An agent limited to file, shell and browser tools started at 5.4k on the same empty task. The handoff now spawns `<plugin>:uiux-walker` and falls back to `general-purpose` when the Agent tool does not know it. Its effect on a whole walk is not measured yet: a plugin agent loads at session start, so the comparison waits for a reload.
 
 ---
 

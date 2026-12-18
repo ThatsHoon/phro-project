@@ -1,0 +1,14 @@
+{
+  "name": "phro-project",
+  "owner": {
+    "name": "thatshoon"
+  },
+  "description": "The phro-project plugin, installed from this repository.",
+  "plugins": [
+    {
+      "name": "phro-project",
+      "source": "./",
+      "description": "Keeps a long project on course: core goal documents for every session, measured skills, a decision queue, a code and document graph, a reader for office, pdf and hwp files, and a whole-project rebuild that keeps every unit working."
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerly</title>
+<style>
+  body { margin: 0; font-family: Georgia, serif; color: #1f2328; background: #fff; }
+  h1, h2 { font-family: "Trebuchet MS", sans-serif; }
+  button { font-family: "Courier New", monospace; outline: none; cursor: pointer; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #ddd; }
+  .brand { font-weight: 700; margin-right: auto; }
+  .menu-btn { display: none; }
+  .links { display: none; gap: 16px; }
+  .links a { color: #0b57d0; text-decoration: none; }
+  @media (max-width: 639px) { .menu-btn { display: inline-block; } }
+  @media (min-width: 768px) { .links { display: flex; } }
+  .icon-btn { width: 16px; height: 16px; padding: 0; border: 0; background: none; }
+  main { padding: 20px; }
+  .meta { color: #9a9a9a; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; }
+  .note { background: #ffffff; padding: 12px; border-radius: 8px; }
+  table { min-width: 720px; border-collapse: collapse; }
+  td, th { padding: 8px 12px; border-bottom: 1px solid #eee; text-align: left; }
+  td.money { text-align: right; }
+  .spinner { width: 14px; height: 14px; border: 2px solid #ccc; border-top-color: #333; border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; }
+  .overlay.open { display: flex; }
+  .panel { background: #fff; width: 384px; padding: 20px; border-radius: 12px; }
+  .lead { font-size: 18px; }
+  .error { color: #c62828; font-size: 13px; }
+  input { font-size: 14px; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+  .view { display: none; }
+  .view.on { display: block; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121417; color: #e6e6e6; }
+    header { border-color: #333; }
+    .card { border-color: #333; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Ledgerly</span>
+  <button class="menu-btn" onclick="toggleMenu()">Menu</button>
+  <nav class="links">
+    <a href="#orders">Orders</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#settings">Settings</a>
+  </nav>
+  <a href="#help"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor"/><text x="5" y="12" font-size="10">?</text></svg></a>
+</header>
+<nav id="mobile-nav" style="display:none; padding: 8px 20px;">
+  <a href="#orders">Orders</a> · <a href="#pricing">Pricing</a> · <a href="#settings">Settings</a>
+</nav>
+
+<main>
+  <section class="view" id="orders">
+    <h1>Orders</h1>
+    <p class="meta">Updated 3 minutes ago · 128 orders this month</p>
+    <img src="chart.svg" alt="Revenue by week">
+    <p><span class="spinner"></span> Syncing</p>
+    <table>
+      <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>#1042</td><td>Mina Park</td><td>Paid</td><td class="money">$1,240.00</td><td><button class="icon-btn" onclick="openRefund()" title="Refund">↺</button></td></tr>
+        <tr><td>#1041</td><td>Joon Lee</td><td>Pending</td><td class="money">$98.50</td><td><button class="icon-btn" onclick="openRefund()" title="Refund">↺</button></td></tr>
+        <tr><td>#1040</td><td>Ara Choi</td><td>Paid</td><td class="money">$12,005.10</td><td><button class="icon-btn" onclick="openRefund()" title="Refund">↺</button></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="view" id="pricing">
+    <h1>Pricing</h1>
+    <p class="lead">Ledgerly keeps every invoice, refund and payout of your shop in one ledger, reconciles them with your bank feed every night, flags the ones that do not match and lets your accountant export a clean month in one click, so the close that used to take a week takes an afternoon.</p>
+    <div class="grid">
+      <div class="card"><h2>Starter</h2><p>$0 / month</p><button>Choose</button></div>
+      <div class="card"><h2>Team</h2><p>$29 / month</p><div class="note">Most teams pick this.</div><button>Choose</button></div>
+      <div class="card"><h2>Scale</h2><p>$99 / month</p><button>Choose</button></div>
+    </div>
+    <p>Questions? <a href="#help">Click here</a>.</p>
+  </section>
+
+  <section class="view" id="settings">
+    <h1>Settings</h1>
+    <form onsubmit="return save(event)">
+      <p><input id="name" placeholder="Shop name"></p>
+      <p><input id="email" placeholder="Billing email"></p>
+      <p class="error" id="email-error"></p>
+      <button type="submit">Submit</button>
+    </form>
+  </section>
+</main>
+
+<div class="overlay" id="refund">
+  <div class="panel">
+    <h2>Refund order</h2>
+    <p>The full amount goes back to the customer's card.</p>
+    <button onclick="closeRefund()">Cancel</button>
+    <button onclick="closeRefund()">Refund</button>
+  </div>
+</div>
+
+<script>
+  function show() {
+    const id = (location.hash || '#orders').slice(1);
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id));
+  }
+  addEventListener('hashchange', show);
+  show();
+  function toggleMenu() {
+    const nav = document.getElementById('mobile-nav');
+    nav.style.display = nav.style.display === 'none' ? 'block' : 'none';
+  }
+  function openRefund() { document.getElementById('refund').classList.add('open'); }
+  function closeRefund() { document.getElementById('refund').classList.remove('open'); }
+  function save(e) {
+    e.preventDefault();
+    const email = document.getElementById('email').value;
+    document.getElementById('email-error').textContent = email.includes('@') ? '' : 'Invalid input';
+    return false;
+  }
+</script>
+</body>
+</html>

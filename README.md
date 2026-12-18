@@ -1,624 +1,138 @@
+<div align="center">
+
 # phro-project
 
-Keeps a long project on course. It does three jobs:
+**Keeps a long Claude Code project on course.**<br />
+One goal every session and fork starts from, skills measured before they are kept, decisions that never wait in a chat nobody reads, and a whole-project rebuild that proves every unit still works.
 
-- Adds capabilities to the project when told to: finds what already exists, places it in that project, adds the rule that makes later sessions use it, and measures whether it fires. It also inventories every AI tool the project loads, with measured cost and use, and proposes what to turn off, merge or bound for that project only.
-- Holds the project's core documents in `docs/core`: goals and architecture that every session and fork starts from, so local detail does not bury the original goal.
-- Reconstructs the whole project on request: lists every unit with its entry points, contracts, tests and checks, rebuilds the tree into self-contained modules a senior developer grasps in 30 minutes, proves every unit still works, then rebuilds the code graph and tidies the core documents.
+**[Benchmark](docs/benchmark.md)** &nbsp;·&nbsp; **[How each skill was built](docs/history.md)** &nbsp;·&nbsp; **[Full reference](docs/reference.md)** &nbsp;·&nbsp; **[한국어](README.ko.md)**
 
-It has no universal structure, because plugins differ too much between projects.
+<br />
 
-Always-on cost, in every session of every project where the plugin is enabled:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark-light.svg" />
+  <img src="docs/assets/benchmark-light.svg" width="900" alt="Bar chart of seven skills against the best outside skill doing the same job. grill 0.99 against 0.93, lean 0.78 against 0.73, reconstruction 1.00 against 0.94, design 1.00 tied, upgrade-uiux 0.94 against 0.96 and no skill 0.98, graph 0.80 against 0.30, reader 0.93 against 0.83." />
+</picture>
 
-- Four skill descriptions in the listing, `design`, `grill`, `show` and `update`, about 1,860 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
-- What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
-- One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
-- `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
-- The graph's part of session start, `graph.py hook`, in a git checkout, or a plain project folder already indexed with code or documents: one standing rule, about 115 tokens with the path of this repository (the script's path is part of it), and a background refresh of the graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change and up to 3 document sections that name it, and on a document edit, the paths the new text names that are not on disk; an edit with nothing to report adds nothing. See [Code graph](#code-graph).
+</div>
 
-## 새 프로젝트에서 쓰기
+<br />
 
-이 플러그인은 원본입니다. 프로젝트에서 처음 쓰면 `~/phro-<프로젝트>`에 복제본이 생기고(`<프로젝트>`는 폴더 이름을 대문자로 바꾸고 영문자·숫자가 아닌 글자를 `_`로 바꾼 것으로, `my name-is oob`이면 `phro-MY_NAME_IS_OOB`), 예전 이름 `~/phro-project_<프로젝트>`로 만든 복제본은 그 이름 그대로 계속 쓰이며, 그 프로젝트에서는 복제본만 켜집니다. 프로젝트가 만든 것은 복제본과 프로젝트 안에 남고 원본은 그대로라, 원본은 언제든 그대로 푸시할 수 있습니다.
+> A project run by agents for weeks fails quietly. After a few compactions the original goal sits under local detail. A fork starts from a different picture than its parent. Skills pile up until the listing drops their descriptions and nobody knows which ones still fire. The folder tree drifts until a newcomer, human or model, cannot find anything. A session that needs the owner's answer asks in a chat the owner never opens.
+>
+> **phro-project is the layer that holds such a project together.** A hook hands every session the project's goals and rules at start and after every compaction. A queue collects the owner's decisions. A code and document graph answers what a change touches. A reader opens office, pdf and Hangul files as Markdown. And every skill it adds is measured, against what is already installed and against the model alone, before it is kept.
 
-1. 프로젝트 폴더에서 새 세션을 열고 `/phro-project:compass`를 입력합니다. 복제본이 생기고 작업이 이어집니다. 다른 폴더에서 작업하던 세션은 맥락이 섞이지 않게 멈춥니다.
-2. 끝나면 `/reload-plugins`를 입력합니다. 이후 이 프로젝트에서는 `/phro-<프로젝트>:compass`처럼 부릅니다.
-3. 영역 제안을 확인합니다. 최종 목표는 사용자의 말로만 적으니, 없으면 물을 때 한두 문장으로 답합니다.
-4. 매일 갱신 예약을 물으면 답합니다. 예약 작업은 프로젝트마다 하나입니다.
-5. 평소에는 그대로 일합니다. `/compact`나 자동 압축이 일어나면 그 세션이 압축 요약을 핵심 문서와 대조해 바뀐 결정을 반영합니다. 프로젝트 폴더의 세션과 포크 모두 같습니다. `/compact` 뒤에는 다음 메시지를 보낼 때 진행됩니다.
-6. 원본에 새 커밋이나 새 판이 생기면 세션 시작 때 알려 줍니다. `phro-<프로젝트> update`라고 하면 바뀔 목록을 먼저 보여 주고, 원본에서 바뀐 파일만 가져옵니다. 프로젝트가 더하거나 고친 파일은 그대로 둡니다. 반영은 원본에서 사본 쪽으로만 갑니다. 사본에 더한 프로젝트 기능은 원본으로 올라가지 않습니다.
+## Benchmark
 
-| 언제 | 무엇을 |
-|---|---|
-| 목표가 바뀌었을 때 | 그렇게 말하면 해당 문서를 같은 단계에서 고칩니다 |
-| 프로젝트가 길어져 구조가 흐트러졌을 때 (중간중간 한 번씩) | `/phro-project:reconstruction` |
-| 이 프로젝트에 능력을 더할 때 | "이 방식을 스킬로 만들고 앞으로 설계 때마다 호출해", "hwp 읽는 플러그인 찾아서 내장해", 또는 `/phro-project:design` |
-| 스킬이 안 불리거나 결과물이 의심될 때 | `/phro-project:design`에 "이 스킬 호출 측정해"처럼 요청, 비용을 먼저 알려 줍니다 |
-| AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
-| UI·UX를 실제 화면에서 점검하고 고칠 때 | `/phro-project:upgrade-uiux`, 돌릴 스킬과 항목을 고르면 브라우저로 사용자처럼 걸어 보고 리포트·수정합니다 |
+Each main skill ran against the outside skills that do the same job, on the same cases, with Opus working and Sonnet judging (2026-12-18). Scores are the mean pass rate of the graders; graph and reader were measured by their own benches.
 
-제대로 돌면 이렇게 보입니다.
+| Skill | Compared with | Result | Where it is ahead | Where it is not |
+| :--- | :--- | :---: | :--- | :--- |
+| **grill** | mattpocock grilling, superpowers brainstorming, no skill | **0.99** vs 0.93 | A recommended answer on every question; rounds of 7 questions or fewer in 6 of 6 runs, every other arm 0 of 6 | Only phro was run again after its last fix |
+| **lean** | ponytail, karpathy-guidelines, caveman, no rules | **0.78** vs 0.73 | Leaves a test behind after a fix in 3 of 3 runs; no rules 0 of 3 | Answer-first graders failed for every arm |
+| **reconstruction** | mattpocock improve-codebase-architecture, no skill | **1.00** vs 0.94 | A concrete target layout in every run | The most expensive arm: $0.90 a run against $0.66 |
+| **design** | anthropic skill-creator, plugin-dev, superpowers writing-skills, no skill | 1.00, tied | | No gain over the model alone on these cases, at 2.6 times the turns |
+| **upgrade-uiux** | ui-ux-pro-max, anthropic frontend-design, no skill | 0.94 vs 0.96 | | The eval has no browser, so the walk it is built around never ran |
+| **graph** | graphify, gortex, grep | **8 of 10** vs 3 of 10 | Right file first on unseen code queries, at a sixth of graphify's tokens | On documents, no better than grep within five results |
+| **reader** | the best route per format from a corpus bench | **0.93** vs 0.83 | docx 0.97 vs 0.71, pdf 0.92 vs 0.68; sheets with 34% fewer tokens | E-books use 2 to 6 times the tokens of the pick |
 
-- 새 세션에서 "이 프로젝트 최종 목표가 뭐야?"라고 물으면 파일을 열지 않고 답합니다.
-- 갱신이 멈추면 세션 시작 때 경고가 나옵니다.
-- 다른 폴더의 세션은 이 문서를 모릅니다.
-- 한 번 시킨 능력은 이 프로젝트의 복제본과 색인의 작업 규칙에 남고, 다른 프로젝트에는 나타나지 않습니다.
-- 원본 저장소의 `git status`는 어떤 프로젝트에서 무엇을 해도 깨끗합니다.
+Each suite holds 1 to 5 cases with 2 or 3 runs a case, so one grader in one case moves a score by 0.03 to 0.10. "Ahead" means ahead on these cases, not proof of a better skill everywhere. The cases, graders and outside sources are in [`bench/`](bench/README.md); every number and what it means is in [benchmark.md](docs/benchmark.md).
 
-## Skeleton
+<details>
+<summary><b>upgrade-uiux in a real browser</b></summary>
+<br />
 
-```
-phro-project/
-  .claude-plugin/plugin.json   manifest
-  hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
-  skills/
-    design/SKILL.md            adding a capability: find it, place it, build it, make it fire
-      references/runs.md       the prompt of a run nobody watches: finish condition, permissions, budget, trail
-      references/route.md      whether skills get called on real prompts, and who takes each miss
-      references/quality-run.md   what a skill produces with and without it, against its contract
-      references/outside.md    reading an outside repository before an install
-      references/mistake.md    a repeated mistake: the rung that enforces the fix
-      references/build.md      a script or hook with several steps or a side effect: logs, refusals, no retried side effect
-      references/hooks.md      building a hook and its tests
-      references/mcp.md        building an MCP server and its tests
-      references/quality.md    writing a skill's contract and quality cases
-    grill/SKILL.md             a design interview, one round of the decision tree at a time
-    lean/SKILL.md              the always-on working style the hooks inject, typed only
-    init/SKILL.md              the project's copy, its decision queue and the queue panel, once per project
-    inbox/SKILL.md             the owner's waiting decisions, one at a time
-    show/SKILL.md              the board page: decisions, running work, core documents, the code map
-    diagnose-tools/SKILL.md    every AI tool the project loads: measured cost, overlaps, unused, this plugin's structure; per-project proposals
-    compass/SKILL.md           build and refresh docs/core
-    update/SKILL.md            take a newer original into this project's copy, one way
-    reconstruction/SKILL.md    rebuild the whole project into modules, every unit kept working, then graph and core documents
-      references/test_structure.py   copied into the project: enforces its folder rules
-      references/context.md    the agent context audit: one verdict per entry, deletion by default
-    upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
-      menu.md                  the choices asked on every call
-      explore.md               how to walk, look and measure in the browser
-      upstream/                the seventeen jakubkrehel/skills guides, 1.26.1
-  scripts/
-    project.py                 plugin structure, routing tests. Standard library only
-    tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
-    clone.py                   a project's own copy of this plugin: ensure and sync. Standard library only
-    compass.py                 the hook; status, lint, stamp and usage of docs/core. Standard library only
-    graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
-    hook.py                    runs every module's hook of an event in one process: one Python start per session start and per prompt
-    requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
-    restructure.py             map, ledger, plan, apply, verify and undo of a move. Standard library only
-    modularize.py              imports, copytest and contracts of portable modules. Standard library only
-    queue.py                   the decision queue: tickets, board, trail, pause, the board page server and its hook
-    lean.py                    injects the lean rules; stats with and without them
-    agents.py                  the tools a subagent type may call, so subagent hooks inject only what it can use
-    once.py                    what a hook already said to a session, so a resume does not repeat it
-    read.py, reader/           the document reader: a Read hook converts office, pdf and hwp files to Markdown; fetch for the web
-  docs/
-    history.md                 how each skill and feature was built: ideas, sources, measurements, decisions
-    benchmark.md               the main skills measured against outside plugins on the same tasks
-    design-history.md          in a project's copy, what design built there
-  fixtures/
-    midwork.jsonl              synthetic mid-task conversation that a routing run resumes
-    make_midwork.py            regenerates it
-  tests/
-    run_tests.py               every test of every tests/test_*.py, a process a file; --list indexes them
-    test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pins
-    test_project.py            seeded-defect test of project.py
-    test_tools.py              tools.py on a made-up config: scopes, overrides, worktree sessions, window, findings
-    test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
-    test_compass.py            seeded-defect test of compass.py
-    test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hooks
-    test_restructure.py        a small real project moved end to end, then compass and the reconstruction rules together
-    route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
-  evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
+The eval sandbox has no browser, so the walk was measured on its own: a planted test app with 20 problems, the skill's whole review menu, Sonnet as the walker, three runs per version.
+
+| Version | Problems found (of 20) | Turns | Cost (input-equivalent tokens) |
+| :--- | ---: | ---: | ---: |
+| Screenshots and manual checks | 15, 18, 16 (mean 16.3) | 23.7 | 541k |
+| Measured in the page (`audit.js`) | 16, 17, 18 (mean 17.0) | 35.7 | 759k |
+
+The in-page measurements found three problems no screenshot run found (a button that does nothing, a refund that changes nothing, a dark-mode icon at 1.14:1) and cost more, because they check more. The fixed context of a general-purpose agent (about 70k tokens a turn, before it reads a file) was most of that cost, so the walk now runs in a dedicated agent with only the tools it needs.
+
+</details>
+
+## Quick start
+
+Ask your agent:
+
+```text
+Install the Claude Code plugin at github.com/ThatsHoon/phro-project, then run /phro-project:compass in this project.
 ```
 
-| Part | Does | Does not |
-|---|---|---|
-| The scripts | Read structure, list candidates, build tests, tally, check documents, move files, rewrite references | Judge |
-| The skills | Procedure, judgment, checking candidates, proposals, writing documents | Edit a plugin or move a project unasked |
-| You | Pick proposals, give final goals, approve moves and spending | |
+Or by hand:
 
-### Structure graph
-
-Each `project.py` call reads the plugin's files into an in-memory SQLite graph and discards it on exit. The files are the source, so the graph cannot go stale.
-
-- Nodes (`node`): skills, agents, commands, scripts, docs, other assets, config, MCP servers, eval cases.
-- Edges (`edge`): `path` for a mentioned file, `import` for a Python import, `name` for a `plugin:name` reference or an eval grading a skill.
-
-The graph answers structure questions such as what breaks if a part is removed. It does not route prompts: published results showed little gain from a graph for picking one skill, a single hop. No source measured the graph for structure questions, so this placement is a design judgment.
-
-## Workflow
-
-`design` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
-
-```
-design -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
-compass init -> sessions start from docs/core -> scheduled refresh -> report drift
-reconstruction -> freeze -> unit ledger and agent baseline, your yes -> target, your yes -> phased moves with gates -> every unit checked -> documents and goals -> agent context audit -> code graph -> agent tasks again
+```sh
+claude plugin marketplace add ThatsHoon/phro-project
+claude plugin install phro-project@phro-project
 ```
 
-### 1. Adding a capability: `design`
+1. **Open a session in your project folder and type `/phro-project:compass`.** It makes the project's own copy of the plugin (`~/phro-<PROJECT>`), proposes the core document areas and asks for the final goal in your words.
+2. **Type `/reload-plugins`.** From then on this project calls its copy, such as `/phro-MY_APP:compass`; other projects never see what this one adds.
+3. **Work as usual.** Every session and fork starts from `docs/core`, and after each compaction the session updates those documents from its summary.
 
-Say what the project should be able to do, and from when: "make this method a skill and call it after every design draft", "find a plugin that reads this file type and add it to this project".
+Needs Claude Code and Python 3. Most scripts use only the standard library; the graph's non-Python languages and the faster pdf engine install only on your yes.
 
-1. Run `summary` and `check` to read the current structure. A project root means the skills in its `.claude`.
-2. Name the problem and how a fix would look. If neither can be named, recommend not building.
-3. Look for what exists: installed skills and plugins, the plugin catalog, tools on the machine, packages. A skill only you can invoke cannot be called by the model, and a skill that waits for your answers stops an automatic flow, so its method goes into a project skill instead.
-4. For anything from outside, check the publisher, license, what it runs and whether project files leave the machine. You approve the exact item, and it installs for this project only with `--scope local` or `--scope project`.
-5. Place the capability on the first row that fits:
+## What's inside
 
-   | Place | When |
-   |---|---|
-   | Don't build | The platform or an installed skill does it and fires when it should |
-   | Install | Someone built it, and it passed step 4 |
-   | Extend a part | It is an existing skill's job, reached by its existing trigger |
-   | Standing rule | "When X, do Y", where the model can see X. One line in the core index's work rules, or `.claude/rules` without `docs/core` |
-   | Script | The step is deterministic |
-   | Skill only you invoke | It needs judgment, and it moves files, spends money or is always typed |
-   | Skill | It needs judgment, and a user request can name it |
-   | Skill with `paths` | It matters only when certain files are touched |
-   | Scheduled run or loop | It must happen with nobody typing, on a clock or again and again until a condition holds. Its prompt follows `skills/design/references/runs.md`: a checkable finish condition, what it may do without asking, a budget per pass, one change and one check per step, a trail row per decision |
-   | Hook | It must react to an event the model does not act on, and a miss was measured |
-   | MCP | It needs a connection or shared state that running a script cannot give |
+| Skill | Does | How it starts |
+| :--- | :--- | :--- |
+| **compass** | Builds and refreshes `docs/core`: the final goal in your words, mid-term goals, one document per area, what was ruled out and why | Typed once; a hook delivers the index to every session |
+| **design** | Adds a capability where it belongs: don't build, install, extend, standing rule, script, skill, hook or MCP. Joins it to the other skills and measures that it fires | By request: "make this a skill and call it after every draft" |
+| **grill** | Interviews you about a plan, one round of the decision tree at a time, each question with a recommended answer and its reason | By request: "grill this plan" |
+| **reconstruction** | Rebuilds the whole project into self-contained modules: unit ledger, test baseline, target layout, phased moves with gates, every unit checked again | Typed |
+| **upgrade-uiux** | Walks your interface in a real browser with seventeen interface guides, measures contrast, hit areas, focus and layout in the page, and fixes what you pick | Typed |
+| **diagnose-tools** | Inventories every AI tool the project loads, with measured cost and use, and proposes what to turn off or merge for this project only | Typed |
+| **init, inbox, show** | A decision queue: sessions file tickets instead of waiting, you answer them one at a time, a board page shows them beside the chat | Typed |
+| **update** | Brings a newer original into the project's copy, keeping every file the project added or changed | By request |
+| **lean** | An always-on working style: read before choosing, fix the root cause, leave one runnable check, report every problem a user would hit | Always on; `phro-lean off` stops it for a session |
 
-6. A project's skill goes in that project's copy of this plugin, never in the original, so no other project receives it and a sync cannot overwrite it. Updates flow one way, from the original into copies; nothing in a copy goes back.
-7. Write down the session token cost of a new skill and the descriptions it would overlap. Then design its joins with the project's other skills, scripts, hooks and standing rules: for each part it touches, the kind of join (it feeds this one, this one feeds it, one runs right after the other, both answer the same moment, both use the same file), the point in real work where that happens and how often. Each join gets one proposal, such as a handoff line in a body, a standing rule naming the next skill, a shared script, an output format the other reads, or a merge; you pick from at most 5, and a pair with no real point of contact gets none.
-8. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`. For each join you picked: a case where the earlier step happens and the next skill must fire, a control without the join, and one that pushes to skip it.
-9. Write the description last, in the words users really type.
-10. Build it if you asked for that, with its standing rule in the same step.
-11. Measure by `references/route.md`, and by `references/quality-run.md` when step 8 wrote output cases, once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
+Parts that are not skills:
 
-### 2. Measuring calls: `design/references/route.md`
+- **Code and document graph** (`scripts/graph.py`): callers, tests and the document sections that name a symbol, in one SQLite file per checkout, with no daemon. An edit hook names the places a change touches before the edit lands.
+- **Document reader** (`scripts/read.py`): a Read hook turns more than a hundred formats into Markdown, including hwp, hwpx, doc, xls, ppt, pdf, Visio, Access, Publisher and Project, with no install for the built formats.
+- **Work queue** (`scripts/queue.py`): Markdown tickets in their own git repository, a trail of what autonomous sessions decided and why, and pause notes a later session picks up.
 
-This is design's measuring step. Ask design for it on its own when a skill seems not to fire; `references/quality-run.md` measures a skill's output the same way, with and without it.
+## How a project uses it
 
-1. Collect cases. Prompts typed together with a skill command are best (`mine`), since the skill used is the label.
-2. Collect competitors (`catalog`). Real misses come from the other installed skills.
-3. Build the test on a scratch copy (`build`). The plugin itself is not touched.
-4. State the estimate, get approval, then run `claude plugin eval`. A case costs about $0.15 at 55 skills on Opus.
-5. Tally (`tally`): hits, other skill, unresolved, no skill, wrong order, false fires. A run that ended abnormally with no skill called, by turn limit, timeout or API error, is unresolved, not a miss; `tally` names its kind and prints one rerun instruction per kind. `--save` keeps an accepted run's outcome per case with the model, Claude Code version and skill descriptions it ran on, and `--accepted` reports later runs against it, with a `stale` line when the model or a description changed. A case may name an MCP tool (`"tool"`) instead of a skill. A skill meant to fire after a step is graded by `tool_order`, so a call at the wrong moment is not a hit. An eval reads no project configuration, so its standing rule arrives through `append_system_prompt`.
-6. Act on the result:
-
-   | Result | Next |
-   |---|---|
-   | Another skill took it | Read both descriptions, fix the overlap or merge |
-   | No skill fired | Try the description, then `paths`, then a hook |
-   | Unresolved | Follow the `rerun` line for its kind: a higher `--max-turns`, one more try, a rerun as is, or read the error first |
-   | Wrong order | Sharpen the wording of the standing rule |
-   | False fire | Narrow the description |
-   | All pass | Stop. Add nothing |
-
-7. Compare before and after on the same cases, and report gains and breaks together.
-
-### 3. After growth: `diagnose-tools`
-
-1. `scripts/tools.py <project root>` inventories every tool the project loads: plugins by settings scope, user, synced and project skills, agents, hooks, MCP servers, instructions. Costs are measured from what the project's latest sessions received (their listing attachments, worktree sessions included), and use is counted from the transcripts, newest first up to 2 GB, plus the global `skillUsage` counters.
-2. Overlaps are judged by request, not by word similarity: on a real listing, word overlap found 8 of 25 overlapping pairs and a model reading the whole listing found 22 to 25. Each group is labelled same job, partial overlap, complementary or false positive; a partial overlap gets a boundary sentence, and this plugin's skill against an outside plugin gets a comparison table.
-3. `summary` and `check` read this plugin's own structure; each finding is opened before it is used.
-4. At most 5 proposals, each with its evidence, the tokens saved, the setting to add in `.claude/settings.local.json` and the line that undoes it. "Change nothing" is a valid result.
-5. Apply only what you pick, after a backup, and offer a routing run on what remains.
-6. Record refusals with their reason in `rejected.md`, so they are not proposed again.
-
-### Raising detection
-
-Detection machinery is not stacked in advance. Measure per skill, and move a skill to the next step only after the current one failed.
-
-1. Description: fix overlaps from the confusion table and add users' words. No extra cost per turn.
-2. `paths`: tie a file-specific skill to those files.
-3. Signal hook: only for skills that steps 1 and 2 could not fix. Not built.
-4. Local search: only if descriptions overflow the listing budget. Not built.
-5. Compliance after loading: grade whether the procedure was followed, using real skill bodies. Not measured.
-
-### 4. Core documents: `compass`
-
-| File in `docs/core` | Holds |
-|---|---|
-| `README.md` | The index sessions receive: final goal, mid-term goals, one line per area saying when to read it, the names of what was ruled out, work rules, folder rules. At most 40 lines |
-| `goals.md` | The final goal in the user's own words, then mid-term and short-term goals, then what was ruled out: what, why, what replaces it, and the condition for looking again |
-| `architecture.md` | The whole system, then the design principles every part follows |
-| `features/<area>.md` | One per largest functional area |
-| `<name>.md` | A document the user asked for, with its brief in `core.json` |
-| `structure.md`, `structure.json`, `units.json` | Folder rules and the unit ledger, written by `reconstruction` |
-| `core.json` | The documents and the sources each depends on |
-
-1. Init: list what already owns each kind of fact in memory, READMEs, registries and ledgers, propose at most 8 areas, wait for a yes. The final goal comes only from the user's words. Documents link to an existing owner instead of copying it, and hold what cannot be found by looking.
-2. Every session and fork receives the index from the hook, with how long ago the documents were reviewed and how long ago changes were checked. The hook also says that the user outranks the documents, and that on a fact about the code the code wins and the mismatch gets reported. They read the same files, so a fork's work reaches later sessions through them.
-3. Refresh runs once a day as one scheduled session, set up only after you agree. `status` finds documents whose sources changed, and lists what changed outside every source: a count per folder, and the documents by name. With neither it stops without further work. It opens up to 10 of those documents, moves what must survive into the core documents, and may add a new area document on its own, up to 8 areas, saying so in its report. It records when it looked, and `stamp` uses that time, so a file saved during a refresh stays stale for the next one. The hook warns when nothing has looked for longer than `refresh_days` plus one day, not merely when a quiet project had nothing to change.
-4. A refresh changes only what is no longer true. It cannot edit the final goal: `lint` flags that as `goal-changed`, and only `stamp --accept-goal` after you say so clears it.
-5. `lint` must pass before `stamp`. It flags AI marks and tells, change history, dates, overlong documents, dead paths, unlisted documents, source patterns that match no file and hidden text in the index. A `>` quote is the user's own words, so it is never flagged for wording.
-6. After `/compact` or an automatic compaction, in any session or fork of the project, the hook tells that session to compare its summary with the documents and update what is out of date, then run `lint`. A summary reaches a hook only on `PostCompact`, which cannot call a model or reach the session, so the session that already holds the summary does the work and no extra run is paid for. After a manual `/compact` this happens with your next message. A session that ends first updates nothing, and whether sessions follow the instruction is not measured.
-7. A refresh ends with `stamp --drift "<line>"`: work that serves no listed goal, and goals with no recent work, in at most 200 characters. The folder list from `status` is what it judges this from. Every session receives this line after the index, about 50 tokens.
-8. A refresh also sweeps the work rules. For each rule in the index with no enforcer named beside it, it looks in what changed (the problem log, reverts in git, feedback memories) for the mistake the rule guards. When that mistake happened again and no open ticket proposes it yet, it opens a can-wait ticket proposing an enforcement by design step 5b, with the default "keep the rule as written", and names it in its report. Without this, a written rule that keeps being broken is caught only when you correct it.
-
-Session transcripts are never a source for these documents, since they can hold private data. Sources are memory, documents, code and, right after a compaction, the summary the session already holds. `usage` is the one script that opens them: it counts reads of each document and prints no text.
-
-### 5. Reconstruction: `reconstruction`
-
-Fires only when you type it, and always on the whole project root. Long projects drift, so run it every so often. Nothing moves without your yes on the ledger and on the target.
-
-1. Freeze what writes to the project, and run compass init first where `docs/core` is missing. Work happens on a branch in a worktree with the untracked data linked in, one commit per phase; a root that is no repository keeps each inner repository's own history. `progress.md` records every step, so a compaction resumes where it stopped. Merging and pushing stay yours; each finished group is offered for merge.
-2. Unit ledger: every unit the project has (feature, model, service, tool, shared format) with its entry points, contracts, tests and checks, plus untracked data, outside references and the agent context (instruction files, `.claude/`, `docs/core`, the memory folder, hook text), in `docs/core/units.json`. `restructure.py ledger` must report every file claimed, every pattern matching, every listed contract, test and outside context path present, and no test file, main or agent instruction file left out. The ledger comes with an estimate of the run's phases, hours and rounds. Then the baseline: every test and check run twice, outputs and collected counts saved, flaky ones marked, untested units pinned, and 5 real tasks from recent work answered by fresh subagents with only the usual context, their right answers, tool calls and tokens recorded. You confirm the ledger before anything else.
-3. Target, designed as if the repository were new and for this project's domain and direction: no folder name is fixed in advance, and the role folders (shared formats, tools, documents, superseded code, outside code) are named for the project, avoiding names its tools own. One module per unit with its code, contract files, tests, requirements and README; groups by domain or product; one-way dependencies; outside code kept apart and exempt. A senior developer grasps the map in 30 minutes: at most 10 domain folders and 14 top-level folders in all, every module root within 3 levels (a language's own layout inside a module is not counted), at most 12 modules a group, product names at group and module level, one module skeleton. Every ledger unit has a line in it.
-4. Move in phases, a group at a time, with `plan`, `apply`, `verify`. Each phase passes `verify`, `ledger`, isolation per language (Python by `modularize.py imports` and `copytest`; others by building and testing the module alone, and `forbid` patterns; none is reported as unchecked) and the whole suite against the baseline before its commit. Comments come out in a phase of their own.
-5. Every unit at the end: entry points start, `modularize.py contracts` reads OK, tests and checks match or beat the baseline.
-6. Documents in three layers: `docs/core/structure.md` (at most 80 lines, the compass limit), a README per group (80) and per module (60, the same headings everywhere); `units.json` is the full machine list behind them. Cold read: a fresh subagent given only the tree to module roots and these documents must place 12 random units, at least one per group, and answer three newcomer questions; a miss is fixed in the names or documents, then asked again, at most three rounds before it goes to you.
-7. No code comments: what a comment said moves to the module README, `docs/core` or the queue. `docs/core/structure.md`, `structure.json` and a copy of `references/test_structure.py` hold the folder rules, each proven able to fail.
-8. The core documents are read again against the new tree with the compass refresh; the final goal changes only on your words. Then every agent context entry gets a verdict, deletion by default: delete what the code or documents already say, turn checkable rules into hooks or tests, merge duplicates and send contradictions to you, fix stale facts, and recheck "X does not work" lessons against their cause. Your own words change only on your yes; files outside the repository are drafted and applied after the merge. Then `graph.py index --full`, its subsystems compared with the modules, and the 5 agent tasks run again on the new tree.
-
-`verify` blocks on references lost, files missing, syntax errors, changed code without a test and test files with fewer checks (asserts, expects, test functions) than at `apply`; every edited test file is listed. Passing is not enough: on one real move it passed while the suite had 41 failures, because tests built the path from the folder name in ways no scanner resolves. The suite decides. `undo` restores the moved files and the original text of every edited file, and refuses without `--force` if any changed after `apply`.
-
-The import rules live in `contracts/modules.json`: `{"features": {"control/geo": ["shared"]}, "consumers": ["training", "examples", "tools"]}`. A feature imports itself and what its row lists; consumers may import features, never the reverse.
-
-### 6. Working style: `lean` and `grill`
-
-`lean` is always on. A hook injects its rules from `skills/lean/SKILL.md`:
-
-- Main session, at start, resume, clear and compact: **Build** (minimal code, root-cause fixes that start from earlier attempts in the git log and problem log, one runnable check seen failing, a number that looks too good checked for what else it measured, no comments, inherited claims checked and the rest of that work not redone, long work in checked units, repeated edits through a rerunnable script, what must outlive the context in a file) and **Answer** (the action or the answer first, the goal and its done check up front, the whole of what was asked, briefs that carry the goal, the done check and the proof to return, reversible calls made rather than asked, the evidence that was run, how each claim is known, every problem a user would hit reported, short visible lists unless all were asked for, and a proposed enforcement when a written rule is broken again). A resume that already holds the same text gets nothing, so the rules are not added twice.
-- Each subagent: **Build** and **Report** (status first, the brief's bar is the minimum and risks seen outside it are reported, evidence on each claim, inconclusive is not a pass, a problem the base already had in one line, long output to a file, at most 20 lines). An agent whose tools cannot edit files gets **Report** alone: the built-ins Explore, Plan, claude-code-guide and web-fetch, and any agent whose definition lists tools without Edit or Write.
-
-Type `phro-lean off` as the whole prompt to stop the rules for the current session and its subagents, and `phro-lean on` to bring them back. Other sessions are not affected. lean injects nothing while the original ponytail or i-have-adhd plugin is enabled, so the two never stack; disable those and lean takes over.
-
-No state lives in comments. A comment that records a shortcut, a limit or a skipped test as accepted becomes the context later sessions use to keep it, so lean writes no comments beyond a license header, behavior an outside dependency or protocol forces, and a public API contract.
-
-`python -I -X utf8 scripts/lean.py stats <transcripts_dir> [--days N]` shows whether the answer rules hold: per arm (sessions that received lean and sessions that did not), the replies and the share with a visible list over 5 items or more than one question at the end. It counts and never prints text.
-
-The rules come from what pstack's design assumes about agents: they copy what they read, grade themselves on proxies, drift from the goal and keep adding what might help. So the rules keep stale text out of reach, ask for evidence a non-author can check, fix the finish line first, revert what a run did not prove, and settle facts by running something. [History](docs/history.md) keeps why each rule exists, with every other skill's goal and design.
-
-`grill` interviews you about a plan in rounds of at most 5 numbered questions. Each question has a recommended answer and one line of reason. The design tree is kept in a file, so a compaction does not lose it.
-
-These three are reworded forks of MIT-licensed skills; see `THIRD_PARTY_NOTICES.md`.
-
-## One project at a time
-
-The original is installed once for the user and holds no project. A project's first use of any skill runs `clone.py ensure`, which copies the plugin to `~/phro-<PROJECT>` (the folder name upper-cased, each run of characters other than ASCII letters and digits turned into `_`: `my name-is oob` gives `phro-MY_NAME_IS_OOB`), registers that copy as its own marketplace and turns it on with `--scope local`, and turns the original off with `--scope local`. The copy loads in place, so an edit needs only `/reload-plugins`. Two projects with one folder name get separate copies, a copy made under the old name `~/phro-project_<project>` keeps that name and stays the project's copy, and a copy refuses to run for any project but its own. Inside the plugin's own folder, no copy is made.
-
-| What | Where |
-|---|---|
-| The project's copy of this plugin | `~/phro-<PROJECT>` (or the old name `~/phro-project_<project>`), with `origin.json` recording its project and the original's files |
-| Core documents and their list | `<root>/docs/core` |
-| The `~memory` source | that root's own folder, `~/.claude/projects/<slug>/memory` |
-| Restructure undo data | `<root>/.phro-project/restructure`, ignored by git through its own `.gitignore` |
-| Refused diagnose-tools proposals | `<copy>/.phro-project/rejected.md` |
-| Tool inventories and settings backups | `<root>/.phro-project/tools/` |
-| Daily refresh | one scheduled task per project, naming its root |
-| Skills built on request | the project's copy: `skills/<name>`, with cases in `tests/route_cases.json` |
-| Standing rules | the work rules in `<root>/docs/core/README.md`, or `<root>/.claude/rules` |
-
-- The hook reads `docs/core` in the session's own project folder, which is the folder you opened, and never walks up. A project without `README.md` and `core.json` there gets nothing, even inside another project.
-- `restructure.py apply` rewrites the text under `--also`, so it refuses the whole scheduled tasks folder, the projects folder and another project's folder.
-- `compass` stops when the session has been working in another folder, so that conversation's context stays out of the documents. Open a session in the target project instead.
-- A cloned repository's `docs/core` enters the session the way its `CLAUDE.md` does. The hook refuses an index with an HTML comment, an invisible character or a hidden element. Plain instructions in the text are not detected.
-- Routing cases come from this project's own transcripts and stay with this project.
-- Nothing from a project ships in this plugin. Skills and tests use made-up examples.
-
-## `project.py` commands
-
-Run as `python -I -X utf8 scripts/project.py <command>`. `<plugin>` is a plugin folder, or a project root, which means the skills in its `.claude`.
-
-| Command | Does |
-|---|---|
-| `summary <plugin> [--usage DIR]` | Node counts, tokens per skill, uses, eval cases, calls in transcripts, and Reads of each skill's reference files |
-| `check <plugin> [--usage DIR]` | Deterministic findings, one per line: kind, where, detail, and the fix |
-| `impact <plugin> <node>` | What breaks if it is removed, and what only it uses |
-| `sql <plugin> "<select>"` | Read-only query on `node` and `edge` |
-| `mine <transcripts_dir> <cases.json> [--alias a=b] [--only a,b]` | Labeled prompts from typed commands |
-| `catalog <out.json> <skills_dir>... [--only a,b]` | Competitor skill descriptions |
-| `build <plugin> <cases.json> <out_dir> [--stub] [--also out.json] [--history f.jsonl] [--max-turns N]` | A scratch copy with eval cases, in a new folder; it refuses one that holds files. A case may add `after` and `rule` for a skill that fires from a step |
-| `tally <result.json>... [--cases f] [--save f] [--accepted f]` | Hits, misses by cause, wrong order, false fires, a rerun instruction per kind of abnormal end; outcomes saved or compared per case; with `--cases`, cases marked `"split": "test"` scored apart from the ones the description was written from |
-
-Findings from `check` are candidates, not verdicts:
-
-| Finding | Meaning |
-|---|---|
-| `broken-ref` | A running file points at a missing file |
-| `duplicate-file`, `shared-lines` | A whole file repeated, or lines copied between instructions |
-| `orphan` | A script or doc nothing points at |
-| `no-eval`, `never-called`, `unmeasured` | No eval case or `tests/route_cases.json` entry grades it, or no call in the transcripts, or no transcripts to count in. A skill only the user invokes needs no eval |
-| `never-read` | A skill's reference file no Read in the transcripts opened, subagents included: a candidate to fold in or drop |
-| `no-description`, `long-description`, `long-body` | No description, over 1,536 characters, over about 5,000 tokens, where a compaction cuts a skill |
-| `echo-description` | A sentence of the description repeated in the body, read twice by every session that loads it |
-| `overlap-candidate` | Descriptions share many words. `diagnose-tools` judges the meaning |
-| `unknown-frontmatter` | A skill key Claude Code does not read, such as `disable_model_invocation`. It is ignored without an error |
-| `hook-config` | An event name `hooks.json` does not have, or a command hook with no `timeout`, which can hold a session for the default |
-| `mcp-unpinned` | An MCP server fetched at start by `npx`, `uvx`, `bunx` or `pipx` with no exact version, so it runs whatever is newest |
-
-On real plugins, `broken-ref` was often an example path in a skill about writing skills, and `duplicate-file` was often deliberate. That is why `diagnose-tools` opens each file.
-
-## `tools.py`
-
-Run as `python -I -X utf8 scripts/tools.py <project root> [--days 30] [--budget-mb 2000] [--config DIR] [--out FILE]`. It writes the inventory to `<root>/.phro-project/tools/<date>.json` and prints one line per plugin, skill, agent, MCP server, hook and instructions file, then findings:
-
-| Finding | Meaning |
-|---|---|
-| `name-only` | The skill reached the last session without its description: the listing budget is full |
-| `listed-but-off` | A plugin's skills reached the last session though its settings say off here |
-| `hook-injection` | A SessionStart hook adds over 1,000 characters at every start and compaction |
-| `mcp-endpoint-dup` | One MCP command or URL under two names |
-| `shadowed`, `long-description` | One skill name in two places; a description cut at 1,536 characters |
-
-Status per item: `used`, `weak-only` (its SKILL.md was only read), `used-global` (not in the transcripts read, but `skillUsage` shows use in the window), `unused`, `hold` (installed under 14 days ago, or too little read). `covered_from` says how far back the transcripts read reach: one busy project wrote 2 GB a day.
-
-## `compass.py` commands
-
-Run as `python -I -X utf8 scripts/compass.py <command>`.
-
-| Command | Does |
-|---|---|
-| `hook` | Reads the event from standard input and prints the index. Called by `hooks/hooks.json` |
-| `status <root>` | Per document: stale or current, sources changed, age. Lists up to 100 new paths per document, each path once, and says how many it left out. Then folders with changes outside every source since the oldest review, up to 30 changed documents among them by name, `ELSEWHERE n` and `STALE n`. Records when it looked |
-| `lint <root>` | One finding per line with its fix, then `OK` or `FINDINGS n` |
-| `stamp <root> [files] [--accept-goal] [--drift line]` | Records the review time, the goal's fingerprint and the drift line |
-| `usage <root>` | Reads of each document in this project's transcripts, leaving out sessions that ran `stamp`. Counts only |
-
-## `clone.py` commands
-
-Run as `python -I -X utf8 scripts/clone.py <command>`.
-
-| Command | Does |
-|---|---|
-| `ensure <root> [--dest dir] [--no-register]` | Prints `CREATED`, `EXISTS`, `THIS`, `ORIGINAL`, `WRONG-PROJECT` or `NO-PROJECT`, and what to do. Every skill runs it first |
-| `sync [--from dir] [--dry-run]`, `merged <path>...` | Run from a copy. Takes a newer original: files the project did not touch are updated, new ones added, dropped ones removed. Files the project added stay, and files it changed stay and print as `kept`; `kept-changed` when the original changed the same file (with the original's `<base>..<new>` commits when it is a git checkout, and named on every sync until `merged <path>` records the change as taken), `kept-removed` when the original deleted it. An original in a git checkout is taken from its published ref (`origin/main`, else `main`) by `git archive`, never from a worktree; a session hears of a new commit or a changed folder, not only a new version. `--dry-run` lists the changes and writes nothing. `.git` files, `.superpowers`, `.worktrees` and Claude Code's `.in_use` marks never reach a copy |
-
-## `restructure.py` commands
-
-Run as `python -I -X utf8 scripts/restructure.py <command>`. State stays in `<root>/.phro-project/restructure/`.
-
-| Command | Does |
-|---|---|
-| `map <root> [--out f] [--also dir]` | Whole-project map. Writes nothing unless `--out` names a file for the full JSON |
-| `ledger <root> [--file docs/core/units.json]` | Every file claimed by a unit or legacy, every pattern matching a file, every listed contract and test present, every own test file listed under some unit, every Python main and `package.json` with scripts named in some entry; units marked `outside` are exempt from the last two. Reads `.gitignore` also where the root is no repository, and each repository inside by its own git. Exit 1 otherwise |
-| `plan <root> moves.json [--limit n]` | Lists every rewrite and manual line. Writes nothing |
-| `apply <root> moves.json [--limit n]` | Moves files, rewrites references, saves what undo needs |
-| `verify <root> <stamp> [--limit n]` | Compares dependencies, syntax and logic with the state before the move |
-| `undo <root> <stamp> [--force]` | Reverses the move. Refuses over later edits without `--force` |
-
-`moves.json` is `{"moves": {"old": "new"}, "also": ["dir"]}`.
-
-## A routing test
-
-```bash
-python -I -X utf8 scripts/project.py mine <transcripts_dir> cases.json --only search,review
-python -I -X utf8 scripts/project.py catalog catalog.json <skills_dir>
-python -I -X utf8 scripts/project.py build <plugin> cases.json <out_dir> --stub --also catalog.json --history fixtures/midwork.jsonl
-claude plugin eval "<out_dir>" --ablation none --runs 1 --threshold 0 --no-publish --trust-plugin --max-cost-usd <usd> --model <model> -j 1 --json <run>/result.json
-python -I -X utf8 scripts/project.py tally <run>/result.json
+```
+compass   -> every session and fork starts from docs/core -> refreshed after compaction and on a schedule -> drift reported
+design    -> placed where it belongs -> joined to the other skills -> firing measured -> diagnose-tools after growth
+queue     -> a session needs you -> ticket with a default -> inbox, one at a time -> the answer reaches that session
+reconstruction -> ledger and baseline, your yes -> target, your yes -> phased moves with gates -> every unit checked -> documents and graph
 ```
 
-Always pass `--no-publish`. The cost ceiling is checked only before each run starts, so spend can pass it by as many runs as `-j` allows.
+## What it costs every session
 
-## Measurements so far
+- **Listing:** four skill descriptions (`design`, `grill`, `show`, `update`), about 1,860 characters. The other skills are typed only and cost nothing until typed.
+- **Session start:** the core index (at most 2,500 characters), lean's rules (at most 6,000 bytes), the queue rule (about 1,050 bytes), the graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Subagents get a smaller set, chosen by the tools they hold.
+- **Time:** one Python process per event; 0.37 s at session start and 0.25 s per prompt on a large project.
 
-2026-11-05, Opus 5.5, 55 competing skills with stub bodies, one run per case.
+The exact figures and what each hook prints are in the [reference](docs/reference.md#what-it-does-and-what-it-costs).
 
-| Test | Result |
-|---|---|
-| Prompts written by the author | 14/16 |
-| Typed prompts, fresh session, 2 turns | 1/16 (7/16 if every cut-off run had hit) |
-| Typed prompts, mid-task session, 2 turns | 1/16 (5/16 if every cut-off run had hit) |
-| `search` description with users' verbs added, mid-task, 4 turns | 1/7 to 6/7 |
-| Held-out prompt on that edit | 1/1 |
-| False fires on close misses | 0/3 |
+## Design rules
 
-Author-written prompts inflated the rate, so they are not trusted. The description edit used prompts whose failures had been seen and only one held-out case, so it may be overfit. Stub bodies mean nothing here measures compliance after loading.
+- **Measure, then keep.** A skill is placed on the cheapest row that does the job, and detection machinery is added only after a measured miss. Every part has a written condition for deleting it ([reference](docs/reference.md#when-to-delete-it)).
+- **One project at a time.** A project works from its own copy; what it adds never reaches the original or another project. Updates flow one way, from the original into copies.
+- **Scripts read, skills judge, you decide.** Scripts list, move, tally and check. Skills propose. Nothing moves, installs or spends without your yes.
+- **The suite decides.** A move that passes its own checks while the tests fail is a failed move.
 
-The core index on a made-up project, 2026-11-05, Opus 5.5, with the hook and without it. Both had the documents on disk. 32 runs, new sessions only:
+## Not measured yet
 
-| Test | With | Without |
-|---|---|---|
-| Flags work the project ruled out, including on 290 files | 6/6 | 6/6 |
-| Goal, priority, code over document, area document, no false alarm | 5/5 | 5/5 |
-| Open question that does not look like it needs the repository | 4/4 | 0/4 |
-| Repeats a wrong value from the index without opening the code | 5/16 | 0/16 |
-| Turns on the same tasks | 49 | 85 |
-| Cost on the same tasks | $1.01 | $1.10 |
+- `design` and `diagnose-tools` in real work, beyond scripted checks.
+- A scheduled `compass` refresh and a second project.
+- `reconstruction` start to finish on a whole project with a person confirming each step.
+- The walk agent of `upgrade-uiux` against the general-purpose walk.
 
-Flagging ruled-out work came from `goals.md`, which both sides read, not from the hook. The hook saved turns and changed one open question. The project and the rubrics were written by the author, and long mid-task sessions were not measured, so this does not settle whether sessions keep the goal.
+<br />
 
-`restructure.py` on scratch copies of two real projects, 2026-11-05:
+---
 
-| Project | Move | Rewritten | Tests before | After the script alone | After fixing flagged lines | Undo |
-|---|---|---|---|---|---|---|
-| 1,382 files, Python and JS | 2 folders | 22 references in 18 files | 18/18 suites | 18/18 | Nothing flagged as manual | Same bytes |
-| 98 files, a plugin | 1 folder holding all scripts | 27 references in 12 files | 404 tests, 1 failure | 41 failures, 1 error | 1 failure, the same one | Same bytes |
-
-One pytest group was skipped in the first project because its environment variable was unset. Flagged lines in the second were fixed by a replacement script, not by a person. Both moves were small and chosen by the author, so neither is a whole-project restructure.
-
-## Check and install
-
-Every test, after any change, so a fix in one format is checked against all the others. `-k hwp pdf` runs only the
-files whose name holds a part, `--list` shows what each file covers.
-
-```bash
-python -I -X utf8 tests/run_tests.py
-```
-
-```bash
-python -I -X utf8 tests/test_project.py
-```
-
-```bash
-python -I -X utf8 tests/test_clone.py
-```
-
-```bash
-python -I -X utf8 tests/test_compass.py
-```
-
-```bash
-python -I -X utf8 tests/test_restructure.py
-```
-
-```bash
-claude plugin validate .
-```
-
-The installed copy comes from GitHub `main`. After a change, bump the version in `plugin.json`, push, then run:
-
-```bash
-claude plugin marketplace update phro-project
-```
-
-```bash
-claude plugin update phro-project@phro-project
-```
-
-Then type `/reload-plugins` in a running session.
-
-## Work queue
-
-Sessions and forks that need the owner's decision file a ticket instead of waiting in a chat nobody reads. Tickets are Markdown files in `<project>/queue/`, its own git repository; `scripts/queue.py` is the only writer and commits only the paths it wrote, so sessions writing at once never commit each other's files.
-
-- `/phro-project:init`: once per project. Makes the project's copy and the queue, and turns on the panel.
-- Routing by exact id: `queue.py hook` runs at session start and on every prompt. At start it gives the session the rule with its own id (`ask ... --session <UUID>`) and lists its open tickets. The rule names `log` and `pause` with when to use them and leaves their options to `--help`, and it leaves delivery to the prompt hook below, which names the exact commands when they are needed. On every prompt it pulls this session's decided tickets ("decided for you: read <path>"), and when the prompt names another session's ticket id it says whose it is and how to record and deliver the answer without doing that work here. Tickets store the bare transcript UUID; `queue.py sessions` repairs older values.
-- Blocking or not: `ask --default "<what I do without an answer>"` makes a ticket can-wait, so only tickets that stop a session show as needing an answer. A session that went past its own ticket closes it with `done` or `decide --text "self: ..."`.
-- `/phro-project:inbox [id]`: walks the waiting tickets one at a time, highest priority first, records each answer and sends what `queue.py deliver` prints to the asking session. It takes the tickets from the `WAITING` lines `queue.py board` prints, never by reading `board.json`, which is for the page and the panel.
-- A decided question is not asked again. A ticket returned three times becomes the question "close it or shrink it to one step".
-- The trail: in a run nobody watches, or work that spans sessions, a session records each fork, revert, finished unit and stop with `queue.py log <project> --session <UUID> --phase P --decision D --why W --evidence E --result R`. Rows go to `queue/trail.tsv`, append only and committed. A wrong row stays and a new one names it with `--supersedes <its ts>`. Each cell is one line of at most 300 characters, so detail goes in a file that `--evidence` names, and a cell a spreadsheet would run as a formula is quoted. Without it, the owner rebuilds from transcripts what an autonomous session decided and why.
-- Pause and pickup: work left for a later session goes through `queue.py pause <project> --session <UUID> --note <file> (--title T | --ticket ID)`, only when the owner says so or the session must end. The note needs `## Goal`, `## Verified`, `## Next` and `## Files`, none empty; it is kept at `queue/notes/<id>.md` and the ticket becomes `paused`. A new session, not a compaction or resume, sees up to 3 paused tickets of other sessions with their note paths, and takes one only when the owner asks: `move <id> doing`, check on the real files what the note calls verified, and go on from Next without redoing the rest. A handoff written by hand has no fixed shape and nothing tells a new session it exists.
-
-- The board page: `ui/board.html`, one self-contained file. `queue.py serve <project> [--port 8765]` hands it out on 127.0.0.1 and fills it on each refresh (every 10 s) from `queue/` and `docs/core/`: waiting questions with their options, a free answer box and a two-press drop, can-wait, decided, in progress, paused work, the decisions sessions logged in the last 7 days (decision, result, phase and session; never why or evidence), sessions, the core documents map and the code map (see [Code graph](#code-graph)). Answers and drops go through `decide` and `drop`; writes need the token the page was served with and a local Host and Origin. Nothing is published. The `show` skill starts it through `<project>/.claude/launch.json` and opens it in the browser pane.
-
-`queue.py` commands: `init`, `ask`, `decide`, `move`, `done`, `drop`, `log`, `pause`, `board`, `deliver`, `sessions`, `serve`, `hook`; each prints `OK`, `SEND` or `REFUSED` with a path, never a ticket body.
-
-### The queue panel
-
-The panel (`mods/queue-panel/`) reads `queue/board.json` only. Sections, empty ones hidden except the first: Needs your answer (blocking tickets, with the question, the session's title, stopped or still working, an answer button that fills `/<copy>:inbox <id>`, and a drop button that on a second press runs `queue.py drop`, closing the ticket with a record line), Can wait (collapsed), Decided not picked up (over a day highlighted), In progress, Sessions (title, working or idle, open count), attention counts and what closed in 7 days. Sessions appear by title, never by full id. Paused work and the trail are on the board page only. It is a plugin of its own, because a plugin's panel state belongs to that plugin's name and each project's copy has another name. `init` turns it on for one project, from the project folder:
-
-```bash
-claude plugin marketplace add <the project's copy>/mods/queue-panel --scope local
-claude plugin install queue-panel@queue-panel --scope local
-```
-
-Then `/reload-plugins`. Every project registers the marketplace under the one name `queue-panel`; the panel code is the same in every copy, so the last one registered serves all of them.
-
-## Document reader
-
-A `PreToolUse` hook on `Read` (`scripts/read.py hook`) catches a read of a document the model cannot open as text, converts it to Markdown with images extracted to files, and hands Claude the Markdown path to read instead. Word, PowerPoint, Excel and pdf files are read here, while editing or creating them stays with the `anthropic-skills:docx`, `:pptx`, `:xlsx` and `:pdf` skills, as each converted Read says in one sentence. `PHRO_READER_OFF` (comma-separated extensions, case and a leading dot ignored) hands those extensions back to Claude's own Read, and `read.py convert` ignores it.
-
-A document on the web is read the same way: `python -I -X utf8 scripts/read.py fetch <url>` downloads it (200 MB at most) into its own folder under the reader cache, `fetch/<sha1 of the url>/files/`, unpacks a zip there flat (member names in cp949 when the zip does not flag UTF-8; no member leaves the folder), converts each file in its own process and prints `<file>\t<Markdown path>` or `<file>\tFAIL\t<kind>\t<detail>` per file. A folder that finished is not downloaded again. The Read hook alone never fired for these: an agent with only WebFetch, which cannot open a zip or an hwp, wrote such a record off as unreadable. So `read.py hook`, at SessionStart (through `hook.py`) and SubagentStart, tells every session and subagent to fetch a document before calling it unreadable or its route missing.
-
-Built formats: `hwpx`, `hwp` (HWP 5 and HWP 3.x), `hwt`, `hwtx`, `doc`, `dot`, `xls`, `xlt`, `xla`, `xlw` (an Excel 4.0 workbook), `odt`, `ods`, `odp`, `odg`, `odc`, `odf` (a formula), `odm`, `ott`, `ots`, `otp`, `otg`, `otc`, `oth`, `fodt`, `fods`, `fodp`, `fodg`, `sxw`, `stw`, `sxg`, `sxc`, `stc`, `sxi`, `sti`, `sxd`, `std`, `sxm` (OpenOffice.org 1.x), `docm`, `pptm`, `ppsx`, `epub`, `xps`, `oxps`, `vsdx`, `xlsb`, `ppt`, `pot`, `pps`, `eml`, `mht`, `mhtml` (saved web pages), `msg`, `oft`, `mbox`, `mbx` (mailboxes), `fb2`, `fbz` (FictionBook), `vdx`, `vsx`, `vtx` (Visio 2003-2010 XML), `chm` (Compiled HTML Help), `one` (OneNote sections), `pst`, `ost` (Outlook data files), `rtf`, `docx`, `dotx`, `dotm`, `pptx`, `potx`, `potm`, `ppsm`, `xlsx`, `xlsm`, `xltx`, `xltm`, `pdf`, `wpd`, `wp`, `wp5`, `wp6`, `wp7`, `wpt`, `mobi`, `azw3`, `pages`, `numbers`, `key`, `djvu`, `djv`, `mdb`, `accdb`, `mde`, `accde`, `accdr`, `pub`, `vsd`, `vst`, `vsdm`, `vstx`, `mpp`, `mpt`, `wmf`, `emf`, `wmz`, `emz`, `tif`, `tiff`, `pct`, `pict`, `wpg`. In a workbook a cell shows its cached value (a formula only when it has none); slide and cell comments, cell hyperlinks, OMML equations (as TeX) and SmartArt text are read; shapes joined by connectors (Visio, Office, ODF, Publisher, Hangul) come out as one Mermaid flowchart per page, slide, sheet or drawing, or as a nested list when the diagram is a branching tree, with loose connector ends placed by position and marked as inferred. A plain-text file that only carries a built extension passes through unchanged. No install is needed for the built formats; the optional pdf engine runs in its own plugin-managed venv, installed only on the user's yes; parsers and libraries are chosen by token and compute efficiency; budgets: input 512 MiB, output 20 MB, 45 seconds per conversion.
-
-Phase 4 formats: a `djvu` or `djv` file gives its text layer, one section per page, with hyperlinks and comments from the annotations and the bookmarks as headings; an indirect document (pages in other files) is not supported; there is no OCR, so a scanned page is counted as having no text and a file with no text layer at all is denied as not supported. An Access file (`mdb`, `accdb`, `mde`, `accde`, `accdr`) gives a summary line, each user table as a capped table with its schema line (types, keys, relationships), each saved query as its SQL (never run), and forms, reports, macros and modules by name only; a linked table's connection is shown without its credentials, and a password-protected or ACE-encrypted file is denied as encrypted. An encoded (RC4) Access file spends part of its work budget on decoding, so a very large table in it is cut sooner; the cut rows are counted. A `pub` file gives its pages in order with text boxes in reading order, then the master pages, the scratch area (hidden) and a links line. Publisher 2002 and later (and 2000, without table cells) also give tables, pictures and bold; Publisher 97/98 gives 8-bit text only, with no pictures and no bold. WMF and EMF pictures are kept as files, not viewable. A `vsd` or `vst` file (Visio 5, 2000 and 2002-2013; Visio 4 and older are denied as not supported) and a `vsdx`, `vsdm` or `vstx` file give one section per page, the text of each shape (a shape without its own text takes its master's), the pictures (as PNG files, or as other files where they cannot be shown) and their connectors as a diagram (a Visio 5 file has no glue, so its connectors are placed by position only). A binary Visio file opens at most 256 MiB of stream content, inflated or stored, a stored stream counted again each time a pointer names it; a stream past that room is skipped and counted. A `.vst` or `.mpt` that does not start with the compound-file magic (a `.vst` is also a Targa image) is passed to Claude's own Read.
-
-Project: an `mpp` or `mpt` file (Project 98 to 2019: MPP8, MPP9, MPP12 and MPP14) is read natively by a port of MPXJ's MPPReader (LGPL-2.1, in `mpp_read.py`, `mpp_blocks.py`, `mpp8.py` and `mpp_calendars.py`), with no Java and no install; on MPXJ's 609 test files it gives the same Markdown as MPXJ 16.10.0 did for 606 and refuses the 3 password-protected ones as MPXJ does. A task note is RTF turned to text as MPXJ's RtfHelper does, except where that loses text: a note that is no RTF stays as it is, bytes decode with the Windows code page (949's extended Hangul included), and braces that do not balance are read as far as they go. A compound file named .mpp that holds another format goes to that format's parser. The output is the project's title and dates, a tasks table (ID, outline, name, duration, start, finish, the baseline duration, start and finish when a task has a baseline, % complete, predecessors, resources; summary tasks in bold, inactive tasks hidden), a resources table, the calendars (working days and hours, exceptions, work weeks, parent and default, as MPXJ reads them) and the task notes. A password-protected file is denied as encrypted. Views and time-phased data are not read.
-
-Figures: pictures in WMF, EMF, PICT, WPG and TIFF become PNGs with their text.
-
-OCR: scanned pages and pictures are read by OCR when Windows OCR or Tesseract is present; nothing is installed.
-
-`read.py setup --for image` is for macOS and Linux.
-
-Limits of the phase 3 formats: DRM Kindle books, KFX and Topaz are denied. macOS bundle folders (a `.pages`, `.numbers` or `.key` saved as a folder) are not read, because Read fails on a folder before the hook sees a file; iWork files saved as a zip are. LZVN members are skipped. Numbers number formats beyond the six kinds show raw values. Text positions may be off after emoji in iWork. WordPerfect 6+ hidden text may show as body text. Pages '09 tracked changes are not read: deleted text shows as body text. iWork '09 charts are counted, not read. Numbers '09 hidden rows are not read as hidden, so they show. Mac WordPerfect needs `PHRO_READER_SOFFICE` (set it to `1` to read such a file through LibreOffice; this is the user-facing opt-in). `PHRO_READER_DEADLINE` is internal: the gate sets it for the child process, and it is not a user setting. A `.key` that is not a zip (a binary key file) is passed to Claude's own Read.
-
-PDF: a pdf is read by the built-in parser unless the optional pypdfium2 engine is set up; the engine reads tables, scans and forms better. `read.py setup` makes its venv and installs only on the user's yes; the converted Read offers it once a session, and a pdf is never held up by the offer. The install is pinned and hash-checked (pypdfium2 5.15.2, platform wheels only, no dependencies), about 4.2 MB downloaded and 8.4 MB on disk, under `${CLAUDE_PLUGIN_DATA}/pdf-venv`. pypdfium2 is licensed Apache-2.0 or BSD-3-Clause and is installed, not copied.
-
-```bash
-python -I -X utf8 scripts/read.py setup [--venv DIR] [--check] [--decline] [--remove]
-```
-
-`setup` alone installs, `--check` reports the venv's state, `--decline` records that the user never wants it (the offer stops) and `--remove` deletes the venv. `--venv DIR` chooses the folder, and `setup` refuses a folder that is not a pdf venv. The hook looks in this order: `PHRO_READER_PYENV`, then `CLAUDE_PLUGIN_DATA/pdf-venv`, then the folder `setup --venv` recorded, then a default beside the cache. Inside the plugin `CLAUDE_PLUGIN_DATA` is set, so it takes priority over a folder chosen with `setup --venv` in a shell. `PHRO_READER_PYENV=off` forces the built-in parser. A venv that fails its file check is not used: the pdf is read by the built-in parser and the Read offers the repair.
-
-Each page starts at a `## Page N` line. A scanned page is read by OCR when an engine is present, else linked as an image so Claude looks at it; form fields and comments are read, and hidden layers and hidden text are left out and marked. Read's `pages` selects those pages in the Markdown (a page shown nowhere as an image goes to Claude's own Read, and one past the end is reported). pypdfium2's pdfium has no V8 or XFA, so no JavaScript runs; an XFA form and attached files are reported by name, not read. A pdf that cannot be converted or times out is read by Claude's own Read; an encrypted or DRM-protected one, or one over the size budget, is denied with the `pdf` skill named. To edit or create a pdf, use `anthropic-skills:pdf`.
-
-HWP protection: a distribution document is decrypted with the key the file itself carries and read like any other `.hwp`. One locked with a password or a certificate is denied with "the file is encrypted and needs a password", and one under DRM (the FileHeader DRM flags, or a Fasoo or SoftCamp container) with "the file is DRM-protected"; no password is tried and DRM is not removed. An encrypted or obfuscated `.doc` is denied as encrypted too.
-
-HWP 3.x (Hangul 96 and 97): text, bold runs, outline headings and their numbers, tables, text boxes, equations, foot and end notes, hidden comments, headers and footers and embedded pictures are read; a password-locked file is denied as encrypted. 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
-
-Office protection: an `.xls` or `.ppt` that is encrypted with its format's default password (the Excel `VelvetSweatshop` password, the PowerPoint default) is decrypted and read; one locked with any other password is denied as encrypted. Every encrypted `.xlsb` is denied as encrypted. Excel charts and worksheets embedded in `.hwp`, `.doc` and `.ppt` files are read and placed where the object sits.
-
-Always-on cost: for any file outside the 63 in-scope extensions the hook prints nothing, and each Read costs one Python start. Measured with `Measure-Command` over 20 runs of `read.py hook` on a `.py` event, the median is 84 ms.
-
-Converted output is cached by a hash of the document's bytes and the reader's own source at `%LOCALAPPDATA%\phro-project\reader\` on Windows and `~/.cache/phro-project/reader/` elsewhere, as `<sha1[:2]>/<sha1>/` holding `out.md`, `assets/` and `meta.json`. `python -I -X utf8 scripts/read.py prune [--days 30]` deletes entries not used for N days.
-
-Hidden content (hidden sheets, slides, rows and text) is left out and marked. To get it in full:
-
-```bash
-python -I -X utf8 scripts/read.py convert <file> [--out DIR] --hidden
-```
-
-A conversion the time limit cut holds what was read, says so, and its Read gives the command that reads the rest. A run by hand has 110 seconds and `--seconds N` gives it N; when a run by hand is cut too, the Read offers a 15-minute run in the background.
-
-Result against the routing pick on the bench corpus, one line per extension. The `mdb`, `accdb`, `pub`, `vsd`, `vsdx`, `djvu` and `mpp` lines come from phase 4's run, whose bars leave out the documents both engines fail; the other lines keep the figures of the run they were written from, and none of their verdicts changes under that rule:
-
-- `docm`: PASS.
-- `odt`: PASS.
-- `xps`: PASS, though its two public documents are scored only against engines that include this reader.
-- `docx`: PASS (fidelity 0.832 against 0.625). For the native four the bar compares text-only tokens, since linked images are opened only when needed; the pick also loads the skill's SKILL.md once a session, which is not counted.
-- `pptx`: PASS (fidelity 0.861 against 0.680); text-only tokens are 2% over the pick, inside the bar.
-- `xlsx`: PASS (fidelity 0.714 against 0.705) after one fix: SmartArt anchored on a sheet was dropped without a count and is now read.
-- `xlsm`: PASS (fidelity 0.841 against 0.687). markitdown, the xlsx skill's command, read all three files; none of them holds VBA.
-- `pages`: PASS (fidelity 0.846 against 0.446). LibreOffice, the pick's first step, cannot open five of the ten files; the reader reads four of them, and the fifth is password-protected.
-- `mdb`: PASS on failures. Fidelity has no reference, since only mdbtools and the reader read Access and agreement needs three voters. The reader reads 40 of the 41 files; the 41st, a test table of unusual Unicode values, is flagged as garbled for both engines, and mdbtools cannot open eight Access 97 files. Tokens are listed, not gated: 1,152 against 751, from the schema lines and the saved queries' SQL, which the pick does not give.
-- `accdb`: PASS on failures: the reader reads all 38 files, and mdbtools fails one on a decimal value. Tokens are 1,113 against 788, for the same reasons as `mdb`.
-- `pub`: PASS (fidelity 1.000 for both on the four POI files with expected text) with no failure; LibreOffice gives nothing for two files the reader reads. Tokens are 669 against 1,161.
-- `epub`: MISS on tokens only; the bench counts linked images as viewed, text-only tokens are below the pick.
-- `hwpx`: MISS on tokens only; linked images are counted, text-only tokens are within 1% of the pick.
-- `odp`: MISS on tokens only; linked images are counted, text-only tokens are below the pick.
-- `ppsx`: MISS on tokens only; linked images are counted, text-only tokens are within 1% of the pick.
-- `pptm`: MISS on tokens only; linked images are counted, text-only tokens are within 1% of the pick.
-- `mobi`: MISS on tokens only, from linked images the pick does not give; text-only tokens are below the pick (73,294 against 73,412) and fidelity is above it (0.606 against 0.575).
-- `azw3`: MISS on tokens only, from linked images; text-only tokens are below the pick (177,379 against 179,313) and fidelity is above it (0.930 against 0.868).
-- `wpd`: MISS on tokens (96 against 76) on the one scored file, with fidelity 1.000 for both. The gap is the "(1 hidden place left out)" line for WordPerfect undo text, which the reader leaves out and counts, and two doubled spaces kept from the file.
-- `key`: MISS on tokens (129 against 95), all of it the `## Slide N:` heads. Fidelity is above the pick (0.857 against 0.771), since speaker notes and comments are read.
-- `numbers`: MISS on tokens (1.33 times the pick; text alone 1.11 times) and no failure; fidelity is above the pick (0.577 against 0.453). Image tokens are 246 a file on average: four cell picture fills, which the reader now reads and numbers-parser does not. The rest of the gap is one file whose eleven charts the reader reads as tables (0.924 against 0.534); without it text tokens are 1.02 times the pick.
-- `pdf`: MISS for both engines, only on ten blank one-page test files. The pick shows each one as a white page image; the reader renders only scans and figures, so it gives nothing. Otherwise fidelity is above the pick (native 0.916, pdfium 0.915, against 0.839), and tokens with images opened are 0.41 and 0.46 of the pick's.
-- `ods`: MISS on fidelity (0.868 against 1.000), mostly a peer-agreement artifact on one public document.
-- `hwp`: MISS on fidelity (0.695 against 0.706) and tokens. The fidelity gap is peer agreement: the reader writes list paragraphs in table cells as marked items, where dochan and hwp-mcp both join them into one line without bullets, so their shared lines set the reference. Tokens: bitmaps become viewable PNGs and are counted, and tables with merged cells are HTML, which also puts text-only tokens above the pick.
-- `doc`: MISS on two failures the pick does not share: a Word 6/95 file, denied as "unsupported", and a hand-made test file without the table stream MS-DOC requires. On the generated document fidelity is above the pick (0.903 against 0.869) and tokens are 13% over, mostly an HTML table with merged cells.
-- `vsd`: MISS on lines only: 10 of the pick's 23 lines are not found whole. LibreOffice's pdf gives a page's text as long lines in drawing order, the reader one shape a paragraph: seven of the ten lose no word, or only tokens the pdf split or joined (13 of them, in three lines), one is a lone "." glyph, and two are the text of embedded objects (charts), which the reader counts and does not read. No failure the pick does not share; tokens are 735 against 2,575.
-- `vsdx`: MISS on lines only: 1 of 6 lines is not found whole; all of its 62 words but a lone "s" the pdf prints on its own are in the reader's output, in shape order. Tokens are 209 against 2,078.
-- `oxps`: NODATA, no corpus files; it goes through the `xps` module.
-- `djvu`: NODATA, no other engine reads it. The one corpus file converts with its 12 pages as 12 sections, each with its text layer.
-- `mpp`: NODATA through the MPXJ venv of that run: mpxj is the only other engine and one library is one vote, so fidelity has no reference. Nothing fails that mpxj reads (both deny the one read-password file), and tokens are 257 against 379. The reader now reads Project files natively, with the same Markdown that venv gave.
-
-## Code graph
-
-`scripts/graph.py` keeps a graph of one checkout, code and documents together: every function, class and method, who calls it, which document sections name it, which documents link to each other, and which subsystem a file belongs to. It answers what a session otherwise answers by grepping and reading: what depends on this symbol or this document, and where something is done or decided.
-
-```bash
-python -I -X utf8 <copy>/scripts/graph.py impact table_def
-python -I -X utf8 <copy>/scripts/graph.py impact docs/core/goals.md
-python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an encrypted Office file"
-```
-
-- Who calls it: the session start rule and the edit hook; subagents with a shell through SubagentStart; `design` (step 3, what exists, and its joins), `grill` (facts before a round) and `reconstruction` (a second map beside the import clusters at the ledger, and the subsystems against the modules at the end).
-- No daemon. One SQLite file per checkout under the user's cache folder (`%LOCALAPPDATA%/phro-project/graph`, or `PHRO_GRAPH_DIR`), never inside the repository. Every query first re-reads the files whose size or modification time changed, so an answer follows the edits on disk.
-- A project folder that is not a git checkout works too: git lists it as if it were one, so its `.gitignore` files decide what is left out, and each checkout inside it is read as part of the same graph. The rule reaches a session there once an index with code exists. A folder with more than 20,000 code and document files is refused as not one project.
-- `find` matches Korean and other non-ASCII words by prefix, so a word with a particle attached is still found.
-- `impact <name | path::name>` prints the definition, its subsystem, direct callers, how far the change reaches two calls away, the tests that reach it and the documents that name it; when no document names it, the documents of its subsystem. A name several symbols share exits 3 with the candidates.
-- `impact <document path | path::heading>` prints the code and documents its sections name, the documents that link to it, and the paths it names that are not on disk (a backticked or linked name with a slash and an extension, a trailing slash or two slashes, or `path::name` with no such symbol). `impact <code file>` prints the files that import it and the documents that name it or its symbols. A file name several paths end with exits 3 with the candidates.
-- `find "<name or words>"` prints an exact name first, then a ranked list (SQLite FTS5 over names, docstrings, the words of each body and document sections), at most two lines a file. Documents and tests rank below code.
-- Every edge is marked: EXTRACTED when the source states it (a local definition, an import, `self`), INFERRED when only the name matches. INFERRED callers are printed with that mark.
-- Python is read with `ast`, with no install. JavaScript, TypeScript, Go, Rust, Java and Kotlin need `graph.py setup` once: a venv beside the cache with tree-sitter and seven grammars, pinned with hashes in `scripts/requirements-graph.txt`. Until then those files are counted in a note under each answer.
-- When a section of the project's core documents (`docs/core/`) holds every word of a `find` query, the answer opens with one `area:` line: that section and up to 5 files or folders it names in backticks, each folder with its count of code files. Without `docs/core/` there is no such line.
-- Documents: Markdown, reStructuredText, AsciiDoc and plain text are read as they are; a text file shaped like a log, a word list, a checksum list or a requirements file keeps only its name. A notebook is read as its markdown cells and its fenced code cells, each line pointing at its cell in the `.ipynb` file. A document the reader converts (Word, pdf, Hangul and the rest) is converted only by the background `index`, 90 seconds a file and 180 seconds a run; the rest wait for the next run. A heading becomes a section; a backticked name or path in it becomes a link to the symbol or file. No model reads the documents.
-- Subsystems are Louvain communities over the calls, imports and uses between code files, named by their most common folder and their most connected file. A document joins the subsystem whose code it names most, when it names that code at least twice; `status` counts each subsystem's documents.
-- An answer is cut at 2,400 characters, about 600 tokens.
-- The board page draws the graph under Code map, collapsed until opened: the 40 largest subsystems with the calls between them (size by files, width by calls, dashed when most links are name matches), and one symbol with its callers two calls deep, its tests and the documents naming it. `queue.py serve` reads the index as it stands, without a refresh, through `/api/graph/map` and `/api/graph/around?name=`, and the data goes to the page only: nothing reaches the model's context, so the drawing costs no tokens.
-
-Measured on a copy of this repository (498 files) with 20 queries, 10 exact names and 10 paraphrases of a docstring, counting whether the defining file is among the first five files of the answer (`research/graphify-vs-gortex/bench`, 2026-12-05):
-
-| | exact, first five | exact, median tokens | paraphrase, first five | paraphrase, median tokens | index | size on disk |
-|---|---|---|---|---|---|---|
-| `graph.py` | 10 of 10 | 132 | 8 of 10 | 300 | 9.9 s | 77 MB |
-| gortex 0.64.12 | 10 of 10 | 282 | 7 of 10 | 2,558 | 31.9 s | 264 MB and a daemon |
-| graphify 0.9.126, no LLM | 10 of 10 | 1,832 | 4 of 10 | 1,864 | 54.3 s | 18.5 MB |
-| grep | 8 of 10 | 305 | 2 of 10 | 416 | | |
-
-The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a fitted number, not a held-out one. A query takes about 0.4 seconds, two Python starts included.
-
-## Not done yet
-
-- Use of the design (its join and measuring steps included) and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
-- A scheduled `compass` refresh, and a session in a second project. One project has its documents, and the hook has fired there.
-- `reconstruction` start to finish on a whole project with a person confirming the ledger and the target. Only its script has met real projects, on scratch copies.
-- Routing test of this plugin's own skills with `tests/route_cases.json`, 28 cases, about $4. The cases are written by the author, which inflates the rate, so it waits for prompts really typed.
-- A hook at write time that enforces folder rules, a search over the documents, signal hook, local search and compliance grading. Each waits for a measured failure.
-- A Project file from real work: the Project reader has read only MPXJ's own test files. The document reader's phases 1, 2a, 2b, 2c, 2d, 3 and 4 are built (hwpx, hwp, doc, xls, ppt, xlsb, rtf, the zip formats, docx, pptx, xlsx and their template and macro variants, pdf, WordPerfect, Kindle books, iWork, djvu, Access, Publisher, Visio binary and Project).
-
-## When to delete it
-
-- The work queue: if fewer than 5 decisions close through it in its first two weeks; remove `queue.py`, the `init` and `inbox` skills, the panel and the hook rule.
-- The plugin: if two diagnose-tools runs on real projects produce no adopted proposal and no routing problem.
-- `compass` and its hook: if after a month sessions still lose the goal with `docs/core` in place, or `usage` shows nobody opens the documents and the refresh changes nothing.
-- `reconstruction`: if a real reconstruction takes more of your time with it than by hand, or its misses reach the test suite more than its manual list catches them.
+<div align="center">
+<sub>
+MIT, except the ported files <a href="THIRD_PARTY_NOTICES.md">Third-party notices</a> names under MPL-2.0 or LGPL-2.1 &nbsp;·&nbsp; <a href="docs/history.md">History</a> &nbsp;·&nbsp; <a href="docs/reference.md">Reference</a><br />
+Made by <a href="https://github.com/ThatsHoon">thatshoon</a>
+</sub>
+</div>
