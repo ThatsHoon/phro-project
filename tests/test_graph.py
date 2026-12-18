@@ -370,3 +370,91 @@ def test_a_subagent_with_a_shell_gets_the_rule_once_the_index_holds_code():
     (root / ".claude/agents").mkdir(parents=True)
     (root / ".claude/agents/scout.md").write_text("---\nname: scout\ntools: WebSearch, WebFetch\n---\n", encoding="utf-8")
     assert hook(root, env, event("scout")) == (0, ""), "an agent without a shell cannot run the graph"
+
+
+def test_impact_on_a_document_lists_what_it_names_what_links_to_it_and_what_is_gone():
+    root, env = checkout()
+    (root / "docs/plan.md").write_text(
+        "# Plan\n\n## Money\n\nSee [the guide](guide.md); `pkg/core.py::price` and `pkg/gone.py` and "
+        "`pkg/core.py::refund` and `on/off`.\n\n## Other\n\nNothing.\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "plan.md")
+    assert code == 0 and out.startswith("docs/plan.md  document, 3 sections"), (code, out)
+    assert "pkg/core.py:1  function price" in out and "docs/guide.md:1  file guide.md" in out, out
+    assert "linked from: 0 documents" in out, out
+    assert "`pkg/gone.py`" in out and "`pkg/core.py::refund`" in out and "on/off" not in out, out
+    code, out = run(root, env, "impact", "docs/guide.md")
+    assert code == 0 and "linked from: 1 documents" in out and "docs/plan.md:3  Plan > Money" in out, out
+    assert "paths it names that are gone: none" in out, out
+    code, out = run(root, env, "impact", "plan.md::Other")
+    assert code == 0 and "names: 0 places in code" in out and "gone: none" in out, out
+    assert run(root, env, "impact", "plan.md::Nope")[0] == 4
+
+
+def test_impact_on_a_code_file_lists_its_importers_and_documents():
+    root, env = checkout()
+    code, out = run(root, env, "impact", "pkg/core.py")
+    assert code == 0 and out.startswith("pkg/core.py  code file"), (code, out)
+    assert "pkg/api.py" in out and "tests/test_core.py" in out and "docs/guide.md:3" in out, out
+    (root / "app").mkdir()
+    (root / "app/core.py").write_text("def other():\n    return 0\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "core.py")
+    assert code == 3 and "pkg/core.py" in out and "app/core.py" in out, (code, out)
+
+
+def test_a_document_joins_the_subsystem_whose_code_it_names():
+    root, env = checkout()
+    (root / "docs/api.md").write_text("# Api\n\n`checkout` calls `pkg/core.py::price` from `pkg/api.py`.\n",
+                                      encoding="utf-8")
+    run(root, env, "index")
+    code, out = run(root, env, "status")
+    assert any(line.startswith("subsystem\t") and "\t2 documents\t" in line for line in out.splitlines()), out
+    code, out = run(root, env, "impact", "docs/api.md")
+    assert "[subsystem: pkg" in out.splitlines()[0], out
+
+
+def test_text_files_and_notebooks_are_documents_but_logs_are_not_read():
+    root, env = checkout()
+    (root / "notes.txt").write_text("The refund policy is decided by the shop owner every month.\n" * 3, encoding="utf-8")
+    (root / "run.log.txt").write_text("".join(f"12-01 10:00:{i:02d} I refund queued\n" for i in range(30)),
+                                      encoding="utf-8")
+    cells = [{"cell_type": "markdown", "source": ["# Study\n", "\n", "## Refund rate\n"]},
+             {"cell_type": "code", "source": ["rate = 0.1\n"]}]
+    (root / "study.ipynb").write_text(json.dumps({"cells": cells, "nbformat": 4}, indent=1), encoding="utf-8")
+    code, out = run(root, env, "find", "refund")
+    assert code == 0 and "notes.txt:1" in out and "run.log.txt" not in out, out
+    line = next(l for l in out.splitlines() if l.startswith("study.ipynb:"))
+    raw = (root / "study.ipynb").read_text(encoding="utf-8").split("\n")
+    assert '"cell_type"' in raw[int(line.split(":")[1].split()[0]) - 1] and "Refund rate" in line, (line, out)
+
+
+def test_an_edit_warns_once_about_documents_and_gone_paths():
+    root, env = checkout()
+    run(root, env, "index")
+    (root / "pkg/lonely.py").write_text("def alone():\n    return 0\n", encoding="utf-8")
+    (root / "docs/lonely.md").write_text("# Lonely\n\nUse `pkg/lonely.py::alone`.\n", encoding="utf-8")
+    run(root, env, "index")
+
+    def edit(path, **tool):
+        return hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "d1",
+                                           "tool_input": {"file_path": str(root / path), **tool}}))
+
+    said = json.loads(edit("pkg/lonely.py", old_string="return 0")[1])["hookSpecificOutput"]["additionalContext"]
+    assert "documents name pkg/lonely.py::alone" in said and "docs/lonely.md:1  Lonely (document)" in said, said
+    said = json.loads(edit("pkg/core.py", old_string="return x * 2")[1])["hookSpecificOutput"]["additionalContext"]
+    assert "pkg/api.py:5" in said and "docs/guide.md:3  Guide > Pricing (document)" in said, said
+    new = "See `pkg/missing.py`, `pkg/core.py::price`, `pkg/core.py::nope` and [x](../pkg/api.py)."
+    said = json.loads(edit("docs/guide.md", old_string="x", new_string=new)[1])["hookSpecificOutput"]["additionalContext"]
+    assert "`pkg/missing.py`" in said and "`pkg/core.py::nope`" in said and "price`" not in said, said
+    assert "api.py" not in said, said
+    assert edit("docs/guide.md", old_string="x", new_string=new) == (0, ""), "told once a session"
+
+
+def test_a_folder_of_documents_alone_gets_the_rule_once_indexed():
+    root = Path(tempfile.mkdtemp())
+    (root / "notes.md").write_text("# Notes\n\nThe plan.\n", encoding="utf-8")
+    env = {**os.environ, "PHRO_GRAPH_DIR": str(Path(tempfile.mkdtemp()) / "graph")}
+    env.pop("PHRO_GRAPH_CHILD", None)
+    env.pop("CLAUDE_PROJECT_DIR", None)
+    run(root, env, "index")
+    code, out = hook(root, env, "{}")
+    assert code == 0 and "impact <path>" in out, (code, out)

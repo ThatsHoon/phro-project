@@ -45,7 +45,7 @@ def both(event, modules):
 def test_a_session_start_prints_what_the_five_processes_printed():
     apart, together = both({"hook_event_name": "SessionStart", "source": "startup", "session_id": "11111111-1111-4111-8111-111111111111"}, START)
     assert together.returncode == 0 and together.stderr == b"", together.stderr
-    for part in (b"Ship it.", b"PHRO-LEAN ON", b"queue.py", b"Code graph"):
+    for part in (b"Ship it.", b"PHRO-LEAN ON", b"queue.py", b"document graph"):
         assert part in apart, part
     assert together.stdout == apart, (len(together.stdout), len(apart))
 

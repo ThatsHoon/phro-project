@@ -1,14 +1,16 @@
-"""The code graph of one checkout: symbols, who calls them, the documents that name them, and the subsystems they
-form. One SQLite file per checkout in the user's cache, no daemon; every query first re-reads the files that changed.
+"""The code and document graph of one checkout: symbols, who calls them, the document sections that name them, and
+the subsystems they and their documents form. One SQLite file per checkout in the user's cache, no daemon; every query first re-reads the files that changed.
 
   graph.py find "<name or words>" [--root DIR] [--limit N]   ranked places in the code and documents
   graph.py impact "<name | path::name>" [--root DIR] [--depth N]   callers, tests, documents and subsystem of a symbol
+  graph.py impact "<path | doc::heading>"   what a document names and what links to it; who imports a code file
   graph.py index [DIR] [--full]     build or refresh the index (the SessionStart hook runs it in the background)
   graph.py status [DIR]             what the index holds
   graph.py setup                    the venv with tree-sitter, for languages other than Python
   graph.py hook                     SessionStart: start a refresh, print the standing rule
                                     SubagentStart: the same rule for an agent with a shell, once the index holds code
-                                    PreToolUse on Edit: name the callers of the symbol about to change, once a session
+                                    PreToolUse on Edit: name the callers and documents of the symbol about to change,
+                                    or the paths a document edit names that are not on disk, once a session
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
@@ -32,7 +34,7 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", "venv", ".v
 CODE = {".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
         ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx", ".go": "go", ".rs": "rust",
         ".java": "java", ".kt": "kotlin", ".kts": "kotlin"}
-TEXT_DOCS = {".md", ".mdx", ".rst", ".adoc"}
+TEXT_DOCS = {".md", ".mdx", ".rst", ".adoc", ".txt", ".ipynb"}
 SKIP_FORMATS = {"picture", "pst", "mbox", "jet"}
 MAX_BYTES = 1_500_000
 MINIFIED_LINE = 1000
@@ -46,13 +48,15 @@ BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
 EDIT_CALLERS = 6
+DOC_VOTES = 2
 TOLD_SECONDS = 7 * 86400
 CORE_DOCS = "docs/core/"
 AREA_NAMES = 5
 CHILD = "PHRO_GRAPH_CHILD"
-RULE = ("Code graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or method that "
-        "other code may use, run `impact <name>` and read its callers, tests and documents; to find where something "
-        "is done, run `find \"<name or words>\"` before grepping.")
+RULE = ("Code and document graph, `python -I -X utf8 \"{script}\" <command>`: before changing a function, class or "
+        "method that other code may use, run `impact <name>` and read its callers, tests and documents; before "
+        "rewriting a document, `impact <path>` lists the code it names, the documents that link to it and the paths it "
+        "names that are gone; to find where something is done or decided, run `find \"<name or words>\"` before grepping.")
 LOOSE = (f"No graph here: this folder is not a git checkout and git could not list it, or it holds more than "
          f"{LOOSE_FILES} code and document files. Pass --root <one project folder>.")
 STOP = set("a an and are as at be by for from how in into is it its of on or that the this to was were what when "
@@ -418,6 +422,8 @@ def ts_extract(src: str, path: str, lang: str):
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 TICKED = re.compile(r"`([^`\n]{2,120})`")
 LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+PATH_TOKEN = re.compile(r"[\w.\-/]+(?:::[\w.]+(?:\(\))?)?")
+EDIT_DOCS = 3
 
 
 def doc_extract(src: str, path: str):
@@ -457,6 +463,36 @@ def doc_extract(src: str, path: str):
     return defs, [], uses
 
 
+def prose(src: str) -> bool:
+    """A text file written for people, not a log, a word list, a checksum list or a requirements file."""
+    lines = [l for l in src.split("\n")[:400] if l.strip()]
+    if not lines:
+        return False
+    data = sum(1 for l in lines if re.match(r"\s*[\d\[]|[0-9a-fA-F]{8,}\b", l))
+    return data * 2 <= len(lines) and sum(l.count(" ") for l in lines) >= 3 * len(lines)
+
+
+def notebook_extract(src: str, path: str):
+    """A Jupyter notebook as a document: markdown cells as text, code cells fenced; lines point at each cell's start."""
+    import bisect
+    cells = json.loads(src).get("cells", [])
+    marks = [i for i, line in enumerate(src.split("\n"), 1) if '"cell_type"' in line]
+    text, starts = [], []
+    for c in cells:
+        body = c.get("source", "")
+        body = "".join(body) if isinstance(body, list) else str(body)
+        starts.append(len(text) + 1)
+        text += body.split("\n") if c.get("cell_type") == "markdown" else ["```", *body.split("\n"), "```"]
+        text.append("")
+    defs, imports, uses = doc_extract("\n".join(text), path)
+    if len(marks) == len(cells) and cells:
+        at = lambda n: marks[max(0, bisect.bisect_right(starts, n) - 1)]
+        for d in defs[1:]:
+            d["line"], d["end"] = at(d["line"]), at(d["end"])
+        uses = [(*u[:4], at(u[4])) for u in uses]
+    return defs, imports, uses
+
+
 def convert_doc(root: Path, rel: str):
     """A document the reader converts, as Markdown text; None when it cannot be read in time."""
     import tempfile
@@ -484,6 +520,11 @@ def extract(root: Path, rel: str, kind: str):
         if kind == "code" and len(src) > MINIFIED_LINE * (src.count("\n") + 1):
             return None
         if kind == "doc":
+            ext = os.path.splitext(rel)[1].lower()
+            if ext == ".ipynb":
+                return notebook_extract(src, rel)
+            if ext == ".txt" and not prose(src):
+                return doc_extract("", rel)
             return doc_extract(src, rel)
         lang = CODE[os.path.splitext(rel)[1].lower()]
         if lang == "python":
@@ -717,7 +758,8 @@ def louvain(adj):
 
 
 def cluster(db):
-    """Group the code files into subsystems by the calls, imports and uses between them, and name each group."""
+    """Group the code files into subsystems by the calls, imports and uses between them, and name each group. A
+    document joins the subsystem whose code it names most, when it names that code at least DOC_VOTES times."""
     file_of = dict(db.execute("select id, file from nodes"))
     code = {f for (f,) in db.execute("select path from files where kind='code'")}
     adj = {f: {} for f in code}
@@ -743,6 +785,14 @@ def cluster(db):
         label = f"{folder or '.'} ({os.path.splitext(os.path.basename(hub))[0]})"
         db.execute("insert into clusters values(?,?,?)", (n, label, len(members)))
         db.executemany("update files set cluster=? where path=?", [(n, m) for m in members])
+    votes = {}
+    for doc, c, n in db.execute(
+            "select x.file, fy.cluster, count(*) from edges e join nodes x on x.id=e.src join nodes y on y.id=e.dst "
+            "join files fx on fx.path=x.file join files fy on fy.path=y.file where e.rel='mentions' "
+            "and fx.kind in ('doc','bin') and fy.kind='code' and fy.cluster is not null group by 1, 2"):
+        votes.setdefault(doc, []).append((n, -c))
+    db.executemany("update files set cluster=? where path=?",
+                   [(-max(v)[1], doc) for doc, v in votes.items() if max(v)[0] >= DOC_VOTES])
 
 
 def take_lock(path: Path) -> bool:
@@ -936,6 +986,14 @@ def impact(root, token, depth):
     if not db.execute("select 1 from nodes limit 1").fetchone():
         print("The index is not built yet (a first build runs in the background); retry in a minute.")
         return 2
+    path, _, part = token.partition("::")
+    files = file_named(db, path)
+    if len(files) > 1:
+        print(f"Ambiguous: {path!r} names {len(files)} files. Ask again with more of the path:")
+        print(clip([f"  {f}" for f, _ in files]))
+        return 3
+    if files and (files[0][1] in ("doc", "bin") or not part):
+        return file_impact(root, db, state, files[0][0], files[0][1], part)
     rows = exact(db, token)
     if not rows:
         print(f"No symbol named {token!r}. Try: find \"{token}\"")
@@ -1004,7 +1062,104 @@ def impact(root, token, depth):
         for d in (named + of_file)[:5]:
             lines.append(f"  {d[0]}:{d[1]}  {heading(d[2]) or '(top)'}" + ("" if d[3] == "EXTRACTED" else "  (INFERRED)"))
     else:
-        lines.append("documents: none name it")
+        near = [f for (f,) in db.execute(
+            "select d.path from files d join files c on c.cluster=d.cluster where c.path=? and d.kind in ('doc','bin') "
+            "order by d.path limit 4", (target[4],))]
+        lines.append("documents: none name it" + (f"; its subsystem's documents: {', '.join(near)}" if near else ""))
+    print(clip(lines + note(db, state)))
+    return 0
+
+
+def file_named(db, path):
+    """[(path, kind)] of the indexed files `path` names: itself, else the files whose path ends with it."""
+    path = path.strip().replace("\\", "/").lstrip("./")
+    if not path or not re.search(r"\.\w+$", path):
+        return []
+    hit = db.execute("select path, kind from files where path=?", (path,)).fetchall()
+    return hit or db.execute("select path, kind from files where substr(path, -?) = ? order by path",
+                             (len(path) + 1, "/" + path)).fetchall()
+
+
+def dangling(db, root, file, names):
+    """The names a document gives that point at nothing: a path not on disk, or `path::name` with no such symbol.
+    Only names that look like paths count: a slash with a file extension, a trailing slash, or two slashes."""
+    out = []
+    for name in dict.fromkeys(n.strip() for n in names):
+        base, _, sym = name.partition("::")
+        if not PATH_TOKEN.fullmatch(name) or "/" not in base:
+            continue
+        if not (re.search(r"\.\w+$", base) or base.endswith("/") or base.count("/") >= 2):
+            continue
+        near = os.path.normpath(os.path.join(os.path.dirname(file), base)).replace(os.sep, "/")
+        clean = base.lstrip("./")
+        there = next((p for p in (near, clean) if (Path(root) / p).exists()), None)
+        if there is None:
+            hit = file_named(db, clean)
+            there = hit[0][0] if len(hit) == 1 else None
+        if there is None:
+            out.append(name)
+        elif sym and not db.execute("select 1 from nodes where file=? and (qual=? or name=?)",
+                                    (there.rstrip("/"), sym.rstrip("()"), sym.rstrip("()"))).fetchone():
+            out.append(name)
+    return out
+
+
+def file_impact(root, db, state, file, kind, part):
+    """What a file is tied to: for a document, the code and documents its sections name, the documents that link to
+    it and the paths it names that are gone; for a code file, the files that import it and the documents naming it."""
+    secs = db.execute("select id, qual, line from nodes where file=? and kind='section' order by line", (file,)).fetchall()
+    top = db.execute("select id from nodes where file=? and kind='file'", (file,)).fetchone()
+    label = db.execute("select c.label from files f join clusters c on c.id=f.cluster where f.path=?", (file,)).fetchone()
+    tag = f"  [subsystem: {label[0]}]" if label else ""
+    if part:
+        chosen = [s for s in secs if s[1] == part or s[1].endswith(" > " + part) or s[1].split(" > ")[-1] == part]
+        if not chosen:
+            print(f"No section {part!r} in {file}. Its sections: " + "; ".join(heading(s[1]) for s in secs[:12]))
+            return 4
+        quals = [chosen[0][1]]
+        ids = [s[0] for s in secs if s[1] == quals[0] or s[1].startswith(quals[0] + " > ")]
+        lines = [f"{file}:{chosen[0][2]}  section {heading(quals[0])}{tag}"]
+    else:
+        ids = [s[0] for s in secs] + ([top[0]] if top else [])
+        quals = None
+        noun = "document" if kind in ("doc", "bin") else "code file"
+        lines = [f"{file}  {noun}" + (f", {len(secs)} sections" if secs else "") + tag]
+    marks = ",".join("?" * len(ids)) or "-1"
+    if kind == "code" and not part:
+        importers = [f for (f,) in db.execute(
+            "select distinct n.file from edges e join nodes n on n.id=e.src where e.dst=? and e.rel='imports' "
+            "order by n.file", (top[0] if top else -1,))]
+        lines.append(f"imported by: {len(importers)} files" + (": " + ", ".join(importers[:8]) if importers else ""))
+        named = db.execute(
+            "select distinct n.file, n.line, n.qual, e.conf from edges e join nodes n on n.id=e.src join nodes t "
+            "on t.id=e.dst where e.rel='mentions' and t.file=? order by n.file, n.line", (file,)).fetchall()
+        lines.append(f"documents: {len({d[0] for d in named})} name it or its symbols")
+        lines += [f"  {d[0]}:{d[1]}  {heading(d[2]) or '(top)'}" + ("" if d[3] == "EXTRACTED" else "  (INFERRED)")
+                  for d in named[:6]]
+        print(clip(lines + note(db, state)))
+        return 0
+    names = db.execute(
+        f"select distinct t.file, t.line, t.kind, t.qual, t.name, e.conf, f.kind from edges e join nodes t on t.id=e.dst "
+        f"join files f on f.path=t.file where e.src in ({marks}) and e.rel='mentions' and t.file != ? "
+        f"order by f.kind != 'code', e.conf, t.file, t.line", ids + [file]).fetchall()
+    code = [n for n in names if n[6] == "code"]
+    lines.append(f"names: {len(code)} places in code, {len(names) - len(code)} in documents")
+    for t in names[:12]:
+        what = t[4] if t[2] == "file" else (heading(t[3]) if t[2] == "section" else t[3] or t[4])
+        lines.append(f"  {t[0]}:{t[1]}  {t[2]} {what}" + ("" if t[5] == "EXTRACTED" else "  (INFERRED: name match only)"))
+    if len(names) > 12:
+        lines.append(f"  (+{len(names) - 12} more)")
+    back = db.execute(
+        f"select distinct n.file, n.line, n.qual from edges e join nodes n on n.id=e.src where e.dst in ({marks}) "
+        f"and e.rel='mentions' and n.file != ? order by n.file, n.line", ids + [file]).fetchall()
+    lines.append(f"linked from: {len({b[0] for b in back})} documents")
+    lines += [f"  {b[0]}:{b[1]}  {heading(b[2]) or '(top)'}" for b in back[:6]]
+    said = [n for (n,) in db.execute(
+        "select name from uses where file=? and rel in ('mentions','links')" +
+        (" and (src=? or substr(src, 1, ?) = ?)" if quals else ""),
+        [file] + ([quals[0], len(quals[0]) + 3, quals[0] + " > "] if quals else []))]
+    gone = dangling(db, root, file, said)
+    lines.append("paths it names that are gone: " + (", ".join(f"`{g}`" for g in gone[:10]) if gone else "none"))
     print(clip(lines + note(db, state)))
     return 0
 
@@ -1111,8 +1266,9 @@ def status(root):
     print(f"files\t{counts.get('code', 0)} code\t{counts.get('doc', 0) + counts.get('bin', 0)} documents\t"
           f"{counts.get('skip', 0)} waiting for setup\t{meta.get('pending', 0)} documents waiting to be converted")
     print(f"symbols\t{nodes}\tedges\t{edges.get('EXTRACTED', 0)} extracted\t{edges.get('INFERRED', 0)} inferred")
-    for i, label, n in db.execute("select id, label, size from clusters order by size desc limit 12"):
-        print(f"subsystem\t{n} files\t{label}")
+    for i, label, n, d in db.execute("select c.id, c.label, c.size, count(f.path) from clusters c left join files f "
+                                     "on f.cluster=c.id and f.kind in ('doc','bin') group by c.id order by c.size desc limit 12"):
+        print(f"subsystem\t{n} files\t{d} documents\t{label}")
     return 0
 
 
@@ -1141,12 +1297,18 @@ def setup():
 
 def before_edit(root, event):
     tool = event.get("tool_input") or {}
-    path, old = tool.get("file_path"), tool.get("old_string")
-    if not path or not old:
+    path = tool.get("file_path")
+    if not path:
         return
     rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
-    db = connect(root, create=False) if Path(rel).suffix.lower() in CODE else None
+    suffix = Path(rel).suffix.lower()
+    db = connect(root, create=False) if suffix in CODE or suffix in TEXT_DOCS else None
     if db is None:
+        return
+    if suffix in TEXT_DOCS:
+        return before_doc_edit(root, db, rel, tool, str(event.get("session_id") or ""))
+    old = tool.get("old_string")
+    if not old:
         return
     src = Path(path).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
     old = old.replace("\r\n", "\n")
@@ -1165,28 +1327,55 @@ def before_edit(root, event):
             "select n.file, e.line, n.qual, e.conf from edges e join nodes n on n.id=e.src where e.dst=? and e.src!=? "
             "and e.rel in ('calls','uses','inherits') and n.kind!='section' order by e.conf, n.file, e.line",
             (node, node)).fetchall()
-        if not callers or db.execute("insert or ignore into told values(?,?,?)", (session, f"{rel}::{qual}", now)).rowcount == 0:
+        docs = db.execute(
+            "select distinct n.file, n.line, n.qual from edges e join nodes n on n.id=e.src where e.dst=? "
+            "and e.rel='mentions' order by e.conf, n.file, n.line limit ?", (node, EDIT_DOCS)).fetchall()
+        if not (callers or docs) or db.execute("insert or ignore into told values(?,?,?)",
+                                               (session, f"{rel}::{qual}", now)).rowcount == 0:
             continue
-        out.append(f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after this edit:")
+        if callers:
+            out.append(f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after this edit:")
+        else:
+            out.append(f"Code graph: documents name {rel}::{qual}; check they still hold after this edit:")
         out += [f"  {f}:{line}  {q or '<module>'}" + ("" if conf == "EXTRACTED" else "  (INFERRED: name match only)")
                 for f, line, q, conf in callers[:EDIT_CALLERS]]
         if len(callers) > EDIT_CALLERS:
             out.append(f"  (+{len(callers) - EDIT_CALLERS} more: `impact {rel}::{qual}`)")
+        out += [f"  {f}:{line}  {heading(q) or '(top)'} (document)" for f, line, q in docs]
     db.commit()
+    say(out)
+
+
+def say(out):
     if out:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(out)}},
                          ensure_ascii=False))
 
 
+def before_doc_edit(root, db, rel, tool, session):
+    """A document edit that names a path not on disk, or `path::name` with no such symbol, is told once a session."""
+    new = "\n".join([tool.get("new_string") or ""] + [e.get("new_string") or "" for e in tool.get("edits") or []])
+    names = TICKED.findall(new) + [t for t in LINK.findall(new) if "://" not in t]
+    now = int(time.time())
+    db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
+    gone = [g for g in dangling(db, root, rel, names)
+            if db.execute("insert or ignore into told values(?,?,?)", (session, f"{rel}->{g}", now)).rowcount]
+    db.commit()
+    if gone:
+        say([f"Code graph: this edit of {rel} names paths that are not on disk: "
+             + ", ".join(f"`{g}`" for g in gone[:8]) + ". Fix them, or say in the text that they are planned."])
+
+
 def for_subagent(root, event):
-    """A subagent that can run a shell gets the rule too, once the index holds code: no refresh, the session's own runs."""
+    """A subagent that can run a shell gets the rule too, once the index holds code or documents: no refresh, the
+    session's own runs."""
     sys.path.append(str(HERE))
     import agents
     if not agents.has_shell(event.get("agent_type"), event.get("cwd")):
         return
     db = connect(root, create=False)
     if db is None or not db.execute("select 1 from meta where key='indexed_at'").fetchone() \
-            or not db.execute("select 1 from files where kind='code' limit 1").fetchone():
+            or not db.execute("select 1 from files limit 1").fetchone():
         return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart",
                                              "additionalContext": RULE.format(script=Path(__file__).resolve().as_posix())}}))
@@ -1213,7 +1402,7 @@ def hook():
         db = connect(root, create=False)
         indexed = db is not None and db.execute("select 1 from meta where key='indexed_at'").fetchone()
         if indexed:
-            wanted = db.execute("select 1 from files where kind in ('code','skip') limit 1").fetchone()
+            wanted = db.execute("select 1 from files limit 1").fetchone()
         else:
             wanted = (Path(root) / ".git").exists()
         if wanted:
