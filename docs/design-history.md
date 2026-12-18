@@ -204,7 +204,7 @@ Review a diff or path for over-engineering only and list what could be deleted o
 - The one runnable check lean leaves behind is never flagged.
 
 **Added / changed**
-Added 2026-11-10. Comment tag and fresh reviewer 2026-11-18. Graph callers 2026-12-05.
+Added 2026-11-10. Comment tag and fresh reviewer 2026-11-18. Graph callers 2026-12-05. Removed 2026-12-18 on the owner's word: no call since the fork, and the built-in simplify and code-review commands do the same review.
 
 ---
 
@@ -248,7 +248,7 @@ Measure what a skill produces, with and without it, against its contract and gra
 - Every case needs the firing indicator grader, or a miss cannot be told from a bad output.
 
 **Added / changed**
-Added 2026-11-11, with abnormal-end handling the same day.
+Added 2026-11-11, with abnormal-end handling the same day. Folded into design on 2026-12-18 as `skills/design/references/quality-run.md`: its only caller was design, and it measures what design builds.
 
 ---
 
@@ -312,7 +312,7 @@ Measure whether a plugin's skills get called on real prompts, and which skill ta
 - If everything passes, stop and add nothing.
 
 **Added / changed**
-Added 2026-11-05. Evidence and held-out split 2026-11-11.
+Added 2026-11-05. Evidence and held-out split 2026-11-11. Folded into design on 2026-12-18 as `skills/design/references/route.md`, which design's join check runs; design also runs it alone when asked.
 
 ---
 

@@ -4,7 +4,7 @@ Parts of this plugin are reworded forks of the following MIT-licensed skills. Ea
 
 ## ponytail
 
-Forked: the core ruleset (the `## Build` section of `skills/lean/SKILL.md`) and `skills/lean-review/SKILL.md`, from the skills `ponytail` and `ponytail-review`.
+Forked: the core ruleset (the `## Build` section of `skills/lean/SKILL.md`), from the skill `ponytail`. A review skill forked from `ponytail-review` was removed on 2026-12-18.
 
 ```
 MIT License

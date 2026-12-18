@@ -1,14 +1,6 @@
----
-name: quality-test
-description: Measures what a skill produces, with and without it, against its CONTRACT.md and graded cases. Spends money, so it runs only when you type it.
-disable-model-invocation: true
----
+# Measuring what a skill produces
 
-# quality-test
-
-Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
-
-First run `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/clone.py ensure <project root>` and do what it prints: a project works from its own copy of this plugin, never from the original.
+Used by `design` step 11 when step 8b wrote cases, and on its own when the user asks how good a skill's output is. Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
 
 Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`.
 

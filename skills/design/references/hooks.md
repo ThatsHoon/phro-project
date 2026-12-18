@@ -12,7 +12,7 @@ Facts from code.claude.com/docs/en/hooks, read 2026-11-11. When a run disagrees 
 - A Stop or SubagentStop hook that blocks (`{"decision": "block", "reason": "..."}`) does nothing when `stop_hook_active` is true, or it loops.
 - PreToolUse decides through `hookSpecificOutput.permissionDecision`: `allow`, `deny`, `ask` or `defer`.
 - A matcher on a plugin's MCP tool uses the full `mcp__plugin_<plugin>_<server>__<tool>` name; the short form never fires.
-- A `type: "prompt"` hook has a model judge the event, such as "is the draft done" on Stop. It costs a model call every time, so use it only after a standing rule has failed route-test twice.
+- A `type: "prompt"` hook has a model judge the event, such as "is the draft done" on Stop. It costs a model call every time, so use it only after a standing rule has failed a routing run (`route.md`) twice.
 
 ## Failure
 

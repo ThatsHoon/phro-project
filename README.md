@@ -31,7 +31,7 @@ Always-on cost, in every session of every project where the plugin is enabled:
 | 목표가 바뀌었을 때 | 그렇게 말하면 해당 문서를 같은 단계에서 고칩니다 |
 | 폴더가 지저분할 때 | `/phro-project:restructure` |
 | 이 프로젝트에 능력을 더할 때 | "이 방식을 스킬로 만들고 앞으로 설계 때마다 호출해", "hwp 읽는 플러그인 찾아서 내장해", 또는 `/phro-project:design` |
-| 스킬이 안 불리는 것 같을 때 | `/phro-project:route-test`, 비용을 먼저 알려 줍니다 |
+| 스킬이 안 불리거나 결과물이 의심될 때 | `/phro-project:design`에 "이 스킬 호출 측정해"처럼 요청, 비용을 먼저 알려 줍니다 |
 | AI 도구가 많아졌을 때 | `/phro-project:diagnose-tools`, 이 프로젝트에 실리는 도구 전체의 실측 비용·중복·안 쓰는 것과 이 플러그인 구조를 보고, 이 프로젝트에서만 끄는 설정을 제안합니다 |
 | UI·UX를 실제 화면에서 점검하고 고칠 때 | `/phro-project:upgrade-uiux`, 돌릴 스킬과 항목을 고르면 브라우저로 사용자처럼 걸어 보고 리포트·수정합니다 |
 
@@ -52,7 +52,9 @@ phro-project/
   skills/
     design/SKILL.md            adding a capability: find it, place it, build it, make it fire
       references/runs.md       the prompt of a run nobody watches: finish condition, permissions, budget, trail
-    route-test/SKILL.md        whether skills get called on real prompts, and who takes each miss
+      references/route.md      whether skills get called on real prompts, and who takes each miss
+      references/quality-run.md   what a skill produces with and without it, against its contract
+      references/outside.md    reading an outside repository before an install
     diagnose-tools/SKILL.md    every AI tool the project loads: measured cost, overlaps, unused, this plugin's structure; per-project proposals
     compass/SKILL.md           build and refresh docs/core
     update/SKILL.md            take a newer original into this project's copy, one way
@@ -74,7 +76,7 @@ phro-project/
   docs/
     design-history.md          the goal and design process behind each skill and feature
   fixtures/
-    midwork.jsonl              synthetic mid-task conversation that route-test resumes
+    midwork.jsonl              synthetic mid-task conversation that a routing run resumes
     make_midwork.py            regenerates it
   tests/
     run_tests.py               every test of every tests/test_*.py, a process a file; --list indexes them
@@ -106,10 +108,10 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `route-test`, `diagnose-tools`, `restructure` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads the `route-test` instructions directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `diagnose-tools`, `restructure` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
-design -> build -> route-test -> use in real work -> diagnose-tools -> apply what you pick -> route-test
+design -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
 compass init -> sessions start from docs/core -> scheduled refresh -> report drift
 restructure -> map -> proposal, your yes -> phased moves -> tests -> folder rules in docs/core
 ```
@@ -143,9 +145,11 @@ Say what the project should be able to do, and from when: "make this method a sk
 8. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`. For each join you picked: a case where the earlier step happens and the next skill must fire, a control without the join, and one that pushes to skip it.
 9. Write the description last, in the words users really type.
 10. Build it if you asked for that, with its standing rule in the same step.
-11. Run `route-test` once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
+11. Measure by `references/route.md`, and by `references/quality-run.md` when step 8 wrote output cases, once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
 
-### 2. Measuring calls: `route-test`
+### 2. Measuring calls: `design/references/route.md`
+
+This is design's measuring step. Ask design for it on its own when a skill seems not to fire; `references/quality-run.md` measures a skill's output the same way, with and without it.
 
 1. Collect cases. Prompts typed together with a skill command are best (`mine`), since the skill used is the label.
 2. Collect competitors (`catalog`). Real misses come from the other installed skills.
@@ -171,7 +175,7 @@ Say what the project should be able to do, and from when: "make this method a sk
 2. Overlaps are judged by request, not by word similarity: on a real listing, word overlap found 8 of 25 overlapping pairs and a model reading the whole listing found 22 to 25. Each group is labelled same job, partial overlap, complementary or false positive; a partial overlap gets a boundary sentence, and this plugin's skill against an outside plugin gets a comparison table.
 3. `summary` and `check` read this plugin's own structure; each finding is opened before it is used.
 4. At most 5 proposals, each with its evidence, the tokens saved, the setting to add in `.claude/settings.local.json` and the line that undoes it. "Change nothing" is a valid result.
-5. Apply only what you pick, after a backup, and offer `route-test` on what remains.
+5. Apply only what you pick, after a backup, and offer a routing run on what remains.
 6. Record refusals with their reason in `rejected.md`, so they are not proposed again.
 
 ### Raising detection
@@ -233,7 +237,7 @@ Fires when you ask. Where `restructure` makes a layout a newcomer can read, this
 
 The import rules live in `contracts/modules.json`: `{"features": {"control/hazard": ["shared", "control/geo"]}, "consumers": ["training", "examples", "tools"]}`. A feature imports itself and what its row lists; consumers may import features, never the reverse.
 
-### 7. Working style: `lean`, `lean-review` and `grill`
+### 7. Working style: `lean` and `grill`
 
 `lean` is always on. A hook injects its rules from `skills/lean/SKILL.md`:
 
@@ -242,9 +246,7 @@ The import rules live in `contracts/modules.json`: `{"features": {"control/hazar
 
 Type `phro-lean off` as the whole prompt to stop the rules for the current session and its subagents, and `phro-lean on` to bring them back. Other sessions are not affected. lean injects nothing while the original ponytail or i-have-adhd plugin is enabled, so the two never stack; disable those and lean takes over.
 
-`lean-review` fires when you ask for an over-engineering review. It lists what a diff could delete or shrink, one line per finding, and ends with the lines it could save.
-
-No state lives in comments. A comment that records a shortcut, a limit or a skipped test as accepted becomes the context later sessions use to keep it, so lean writes no comments beyond a license header, behavior an outside dependency or protocol forces, and a public API contract. `lean-review` flags every other comment, and any `lean:`, `ponytail:`, `TODO`, `FIXME` or `HACK` marker, as `comment:`.
+No state lives in comments. A comment that records a shortcut, a limit or a skipped test as accepted becomes the context later sessions use to keep it, so lean writes no comments beyond a license header, behavior an outside dependency or protocol forces, and a public API contract.
 
 `python -I -X utf8 scripts/lean.py stats <transcripts_dir> [--days N]` shows whether the answer rules hold: per arm (sessions that received lean and sessions that did not), the replies and the share with a visible list over 5 items or more than one question at the end. It counts and never prints text.
 
@@ -274,7 +276,7 @@ The original is installed once for the user and holds no project. A project's fi
 - `restructure` rewrites the text under `--also`, so it refuses the whole scheduled tasks folder, the projects folder and another project's folder.
 - `compass` stops when the session has been working in another folder, so that conversation's context stays out of the documents. Open a session in the target project instead.
 - A cloned repository's `docs/core` enters the session the way its `CLAUDE.md` does. The hook refuses an index with an HTML comment, an invisible character or a hidden element. Plain instructions in the text are not detected.
-- `route-test` cases come from this project's own transcripts and stay with this project.
+- Routing cases come from this project's own transcripts and stay with this project.
 - Nothing from a project ships in this plugin. Skills and tests use made-up examples.
 
 ## `project.py` commands
@@ -592,7 +594,7 @@ The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a 
 
 ## Not done yet
 
-- Use of the design, route-test and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
+- Use of the design (its join and measuring steps included) and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
 - A scheduled `compass` refresh, and a session in a second project. One project has its documents, and the hook has fired there.
 - `restructure` start to finish with a person choosing the structure. Only its script has met real projects, on scratch copies.
 - Routing test of this plugin's own skills with `tests/route_cases.json`, 28 cases, about $4. The cases are written by the author, which inflates the rate, so it waits for prompts really typed.

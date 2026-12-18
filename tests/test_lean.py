@@ -195,19 +195,12 @@ def grill_rules():
                                       "Finding facts is your job"))
 
 
-def lean_review_rules():
-    has_all("skills/lean-review/SKILL.md", ("delete:", "stdlib:", "native:", "yagni:", "shrink:", "net: -<N> lines possible.",
-                                            "Lean already. Ship.", "Correctness bugs, security holes and performance are out of scope",
-                                            "Does not apply the fixes"))
-
-
 def review_fixes():
     has_all("skills/lean/SKILL.md", ("Ask a question at most once",
                                      "never drop a finding to fit",
                                      "when you can write files and the brief allows it",
                                      "skills in use (TDD, brainstorming, plans, grill and the like)",
                                      "In a subagent, the brief counts as the user's words"))
-    has_all("skills/lean-review/SKILL.md", ("git diff HEAD", "untracked"))
 
 
 def comment_rules():
@@ -215,8 +208,6 @@ def comment_rules():
     text = SKILL.read_text(encoding="utf-8")
     for injected in (lean.main_text(), lean.sections(text, lean.SUB)):
         assert "Write no comments" in injected and "| when:" not in injected and "lean: <" not in injected, injected[:200]
-    review = (ROOT / "skills/lean-review/SKILL.md").read_text(encoding="utf-8")
-    assert "`comment:`" in review and "`debt:`" not in review and "grep -rn" not in review
     compass_skill = (ROOT / "skills/compass/SKILL.md").read_text(encoding="utf-8")
     assert "debt" not in compass_skill and "(hook: guard.py)" in compass_skill
     assert "5b. A repeated mistake" in (ROOT / "skills/design/SKILL.md").read_text(encoding="utf-8")
@@ -230,11 +221,8 @@ def design_reads_a_repository_as_repo_brief_does():
 def callers_from_the_graph():
     import lean
     text = SKILL.read_text(encoding="utf-8")
-    rule = "with the code graph's `impact` when the project has an index, with grep when it has none"
     for injected in (lean.main_text(), lean.sections(text, lean.SUB)):
         assert "read its callers (`impact`, else grep)" in injected and "Grep every caller" not in injected, injected[:200]
-    review = (ROOT / "skills/lean-review/SKILL.md").read_text(encoding="utf-8")
-    assert rule in review and "grep every caller" not in review
 
 
 def evidence_rules():
@@ -256,8 +244,6 @@ def evidence_rules():
     for s in ("A check that could not run is inconclusive, not a pass", "gets one line, not a fix"):
         assert s in report and s in sub and s not in main, s
     assert "how to try it" not in text and "diagnostic question" not in text and "Quote only the log lines" not in text
-    has_all("skills/lean-review/SKILL.md", ("hand the review to a fresh subagent", "When unsure an exception applies, it is a finding",
-                                            "the test, assertion or type that enforces it"))
     has_all("skills/grill/SKILL.md", ("A question that a quick run or prototype can settle is a fact too",
                                       "If `<root>/docs/core/` exists", "If `<root>/queue/` exists", "the tree file is the only record"))
     has_all("skills/design/SKILL.md", ("the rule was the symptom", "names what is wrong, where, and the next step",
@@ -343,7 +329,7 @@ def stats():
 
 
 CHECKS = [session_start, subagent, subagent_no_id, guard, bad_settings, crlf, broken_stdin, fixed_rules,
-          toggle, copy_toggle, mention_only, bad_id, guard_toggle, prune, hooks_json, grill_rules, lean_review_rules, review_fixes,
+          toggle, copy_toggle, mention_only, bad_id, guard_toggle, prune, hooks_json, grill_rules, review_fixes,
           comment_rules, design_reads_a_repository_as_repo_brief_does, callers_from_the_graph, evidence_rules, long_run_rules, resume_once, read_only_subagent, stats]
 
 

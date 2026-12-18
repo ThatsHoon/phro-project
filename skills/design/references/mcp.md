@@ -21,4 +21,4 @@ Facts from code.claude.com/docs/en/mcp and the plugin reference, read 2026-11-11
 
 - A standard-library test starts the server, sends `initialize`, `tools/list` and one `tools/call` over stdio, and asserts the tool names, schemas and result.
 - That test is a stand-in. Verified means `/mcp` showed the server connected in a real session and a real call did its job.
-- Whether the model picks the tool is measured by route-test cases with `"tool"`. Without that run, say it is not verified.
+- Whether the model picks the tool is measured by routing cases with `"tool"` (`route.md`). Without that run, say it is not verified.

@@ -65,4 +65,4 @@ Add what the script cannot see: a rule that no longer matches the code, and step
 
 Ask which to apply. Apply only those. Before the first settings edit, copy `settings.local.json` to `<copy>/.phro-project/tools/settings.local.<timestamp>.json`. Structure changes go on a branch of the copy. Record each refused proposal in `<copy>/.phro-project/rejected.md`, one line with the reason.
 
-After applying, offer a `route-test` run on the skills that remain, since a removed or reworded tool can change which skill a prompt reaches: read `${CLAUDE_PLUGIN_ROOT}/skills/route-test/SKILL.md`, state its cost estimate, and run it only on a yes. Report what was gained and what broke.
+After applying, offer a routing run on the skills that remain, since a removed or reworded tool can change which skill a prompt reaches: read `${CLAUDE_PLUGIN_ROOT}/skills/design/references/route.md`, state its cost estimate, and run it only on a yes. Report what was gained and what broke.
