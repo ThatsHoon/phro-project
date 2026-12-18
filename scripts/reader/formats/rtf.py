@@ -33,7 +33,9 @@ paragraph being built and its own open fields, so a note or a header never ends 
   included, as they are collected: past it collection stops, `image` is counted once and nothing is emitted. A DIB
   becomes a BMP through `officeart.dib_to_bmp`, then a PNG. A `\\macpict` gets the 512-byte zero head of a PICT file
   before its bytes, as a BLIP PICT does. Any other format is counted under `image`. A group inside `\\pict` is skipped;
-  `{\\*\\shppict{\\pict ...}}` is read and `\\nonshppict` skipped, so the pair is one image; an `\\object` whose
+  `{\\*\\shppict{\\pict ...}}` is read and `\\nonshppict` skipped, so the pair is one image; a floating picture,
+  the `\\pict` in a shape's `pib` property (`{\\sp{\\sn pib}{\\sv ...}}`), is read and that shape's `\\shprslt` left
+  out, the other shape properties staying out; an `\\object` whose
   `\\objdata` (hex or `\\bin`, EMBED_BYTES at most) holds an embedded OLE1 object is read by embedded.Objects: an
   equation stands in the line, tables follow the paragraph, and its `\\result` is left out; any other object keeps its
   `\\result`, and a chart left unread is counted.
@@ -420,6 +422,8 @@ class _Reader:
         self.user = []
         self.data = b""        # the input the BIN tokens point into
         self.pic = None        # the picture being collected
+        self.sn = ""           # the name of the shape property under way (\sn)
+        self.pib = False       # this shape's picture came from its pib property, so its \shprslt is left out
         self.obj = None        # the object being read
         self.math = None       # the \mmath zone being read
         self.objects = embedded.of(ctx)
@@ -638,6 +642,9 @@ class _Reader:
                 k = cap == "staticval"
                 if pair is not None and len(pair[k]) < (MAX_PROPERTY if k else MAX_NAME):
                     pair[k] += s
+            elif cap == "sn":
+                if len(self.sn) < MAX_NAME:
+                    self.sn += s
             elif cap == "ffl":
                 fields = self.story.fields
                 entries = fields[-1].form["entries"] if fields and fields[-1].form else None
@@ -738,7 +745,9 @@ class _Reader:
             parent = self.stack[-1].dest if self.stack else ""
             g.cap = name if name == "revtbl" or parent == "info" and (name in _INFO or name in _DATES) \
                 or parent == "userprops" and name in ("propname", "staticval") else ""
-            if g.cap == "propname" and len(self.user) < MAX_PROPERTIES:
+            if name == "sn":
+                g.cap, self.sn = "sn", ""
+            elif g.cap == "propname" and len(self.user) < MAX_PROPERTIES:
                 self.user.append(["", ""])
             elif g.cap in _DATES:
                 self.dates[name] = {}
@@ -758,7 +767,7 @@ class _Reader:
             "formfield": self.w_formfield, "ffl": self.w_ffl, "fftype": self.w_ff("kind"), "ffres": self.w_ff("result"),
             "ffdefres": self.w_ff("default"),
             "footnote": self.w_footnote, "ftnalt": self.w_ftnalt,
-            "pict": self.w_pict, "shppict": self.w_shppict, "shptxt": self.w_on, "nesttableprops": self.w_on,
+            "pict": self.w_pict, "shppict": self.w_shppict, "shp": self.w_shp, "shprslt": self.w_shprslt, "shptxt": self.w_on, "nesttableprops": self.w_on,
             "result": self.w_result, "object": self.w_object, "objdata": self.w_objdata,
             "listtext": self.w_listtext, "pntext": self.w_listtext,
             "intbl": self.w_intbl, "itap": self.w_itap, "ls": self.w_ls, "ilvl": self.w_ilvl,
@@ -906,6 +915,14 @@ class _Reader:
             obj.seen, g.cap = True, "objdata"
         g.suppress, g.dest = True, "objdata"
 
+    def w_shp(self, p, fresh):
+        self.pib = False
+
+    def w_shprslt(self, p, fresh):
+        """A shape's result is the picture again for readers without shapes: left out once its pib was read."""
+        if self.pib:
+            self.g.suppress, self.pib = True, False
+
     def w_shppict(self, p, fresh):
         if fresh == 2:
             self.g.suppress = self.stack[-1].suppress if self.stack else False
@@ -999,8 +1016,10 @@ class _Reader:
     # ---- pictures
     def w_pict(self, p, fresh):
         g = self.g
-        if g.suppress or g.cap or self.pic is not None:
+        pib = g.dest == "sv" and self.sn.strip() == "pib"
+        if g.suppress and not pib or g.cap or self.pic is not None:
             return
+        self.pib = self.pib or pib
         self.pic = _Pic(len(self.stack))
         g.cap, g.suppress = "pict", True
 

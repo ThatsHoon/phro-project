@@ -134,6 +134,18 @@ def test_nonshppict_skipped():
     assert len(imgs) == 1 and imgs[0].data == PNG and not ctx.skipped, (d.blocks, ctx.skipped)
 
 
+def test_shape_picture_property():
+    # Word writes a floating picture as a shape whose pib property holds the pict, and its \shprslt again for
+    # readers without shapes: one image each, with or without the result; another property's pict stays out
+    shp = (b"{\\shp{\\*\\shpinst{\\sp{\\sn fillBlip}{\\sv {\\pict\\pngblip " + hexed(PNG[:-1] + b"\x01") + b"}}}"
+           b"{\\sp{\\sn pib}{\\sv {\\pict\\pngblip " + hexed(PNG) + b"}}}}"
+           b"{\\shprslt{\\pict\\pngblip " + hexed(PNG) + b"}}}")
+    alone = b"{\\shp{\\*\\shpinst{\\sp{\\sn pib}{\\sv {\\pict\\pngblip " + hexed(PNG) + b"}}}}}"
+    d, ctx = parse(rtf_file(b"{\\rtf1 a" + shp + b"b\\par c" + alone + b"\\par}"))
+    imgs = [b for b in d.blocks if isinstance(b, Image)]
+    assert len(imgs) == 2 and all(i.data == PNG for i in imgs) and not ctx.skipped, (d.blocks, ctx.skipped)
+
+
 def test_pict_budget():
     old = limits.IMAGE_BYTES
     limits.IMAGE_BYTES = len(PNG) - 1
