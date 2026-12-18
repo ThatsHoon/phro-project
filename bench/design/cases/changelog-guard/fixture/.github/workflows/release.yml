@@ -1,0 +1,10 @@
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/check_release.py
+      - run: python -m build && twine upload dist/*

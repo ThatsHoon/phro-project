@@ -1,0 +1,6 @@
+services:
+  web:
+    image: shop-web
+  redis:
+    image: redis:7
+  # deploys restart every service; old containers get 10 s to stop

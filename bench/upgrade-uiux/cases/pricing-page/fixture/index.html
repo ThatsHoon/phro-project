@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pricing</title>
+<style>
+  body { font-family: "Times New Roman"; margin: 0; }
+  h1 { font-family: Impact; font-size: 44px; }
+  h2 { font-family: "Comic Sans MS"; }
+  p { font-family: Georgia; text-align: justify; line-height: 1.05; font-size: 13px; }
+  .plans { display: flex; }
+  .plan { border: 1px solid #ccc; margin: 3px 17px 9px 0; padding: 22px 6px 11px; width: 33%; }
+  .plan.pro { background: #ffeb3b; color: #fff176; }
+  .status-ok { color: green; } .status-bad { color: red; }
+  .fine { text-transform: uppercase; font-size: 10px; }
+  a.buy { color: #00f; }
+</style>
+</head>
+<body>
+<h1>Pricing</h1>
+<p>Choose the plan that fits your team. All plans include unlimited projects, priority email support during business hours, a shared workspace for up to ten collaborators with role-based permissions, daily backups retained for thirty days, and access to our public API with generous rate limits suitable for most integrations.</p>
+<div class="plans">
+  <div class="plan"><h2>Free</h2><p>$0</p><span class="status-bad">●</span> API <a class="buy" href="#">click here</a></div>
+  <div class="plan pro"><h2>Pro</h2><p>$12</p><span class="status-ok">●</span> API <a class="buy" href="#">click here</a></div>
+  <div class="plan"><h2>Team</h2><p>$40</p><span class="status-ok">●</span> API <a class="buy" href="#">click here</a></div>
+</div>
+<p class="fine">prices exclude vat. plans renew automatically every month unless cancelled before the renewal date in your account settings.</p>
+</body>
+</html>

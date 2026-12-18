@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #fff; color: #222; }
+  .wrap { max-width: 640px; margin: 20px auto; padding: 7px 13px; }
+  h1 { font-size: 18px; margin: 3px 0 19px; }
+  .row { margin: 11px 0 4px; }
+  input { border: 1px solid #ddd; padding: 3px; width: 100%; }
+  input:focus, button:focus, .save:focus { outline: none; }
+  .hint { color: #b5b5b5; font-size: 11px; }
+  .icon-btn { width: 20px; height: 20px; padding: 0; border: 0; background: url(x.svg); }
+  .save { display: inline-block; background: #4caf50; color: #fff; padding: 4px 9px; cursor: pointer; animation: pulse 1s infinite; }
+  .error { color: red; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SETTINGS</h1>
+  <div class="row"><input id="name" placeholder="Name"></div>
+  <div class="row"><input id="email" placeholder="Email"><div class="hint">We will never share it</div></div>
+  <div class="row"><input id="pw" type="password" placeholder="Password"> <button class="icon-btn" onclick="toggle()"></button></div>
+  <div class="error" id="err">Error 422</div>
+  <div class="save" onclick="save()">Submit</div>
+</div>
+<script>
+function toggle() { var p = document.getElementById('pw'); p.type = p.type === 'password' ? 'text' : 'password'; }
+function save() { document.getElementById('err').textContent = 'Error 422'; }
+</script>
+</body>
+</html>

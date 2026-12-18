@@ -1,0 +1,6 @@
+{"skill": "grill", "arms": [
+  {"name": "phro-grill", "type": "skill", "source": "{repo}/skills/grill", "as": "grill", "invoke": "Use the grill skill."},
+  {"name": "mattpocock-grilling", "type": "skill", "source": "{cache}/mattpocock/mattpocock-skills/1.3.1/skills/productivity/grilling", "as": "grilling", "invoke": "Use the grilling skill."},
+  {"name": "superpowers-brainstorming", "type": "skill", "source": "{cache}/superpowers-dev/superpowers/6.4.2/skills/brainstorming", "as": "brainstorming", "invoke": "Use the brainstorming skill."},
+  {"name": "none", "type": "none", "invoke": ""}
+]}

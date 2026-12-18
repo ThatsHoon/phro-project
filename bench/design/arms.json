@@ -1,0 +1,39 @@
+{
+ "skill": "design",
+ "note": "Plan-only case: the arms decide where a fix belongs and what to add, and build nothing. The eval sandbox on Windows refuses a shell, so scripts a skill calls cannot run; every arm reads files instead.",
+ "arms": [
+  {
+   "name": "phro-design",
+   "type": "skill",
+   "source": "{repo}/skills/design",
+   "as": "design",
+   "invoke": "Use the design skill."
+  },
+  {
+   "name": "anthropic-skill-creator",
+   "type": "skill",
+   "source": "{vendor}/anthropics__skills/skills/skill-creator",
+   "as": "skill-creator",
+   "invoke": "Use the skill-creator skill."
+  },
+  {
+   "name": "plugin-dev-skill-development",
+   "type": "skill",
+   "source": "{vendor}/anthropics__claude-plugins-official/plugins/plugin-dev/skills/skill-development",
+   "as": "skill-development",
+   "invoke": "Use the skill-development skill."
+  },
+  {
+   "name": "superpowers-writing-skills",
+   "type": "skill",
+   "source": "{cache}/superpowers-dev/superpowers/6.4.2/skills/writing-skills",
+   "as": "writing-skills",
+   "invoke": "Use the writing-skills skill."
+  },
+  {
+   "name": "none",
+   "type": "none",
+   "invoke": ""
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "skill": "reconstruction",
+ "note": "Plan-only case: the run stops at the target proposal and moves nothing. No shell on the Windows eval sandbox, so the skill's map and ledger scripts cannot run; every arm reads files instead.",
+ "arms": [
+  {
+   "name": "phro-reconstruction",
+   "type": "skill",
+   "source": "{repo}/skills/reconstruction",
+   "as": "reconstruction",
+   "invocable": true,
+   "invoke": "Use the reconstruction skill."
+  },
+  {
+   "name": "mattpocock-improve-architecture",
+   "type": "skill",
+   "source": "{cache}/mattpocock/mattpocock-skills/1.3.1/skills/engineering/improve-codebase-architecture",
+   "as": "improve-codebase-architecture",
+   "invoke": "Use the improve-codebase-architecture skill.",
+   "invocable": true
+  },
+  {
+   "name": "none",
+   "type": "none",
+   "invoke": ""
+  }
+ ]
+}

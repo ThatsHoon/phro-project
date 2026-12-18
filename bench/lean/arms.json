@@ -1,0 +1,7 @@
+{"skill": "lean", "note": "Every arm's rules reach the run as an appended system prompt, standing in for the hook or CLAUDE.md that delivers them in real use.", "arms": [
+  {"name": "phro-lean", "type": "system", "source": "{vendor}/../lean-main.txt", "captured": "python scripts/lean.py hook < SessionStart event, main session"},
+  {"name": "karpathy-guidelines", "type": "system", "source": "{vendor}/forrestchang__andrej-karpathy-skills/CLAUDE.md"},
+  {"name": "caveman", "type": "system", "source": "{vendor}/JuliusBrussee__caveman/skills/caveman/SKILL.md"},
+  {"name": "ponytail", "type": "system", "source": "{cache}/ponytail/ponytail/4.10.0/.agents/rules/ponytail.md"},
+  {"name": "none", "type": "none"}
+]}
