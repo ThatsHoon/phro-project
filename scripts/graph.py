@@ -427,6 +427,8 @@ EDIT_DOCS = 3
 
 
 def doc_extract(src: str, path: str):
+    """A document's text (Markdown, prose, or an office or pdf file the reader converted) as sections: one per
+    heading, each holding its text and the links to code it names (backticked names, relative links to files)."""
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).name, qual="", line=1, end=len(lines), doc="", body="")]
     uses, trail, fence = [], [], False
@@ -777,11 +779,12 @@ def cluster(db):
     for n, members in enumerate(sorted(groups.values(), key=lambda m: (-len(m), m[0])), 1):
         if len(members) < 2:
             continue
+        named = [m for m in members if not is_test(m)] or members
         count = {}
-        for m in members:
+        for m in named:
             count[os.path.dirname(m)] = count.get(os.path.dirname(m), 0) + 1
         folder = min(count, key=lambda d: (-count[d], d))
-        hub = max(sorted(members), key=lambda f: sum(adj[f].values()))
+        hub = max(sorted(named), key=lambda f: sum(adj[f].values()))
         label = f"{folder or '.'} ({os.path.splitext(os.path.basename(hub))[0]})"
         db.execute("insert into clusters values(?,?,?)", (n, label, len(members)))
         db.executemany("update files set cluster=? where path=?", [(n, m) for m in members])

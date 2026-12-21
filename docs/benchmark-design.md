@@ -120,7 +120,7 @@ Scope: the plugin-dev arm holds only skill-development; the full plugin has sepa
 | Capability | phro upgrade-uiux | ui-ux-pro-max | anthropic frontend-design |
 |---|---|---|---|
 | What it does | reviews and fixes a UI; builds from Figma or an image; variants (`upgrade-uiux/SKILL.md:9`) | design, build and review guidance | builds or reshapes; no review procedure |
-| Starts without being typed, asks nothing | no: typed only, with a menu (`:4`, `menu.md:76`) | yes | yes |
+| Starts without being typed, asks nothing | no: typed only, with a menu (`:4`, `menu.md:3`) | yes | yes |
 | Reviews a running app in a browser | yes, M (`explore.md:5-71`) | no | own build, screenshots if possible (`SKILL.md:59`) |
 | In-page measurement script | yes (`audit.js:120-297`) | no | no |
 | Width, theme, zoom, keyboard, state passes | yes, M (`explore.md:75-85`) | rules and checklist | named as a floor |
@@ -130,7 +130,7 @@ Scope: the plugin-dev arm holds only skill-development; the full plugin has sepa
 | Aesthetic direction against generic looks | 3 variants; reviews exclude taste | style by product type | yes, plan checked against the brief (`:9,38-53`) |
 | Ranked findings, evidence, re-check after fix | yes, M (`better-interface/guide.md:65-105`) | priority by category | no |
 | Stack-specific guidance | the project's own idiom | 22 stacks with detection | CSS note |
-| Branch or PR review, unattended run | yes (`menu.md:87`) | no | no |
+| Branch or PR review, unattended run | yes (`menu.md:14`) | no | no |
 
 Scope: only phro walks a live app; on the live case the others had the same browser and the same prompt, so the case scores the outcome, not the tool.
 
@@ -159,7 +159,7 @@ Scope: gortex also edits code; only lookup is comparable.
 | HWP and HWPX | yes, M | no | no |
 | Legacy and long-tail formats (doc, epub, mobi) | yes, M | partial | partial |
 | Tracked changes | reads | writes redlines | no |
-| Images through OCR | no | partial | yes |
+| Images through OCR | yes, when Windows OCR or Tesseract is present | partial | yes |
 | Starts on its own when a file is opened | yes, by hook | model chooses the skill | no |
 | Output size control | yes | no | no |
 
@@ -171,7 +171,7 @@ These need a harder common case before any claim. None has run; costs are at API
 
 | Skill | Gap | Proposed common case | Arms × runs | Estimated cost |
 |---|---|---|---|---|
-| grill | 13 common graders put every arm at 0.97 to 1.00 | 3 plans whose gaps show only in the code (a field read in two services, a job that assumes one writer), plus one gap that looks settled but is not; graded on gaps raised and facts not asked | 4 × 3 cases × 3 | about $15 |
+| grill | 20 common graders put every arm at 0.97 to 1.00 | 3 plans whose gaps show only in the code (a field read in two services, a job that assumes one writer), plus one gap that looks settled but is not; graded on gaps raised and facts not asked | 4 × 3 cases × 3 | about $15 |
 | lean | 9 task graders at 1.00 for four arms | 5 tasks graded by held-out tests the arm never sees, plus diff size and files touched against the smallest known fix | 5 × 5 × 3 | about $25 |
 | lean | reply-shape graders score 0 for every arm | Rewrite the three graders and check each on a hand-written passing reply first | grader work only | none |
 | reconstruction | plan case at 1.00 for all | Drop it from the score; add a second hard repository in another layout, so one fixture does not decide | 3 × 3 | about $35 |

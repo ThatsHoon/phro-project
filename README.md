@@ -43,6 +43,8 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 
 Also: a code and document graph (`scripts/graph.py`) and a reader that opens office, pdf and Hangul files as Markdown (`scripts/read.py`).
 
+Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [design](docs/skills/design.md), [upgrade-uiux](docs/skills/upgrade-uiux.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
+
 ## Benchmark
 
 Each skill ran against outside skills that do the same job, on the same cases (Opus working, Sonnet judging, 3 runs). Only outcomes any skill could reach are scored; method-specific strengths are listed in [capability tables](docs/benchmark-design.md).
