@@ -8,7 +8,8 @@ the end of its output, and the run exits 1 when anything failed. A file whose mo
 nothing and prints as `SKIP tests/<file>: <reason>`. Timing tests compare CPU time with ceilings measured on a
 performance core, so on a CPU whose cores differ in speed each file pins the thread that runs its tests to the fastest
 class before it loads anything; the processes a test starts keep every core. Files run one at a time, each with its
-own reader cache and the pdf and image venvs the user's cache names: tests that wait on OCR workers against the
+own reader cache, a reader clock that starts again at each test (a conversion's deadline counts from the start of its
+process, which a file of many tests outlives), and the pdf and image venvs the user's cache names: tests that wait on OCR workers against the
 clock assume an otherwise idle machine, so -j N runs N files at once only when speed matters more. -k keeps the
 files whose name holds any of the parts; --list prints each file's first docstring line and its number of tests
 ("main" for a script), without running them.
@@ -22,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -88,6 +90,8 @@ def run_file(path: Path, verbose: bool) -> int:
         names = ["__main__"]
     bad = 0
     for name in names:
+        if "reader" in sys.modules:
+            sys.modules["reader"].STARTED = time.monotonic()
         try:
             if name == "__main__":
                 runpy.run_path(str(path), run_name="__main__")

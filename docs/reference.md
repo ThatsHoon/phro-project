@@ -434,6 +434,16 @@ python -I -X utf8 tests/test_restructure.py
 claude plugin validate .
 ```
 
+The unit tests call the document hook by hand, so they cannot see Claude Code refusing a Read before any hook runs. Before a release, and after a Claude Code update, let a real session read one document of each kind through this checkout (about one US cent with Haiku; it exits 1 when a format was not read):
+
+```bash
+python -X utf8 bench/live/read.py
+```
+
+```bash
+python -X utf8 bench/live/read.py --subagent
+```
+
 The installed copy comes from GitHub `main`. After a change, bump the version in `plugin.json`, push, then run:
 
 ```bash
