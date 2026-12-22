@@ -103,7 +103,7 @@ flowchart TD
 
 **2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
 
-**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다린다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
+**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
 
 **4. Standing rule** (`hook`, `for_subagent`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent는 shell을 실행할 수 있고 index가 있을 때만 규칙을 받는다.
 

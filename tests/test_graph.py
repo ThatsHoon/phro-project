@@ -465,3 +465,200 @@ def test_background_spawns_get_a_hidden_console_not_none():
     for path in (GRAPH, HERE / "scripts/reader/gate.py"):
         text = path.read_text(encoding="utf-8")
         assert "0x00000008" not in text and "DETACHED_PROCESS" not in text, path
+
+
+def module(name):
+    spec = importlib.util.spec_from_file_location(name, GRAPH)
+    graph = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(graph)
+    return graph
+
+
+def docx(path, *paragraphs):
+    import zipfile
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    body = "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+                   'wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   f'<Relationship Id="rId1" Type="{office}" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", f"<w:document {w}><w:body>{body}</w:body></w:document>")
+
+
+def test_words_deep_in_a_long_section_are_found_at_their_own_line():
+    root, env = checkout()
+    filler = "\n".join(f"Ordinary sentence number {n} about nothing in particular." for n in range(400))
+    (root / "docs/long.md").write_text(f"# Manual\n\n## Limits\n\n{filler}\nThe zebracorn threshold is set here.\n{filler}\n",
+                                       encoding="utf-8")
+    code, out = run(root, env, "find", "zebracorn threshold")
+    first = out.splitlines()[0] if out else ""
+    assert code == 0 and first.startswith("docs/long.md:") and "section Manual > Limits" in first, (code, out)
+    assert 300 < int(first.split(":")[1].split(" ")[0]) <= 405, first
+    code, out = run(root, env, "find", "Manual Limits")
+    assert out.splitlines()[0].startswith("docs/long.md:3  section Manual > Limits"), out
+    assert out.count("section Manual > Limits") == 1, "one section is one line of the answer"
+    code, out = run(root, env, "impact", "docs/long.md")
+    assert "document, 2 sections" in out, out
+
+
+def test_the_parts_of_a_long_section_are_neither_symbols_nor_link_sources():
+    root, env = checkout()
+    filler = "\n".join(f"Ordinary sentence number {n} about nothing in particular." for n in range(400))
+    (root / "docs/long.md").write_text(f"intro\n\n# Limits\n\nSet by `price`.\n{filler}\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert "  docs/long.md:3  Limits" in out, out
+    code, out = run(root, env, "impact", "Limits")
+    assert code == 4 and "No symbol named" in out, (code, out)
+
+
+def test_a_very_long_line_is_searched_to_its_end():
+    root, env = checkout()
+    (root / "docs/wide.md").write_text("# Wide\n\n" + "filler words here " * 900 + "quokkaflux\n", encoding="utf-8")
+    code, out = run(root, env, "find", "quokkaflux")
+    assert code == 0 and out.startswith("docs/wide.md:3  section Wide"), (code, out)
+
+
+def test_an_edit_after_lines_moved_still_names_the_callers():
+    root, env = checkout()
+    run(root, env, "index")
+    core = root / "pkg/core.py"
+    core.write_text("\n" * 30 + FILES["pkg/core.py"], encoding="utf-8")
+    code, out = hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "moved",
+                                            "tool_input": {"file_path": str(core), "old_string": "return x * 2"}}))
+    assert code == 0 and "pkg/core.py::price is used in" in out and "pkg/api.py:5  checkout" in out, (code, out)
+
+
+def test_a_document_the_index_read_is_already_in_the_reader_cache():
+    root, env = checkout()
+    env["PHRO_READER_CACHE"] = str(Path(env["PHRO_GRAPH_DIR"]).parent / "reader")
+    docx(root / "docs/spec.docx", "The wombat rule holds.")
+    run(root, env, "index")
+    assert run(root, env, "find", "wombat rule")[1].startswith("docs/spec.docx:"), "the converted text is indexed"
+    outs = lambda: {p: p.stat().st_mtime_ns for p in Path(env["PHRO_READER_CACHE"]).glob("??/*/out.md")}
+    before = outs()
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "r", "cwd": str(root),
+             "tool_input": {"file_path": str(root / "docs/spec.docx")}}
+    r = subprocess.run([sys.executable, "-I", "-S", "-X", "utf8", str(HERE / "scripts/read.py"), "hook"], env=env,
+                       capture_output=True, text=True, encoding="utf-8", input=json.dumps(event))
+    given = json.loads(r.stdout)["hookSpecificOutput"]["updatedInput"]["file_path"]
+    assert len(before) == 1 and outs() == before and Path(given) in before, (before, given)
+
+
+def test_a_document_that_cannot_be_read_is_named_with_its_reason():
+    root, env = checkout()
+    env["PHRO_READER_CACHE"] = str(Path(env["PHRO_GRAPH_DIR"]).parent / "reader")
+    (root / "docs/broken.docx").write_bytes(b"PK\x03\x04 not a zip")
+    (root / "docs/~$spec.docx").write_bytes(b"lock")
+    code, out = run(root, env, "index")
+    assert "not read\tdocs/broken.docx\tdamaged" in out and "~$" not in out, out
+    code, out = run(root, env, "find", "nothingnamedthis")
+    assert code == 4 and "1 file could not be read" in out, (code, out)
+    docx(root / "docs/broken.docx", "Mended.")
+    assert "not read" not in run(root, env, "index")[1]
+
+
+def test_a_timed_out_document_is_tried_again_after_a_day():
+    graph = module("graph_under_test_retry")
+    root, env = checkout()
+    docx(root / "docs/slow.docx", "Slow.")
+    docx(root / "docs/locked.docx", "Locked.")
+    tried = []
+
+    def convert(root, rel):
+        tried.append(rel)
+        raise graph.Unread("timeout at page 3" if "slow" in rel else "encrypted")
+
+    graph.convert_doc = convert
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        graph.refresh(root, slow=True)[0].close()
+        graph.refresh(root, slow=True)[0].close()
+        assert sorted(tried) == ["docs/locked.docx", "docs/slow.docx"], tried
+        db = graph.connect(root)
+        db.execute("update unread set at=at-90000")
+        db.commit()
+        db.close()
+        graph.refresh(root, slow=True)[0].close()
+        assert sorted(tried)[-1] == "docs/slow.docx" and len(tried) == 3, tried
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
+
+
+def test_a_document_added_in_a_session_is_named_as_waiting():
+    root, env = checkout()
+    run(root, env, "index")
+    docx(root / "docs/new.docx", "Fresh.")
+    code, out = run(root, env, "find", "price")
+    assert code == 0 and "1 document is new or changed and not read yet" in out, out
+    run(root, env, "index")
+    assert "not read yet" not in run(root, env, "find", "price")[1]
+
+
+def test_queries_and_edits_go_on_while_documents_are_converted():
+    graph = module("graph_under_test_slow")
+    root, env = checkout()
+    docx(root / "docs/slow.docx", "Slow.")
+    seen = {}
+
+    def convert(where, rel):
+        (root / "pkg/late.py").write_text("def latecomer():\n    return 1\n", encoding="utf-8")
+        seen["find"] = run(root, env, "find", "latecomer")
+        started = time.monotonic()
+        seen["edit"] = hook(root, env, json.dumps(
+            {"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "w",
+             "tool_input": {"file_path": str(root / "pkg/core.py"), "old_string": "return x * 2"}}))
+        seen["seconds"] = time.monotonic() - started
+        return "# Slow\n\nSlow.\n"
+
+    graph.convert_doc = convert
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        graph.refresh(root, slow=True)[0].close()
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
+    assert seen["find"][1].startswith("pkg/late.py:1  function latecomer") and "busy" not in seen["find"][1], seen
+    assert "pkg/api.py:5" in seen["edit"][1] and seen["seconds"] < 5, seen
+
+
+def test_an_edit_does_not_wait_for_an_index_being_written():
+    import sqlite3
+    root, env = checkout()
+    run(root, env, "index")
+    db = sqlite3.connect(str(next(Path(env["PHRO_GRAPH_DIR"]).glob("*.sqlite"))))
+    db.execute("delete from edges where src=-1")
+    started = time.monotonic()
+    code, out = hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "w",
+                                            "tool_input": {"file_path": str(root / "pkg/core.py"), "old_string": "return x * 2"}}))
+    seconds = time.monotonic() - started
+    db.rollback()
+    assert code == 0 and seconds < 5, (code, out, seconds)
+
+
+def test_a_file_with_an_odd_escape_prints_no_warning():
+    root, env = checkout()
+    (root / "pkg/odd.py").write_text("def odd():\n    return '\\s'\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(GRAPH), "find", "odd", "--root", str(root)],
+                       capture_output=True, text=True, encoding="utf-8", env=env)
+    assert r.stdout.startswith("pkg/odd.py:1  function odd") and r.stderr == "", (r.stdout, r.stderr)
+
+
+def test_an_index_from_before_is_read_again_and_keeps_its_documents_meanwhile():
+    graph = module("graph_under_test_old")
+    root, env = checkout()
+    env["PHRO_READER_CACHE"] = str(Path(env["PHRO_GRAPH_DIR"]).parent / "reader")
+    docx(root / "docs/spec.docx", "The wombat rule holds.")
+    run(root, env, "index")
+    os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
+    try:
+        db = graph.connect(root)
+        db.execute("pragma user_version=0")
+        db.commit()
+        db.close()
+        code, out = run(root, env, "find", "wombat rule")
+        assert out.startswith("docs/spec.docx:") and "1 document is new or changed" in out, out
+    finally:
+        del os.environ["PHRO_GRAPH_DIR"]
