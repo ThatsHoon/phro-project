@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""The record of one thing the creator skill builds, and the two claims it never takes on word.
+"""The record of one thing the creator skill builds, and the three claims it never takes on word: that something was
+tried, that an output changed, and that the result works.
 
   creator.py open <root> <name> --kind ability|fact|structure --problem "<text>" [--ordered "<the owner's words>"]
         start a record and print what earlier records already tried; with only <root> <name>, print that record.
-        --ordered: the owner already decided it is built, so no refutation before building is asked for
+        --ordered: the owner asked for it to exist. Only the owner stops it, and refute-1 attacks the design, not the need
+  creator.py attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>
+        run one attempt that did not get there and keep what it printed; the fact is what could make it work
   creator.py changed <root> <name> --before -- <command>     run the command and keep its output, before a fix
   creator.py changed <root> <name>                           run the same command after the fix: exit 1 when nothing changed
   creator.py done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>
         run the grader on every input: each good one must pass and each bad one must fail
-  creator.py done <root> <name> --not-built "<reason>" --again-when "<fact>"   close it without building; the fact is what would make it worth building
+  creator.py done <root> <name> --not-built "<reason>" --why solved|faded|blocked|stopped --again-when "<fact>"
+        close it without building; the fact is what would make it worth building. blocked: needs 3 attempts on different
+        approaches. stopped: the owner's decision, with their words as the reason, and the only way to close an ordered one
 
 Everything stays in <root>/.phro-project/creator/<name>/, which git ignores: record.json, notes.md with the dead ends (each with
 the month and an `again when:`, or the record does not close), and the
@@ -27,6 +32,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+ATTEMPTS = 3
 NOTES = "# {name}\n\n## Facts\n\nEach with how it was observed.\n\n## Dead ends\n\n"
 MONTH = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}(?!\d)|(?<!\d)20\d\d년 \d{1,2}월")
 AGAIN = re.compile(r"(?:again when|재검토 조건)\s*[:：]\s*\S", re.I)
@@ -78,10 +84,15 @@ def words(text):
 
 def show(folder, record):
     print(f"{record['status'].upper()}\t{record['name']}\t{record['kind']}\t{record['problem']}")
+    if record.get("ordered"):
+        print(f"  ordered by the owner: {record['ordered']}")
     if record.get("reason"):
         print(f"  not built, {record.get('closed', '')[:7]}: {record['reason']} (again when: {record.get('again_when') or 'not recorded, so test it afresh'})")
     for line in dead_ends(folder).splitlines():
         print(f"  dead end: {line}")
+    for t in record.get("attempts", []):
+        last = (t["out"].strip() or t["err"].strip()).splitlines()[-1][:160]
+        print(f"  attempt, {t['at'][:7]}, {t['by']}: {t['approach']} -> exit {t['code']}, {last} (again when: {t['again_when']})")
 
 
 def open_(a):
@@ -119,6 +130,29 @@ def run(command, root, seconds):
         stop(f"TIMEOUT\t{seconds} s\traise --timeout or use a smaller input")
     out, err = (b.decode("utf-8", "replace").replace("\r\n", "\n") for b in (done.stdout, done.stderr))
     return {"code": done.returncode, "out": out, "err": err}
+
+
+def approaches(record):
+    tried = record.get("attempts", [])
+    return min(len({" ".join(sorted(words(t["approach"]))) for t in tried}), len({tuple(t["command"]) for t in tried}))
+
+
+def attempt(a, command):
+    folder = base(a.root) / a.name
+    record = load(folder)
+    if not command:
+        stop("NO COMMAND\tgive it after --: an attempt is something that ran, and reading that it cannot work is not one")
+    for flag, value in (("--approach", a.approach), ("--by", a.by), ("--again-when", a.again_when)):
+        if not (value or "").strip():
+            stop(f"MISSING\t{flag}")
+    result = run(command, a.root, a.timeout)
+    if not result["out"].strip() and not result["err"].strip():
+        stop("SILENT\tthe command prints nothing: print what it got and what was missing")
+    record.setdefault("attempts", []).append({"approach": a.approach, "by": a.by, "again_when": a.again_when, "at": now(), "command": command,
+                                              "code": result["code"], "out": result["out"][-4000:], "err": result["err"][-4000:]})
+    save(folder, record)
+    count = approaches(record)
+    print(f"ATTEMPT\t{count} different of {ATTEMPTS}\texit {result['code']}\tname the next one, on another principle")
 
 
 def changed(a, command):
@@ -187,18 +221,24 @@ def done(a, command):
     bare = bare_dead_ends(folder)
     if bare:
         stop("\n".join(f"BARE DEAD END\t{end}\tadd what was tried with which model or tool, the month as 2026-12, and `again when: <fact>`" for end in bare))
-    first = "ordered" if record.get("ordered") and not a.not_built else verdict(folder, 1)
     if a.not_built:
         if command or a.good or a.bad:
             stop("BOTH GIVEN\t--not-built takes no grader")
         if not (a.again_when or "").strip():
             stop("NO CONDITION\tgive --again-when, the fact that would make it worth building")
-        record.update(status="not built", reason=a.not_built, again_when=a.again_when, closed=now(), refuted=[first])
+        if not a.why:
+            stop("NO KIND\tgive --why solved, faded, blocked or stopped")
+        if record.get("ordered") and a.why != "stopped":
+            stop(f"ORDERED\t{record['ordered']}\tonly the owner stops it: go on with the next approach, or show them what was tried and close with --why stopped and their words")
+        if a.why == "blocked" and approaches(record) < ATTEMPTS:
+            stop(f"NOT YET\t{approaches(record)} of {ATTEMPTS} different attempts\trun the next one with `attempt`, on another principle; what a source says cannot be done is not an attempt")
+        first = "owner" if a.why == "stopped" else verdict(folder, 1)
+        record.update(status="not built", why=a.why, reason=a.not_built, again_when=a.again_when, closed=now(), refuted=[first])
         save(folder, record)
         return print(f"NOT BUILT\t{a.name}\t{a.not_built}")
     if not a.good or not a.bad or not any("{input}" in part for part in command):
         stop("GRADER MISSING\tgive --good, --bad and, after --, a grader command with {input} in it")
-    second = verdict(folder, 2)
+    first, second = verdict(folder, 1), verdict(folder, 2)
     inputs = [(kind, (Path(a.root) / p).resolve()) for kind, given in (("good", a.good), ("bad", a.bad)) for p in given]
     for _, path in inputs:
         if not path.exists():
@@ -233,7 +273,7 @@ def main():
         given, command = given[:at], given[at + 1:]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subs = parser.add_subparsers(dest="do", required=True)
-    for name in ("open", "changed", "done"):
+    for name in ("open", "attempt", "changed", "done"):
         p = subs.add_parser(name)
         p.add_argument("root")
         p.add_argument("name")
@@ -243,13 +283,18 @@ def main():
             p.add_argument("--ordered")
         else:
             p.add_argument("--timeout", type=int, default=600)
+        if name == "attempt":
+            p.add_argument("--approach")
+            p.add_argument("--by")
+        if name in ("attempt", "done"):
+            p.add_argument("--again-when")
         if name == "changed":
             p.add_argument("--before", action="store_true")
         if name == "done":
             p.add_argument("--good", nargs="+", default=[])
             p.add_argument("--bad", nargs="+", default=[])
             p.add_argument("--not-built")
-            p.add_argument("--again-when")
+            p.add_argument("--why", choices=("solved", "faded", "blocked", "stopped"))
     a = parser.parse_args(given)
     if not Path(a.root).is_dir():
         stop(f"NOT FOUND\t{a.root}\tgive the project root")
@@ -258,7 +303,7 @@ def main():
     if a.do == "open":
         open_(a)
     else:
-        (changed if a.do == "changed" else done)(a, command)
+        {"attempt": attempt, "changed": changed, "done": done}[a.do](a, command)
 
 
 if __name__ == "__main__":

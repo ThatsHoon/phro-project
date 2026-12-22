@@ -14,11 +14,11 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- Four skill descriptions in the listing, `creator`, `grill`, `show` and `update`, about 1,590 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
+- Five skill descriptions in the listing, `creator`, `grill`, `search`, `show` and `update`, about 2,310 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
 - What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the live goals by id and title (up to 25, about 300 bytes of instructions plus a line each), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear, compaction and fork. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's conversation but not its id, and its start event names neither the parent nor what the parent was shown, so a fork gets the current index and the queue rule with its own id, and none of the lean, graph and fetch texts it already holds. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - A script that a hook starts runs on whatever Python is on the PATH, where no package can be counted on, so it imports none; work that needs one runs in a venv of its own, as the graph and the pdf engine do. This says what is installed, not what is preferred: a library is chosen on what the task is judged on.
-- `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn (a prompt runs `lean`, `compass` and `queue`) and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
+- `hook.py` runs the hooks of the modules it is given in turn, in one process, and prints what each prints; one that fails ends alone. A session start runs three of them side by side, `compass`, `lean` and `queue graph read`; a fork runs `compass` and `queue`; a prompt runs one, `lean compass queue`. Claude Code puts a hook command's output into the session only up to 10,000 characters: a longer one goes to a file and the session gets its first 2,000 or so. The limit is per command, so the start text is split, and `tests/test_hook.py` fills every part to its limit and fails when one command passes it. Three processes start as fast as one: 0.90 s against 1.02 s, median of 7 on this repository, 2026-12-22.
 - The graph's part of session start, `graph.py hook`, in a git checkout, or a plain project folder already indexed with code or documents: one standing rule, about 115 tokens with the path of this repository (the script's path is part of it), and a background refresh of the graph. Nothing else from the graph enters the context until the model runs `find` or `impact`, with one exception: a `PreToolUse` hook on Edit names, once a session per symbol, up to 6 places that use the function, method or class about to change and up to 3 document sections that name it, and on a document edit, the paths the new text names that are not on disk; an edit with nothing to report adds nothing. See [Code graph](#code-graph).
 
 ## Skeleton
@@ -29,7 +29,9 @@ phro-project/
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
   agents/refuter.md            tries to overturn a conclusion from the raw data, for creator
-  hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
+  agents/web-gatherer.md, verifier.md, local-reader.md, repo-reader.md   the search skill's readers: web tools or local files, never both
+  hooks/hooks.json             session start, subagent start, every prompt, and before Read, Edit and web calls
+  hooks/egress.sh, egress.py   blocks a web search or fetch that holds a private term; no list, no Python
   skills/
     creator/SKILL.md            building what a smarter model would not have: refute, take apart, grade, connect
       references/place.md      where a skill, rule, hook or MCP server goes, its joins, and making it fire
@@ -43,6 +45,7 @@ phro-project/
       references/mcp.md        building an MCP server and its tests
       references/quality.md    writing a skill's contract and quality cases
     grill/SKILL.md             a design interview, one round of the decision tree at a time
+    search/SKILL.md            research: intake, then one of seven modes; references/ holds each mode and the style rules
     lean/SKILL.md              the always-on working style the hooks inject, typed only
     init/SKILL.md              the project's copy, its decision queue and the queue panel, once per project
     inbox/SKILL.md             the owner's waiting decisions, one at a time
@@ -63,7 +66,7 @@ phro-project/
     goals.py                   goal ids in docs/core/goals.md: parsing, the list, and what changed since a session last saw them
     project_root.py            the project of a session opened in a subfolder or a worktree
     graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
-    hook.py                    runs every module's hook of an event in one process: one Python start per session start and per prompt
+    hook.py                    runs the hooks of the modules it is given in one process: three at a session start, one per prompt
     requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
     restructure.py             map, ledger, plan, apply, verify and undo of a move
     modularize.py              imports, copytest and contracts of portable modules
@@ -71,6 +74,7 @@ phro-project/
     lean.py                    injects the lean rules; stats with and without them
     agents.py                  the tools a subagent type may call, so subagent hooks inject only what it can use
     once.py                    what a hook already said to a session, so a resume does not repeat it
+    search/                    the search skill's eleven scripts: fetch, indexes, chain, report, locate, prose, watch, repos, pulse, models, check
     read.py, reader/           the document reader: a Read hook converts office, pdf and hwp files to Markdown; fetch for the web
   docs/
     reference.md               this file
@@ -92,6 +96,7 @@ phro-project/
     test_compass.py            seeded-defect test of compass.py
     test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hooks
     test_restructure.py        a small real project moved end to end, then compass and the reconstruction rules together
+    test_search_*.py           the search skill's scripts, texts, agents and guard; search_fix.py loads them
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
   evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
 ```
@@ -125,16 +130,17 @@ reconstruction -> freeze -> unit ledger and agent baseline, your yes -> target, 
 
 Say what does not work or what you wish were possible: "nothing opens this file format, take it apart", "find what keeps blocking our sessions and fix it for good", or, for the plugin itself, "make this method a skill and call it after every design draft".
 
-creator checks that the problem is real, recent and not already solved, has the `refuter` agent try to overturn the conclusion from the raw data, and asks you one round: build, join or stop, how large, and in what form. For a build it writes three designs on different principles, takes apart what it does not know, makes the grader before the work, and has the refuter try again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
+When you ask for something to be made, that is an order: only you stop it, and the amount of work is no reason to make less. creator finds the strongest tool on each axis the job needs, takes apart how each does it, joins those into one design, and follows every problem the join brings in until none breaks the real case, building its own engine where an outside tool's limit would become yours. The `refuter` agent looks for where the design breaks. When you have not ordered it, creator first checks that the problem is real, recent and not already solved, has the refuter try to overturn that, and asks you one round: build, join or stop. Either way the grader is made before the work, and the refuter tries again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
 
-`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes two claims from no one:
+`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes three claims from no one:
 
 | Command | What it does |
 |---|---|
-| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you already decided it is built |
+| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you asked for it to exist |
+| `attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>` | Runs one attempt that did not get there and keeps what it printed. What a source says cannot be done has no command, so it is not an attempt |
 | `changed <root> <name> --before -- <command>`, then `changed <root> <name>` | Runs the same command before and after a fix; exits 1 when the output is the same, and refuses a command whose output varies by itself |
 | `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED |
-| `done <root> <name> --not-built "<reason>" --again-when "<fact>"` | Closes it without building, after the first refutation. Either way of closing refuses while a dead end lacks its month or its `again when:` |
+| `done <root> <name> --not-built "<reason>" --why solved\|faded\|blocked\|stopped --again-when "<fact>"` | Closes it without building, after the first refutation. `blocked` needs three attempts on different approaches. What you ordered closes only as `stopped`, with your words. Either way of closing refuses while a dead end lacks its month or its `again when:` |
 
 It cannot stop a session that never calls it, and the refuter's file is trusted as written.
 
@@ -222,7 +228,7 @@ Detection machinery is not stacked in advance. Measure per skill, and move a ski
 1. Init: list what already owns each kind of fact in memory, READMEs, registries and ledgers, propose at most 8 areas, wait for a yes. The final goal comes only from the user's words. Documents link to an existing owner instead of copying it, and hold what cannot be found by looking.
 2. Every session and fork receives the index from the hook, with how long ago the documents were reviewed and how long ago changes were checked. A session opened in a subfolder or a git worktree receives the main checkout's documents, with their path, so goals do not depend on where a session was opened or on what its branch holds; a worktree's own copy is used only when the main checkout has none. A folder inside the project that is a repository of its own counts as another project and gets nothing. The hook also says that the user outranks the documents, and that on a fact about the code the code wins and the mismatch gets reported. They read the same files, so a fork's work reaches later sessions through them.
 3. Goals have ids, so a change reaches every session and work can name what it serves. `- [G12] title: detail` is live, `[G12 x]` is dropped, and an id the file no longer holds is done. At session start the hook lists the live ids with their titles, read from `goals.md` itself, so the index holds no second copy that can fall behind. On every prompt it compares `goals.md` with what this session last saw (kept in `<config>/phro-project/seen/<session>.goals`) and sends only the goals that were added, reworded, dropped or reached, each once; nothing changed, nothing sent. A session that works for hours without a prompt hears a change only at its next prompt or compaction. `lint` gives a missing id its number and refuses a repeated or reused one and two live goals with one title. It also holds a session to its goals: a live goal dropped, or a figure in one changed, needs the user's words quoted under it, and a reached one (`[G12 done]`) needs a `proof:` line. Whether a quote or a proof is genuine it cannot check, nor a goal made easier in words alone. A project whose `goals.md` has no ids gets none of this until its next refresh, where `lint` asks for them.
-   What is off the table comes in two kinds. The user's decision carries their words, and only they open it again. An attempt that failed carries `tried:` (what, with which model or tool, the month) and `reopen:` (the fact that would change the result), and forbids nothing: the hook sends both kinds with their conditions, and asks for a new proposal when one holds. Measured 2026-12-22 on one case, 6 runs each: with the bare name of an old attempt in the index, or a reason that ends in "when the user reopens it", 0 of 6 sessions proposed the best next step; with its conditions, 6 of 6.
+   What is off the table comes in two kinds. The user's decision carries their words, and only they open it again. An attempt that failed carries `tried:` (what, with which model or tool, the month) and `reopen:` (the fact that would change the result), and forbids nothing: the hook sends both kinds with their conditions, and asks for a new proposal when one holds. It names up to 8 of each kind and adds their conditions while the list stays under 2,400 characters; past that it says how many are left out and to read `goals.md`. Measured 2026-12-22 on one case, 6 runs each: with the bare name of an old attempt in the index, or a reason that ends in "when the user reopens it", 0 of 6 sessions proposed the best next step; with its conditions, 6 of 6.
 4. Refresh runs once a day as one scheduled session, set up only after you agree. `status` finds documents whose sources changed, and lists what changed outside every source: a count per folder, and the documents by name. With neither it stops without further work. It opens up to 10 of those documents, moves what must survive into the core documents, and may add a new area document on its own, up to 8 areas, saying so in its report. It records when it looked, and `stamp` uses that time, so a file saved during a refresh stays stale for the next one. The hook warns when nothing has looked for longer than `refresh_days` plus one day, not merely when a quiet project had nothing to change.
 5. A refresh changes only what is no longer true. It cannot edit the final goal: `lint` flags that as `goal-changed`, and only `stamp --accept-goal` after you say so clears it.
 6. `lint` must pass before `stamp`. It flags AI marks and tells, a path called closed outside `goals.md` with no goal id, a session's rule with no condition that ends it, change history, dates, overlong documents, dead paths, unlisted documents, source patterns that match no file and hidden text in the index. A `>` quote is the user's own words, so it is never flagged for wording.

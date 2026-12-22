@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One process for every hook of an event.
+"""One process for several modules' hooks of an event.
 
   hook.py <module>...   run `<module>.py hook` of this folder for each name, in order, on the event read from standard input
 

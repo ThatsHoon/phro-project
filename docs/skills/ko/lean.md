@@ -175,7 +175,7 @@ benchmark도 lean을 바꿨다. 문구를 바꾼 answer-first 규칙이 grader�
 
 제안된 다음 케이스([benchmark-design.md](../../benchmark-design.md), "Gaps"): arm이 보지 못하는 held-out 테스트로 채점하는 작업 5개에, 알려진 가장 작은 수정 대비 diff 크기와 건드린 파일 수를 더한다. API 가격으로 약 $25이며, 실행하지 않았다.
 
-history.md의 세션 시작 1.08 s에서 0.37 s로의 개선은 plugin의 모든 hook을 한 프로세스에서 실행해서 얻은 것이며, lean에 한정된 것이 아니다.
+history.md의 세션 시작 1.08 s에서 0.37 s로의 개선은 plugin의 모든 hook을 한 프로세스에서 실행해서 얻은 것이며, lean에 한정된 것이 아니다. 0.44.1부터는 한 명령의 출력이 Claude Code의 10,000자 한도를 넘지 않도록 세션 시작에 세 프로세스를 띄운다.
 
 ## 출처
 

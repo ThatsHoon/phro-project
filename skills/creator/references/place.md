@@ -13,8 +13,8 @@ Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`. 
 
 | Row | When | Why here |
 |---|---|---|
-| Don't build | The platform or an installed skill already does it and fires when it should | No upkeep |
-| Install | Someone built it, and it passes step 3 | Their upkeep, not yours |
+| Don't build | The platform or an installed skill already does the whole case and fires when it should | No upkeep |
+| Install | Someone built it, it passes step 3, and its limits do not become the result's (SKILL.md step 7) | Their upkeep, not yours |
 | Extend a part | An existing skill's job, reached by its existing triggers | No new listing cost, no new overlap |
 | Standing rule | "When X, do Y", where the model can see X: a draft finished, a file type met, a kind of task | One line, delivered to every session of this project |
 | Script | Deterministic steps, with the same output every time | The model calls it instead of reasoning through it |

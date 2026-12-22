@@ -5,25 +5,29 @@ description: Builds a capability a smarter model still would not have, such as a
 
 # creator
 
-Output: something that does what could not be done without it, proven by a grader that also fails when it is broken. Not building is an equal result when that is what the evidence says. A question about where something belongs gets a few lines.
+Output: something that does what could not be done without it, proven by a grader that also fails when it is broken.
 
-Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/creator.py`, whose docstring gives `open`, `changed` and `done`. Placing, joining and measuring a skill, rule, hook, MCP server or scheduled run is `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/place.md`; a request only to measure existing skills goes straight there, to its step 11, and a repeated mistake to its step 5.
+**Ordered or found.** A request to make something is an order: the goal is that it exists, and only the user stops it. `creator.py open --ordered` with their words. A problem you found yourself, or a question whether to build, is not ordered: there, not building is an equal result when the evidence says so. A question about where something belongs gets a few lines.
+
+**Work is not a cost.** You write code fast, so the amount of it, a format nobody here reads yet, or an engine to build from nothing is never a reason to pick less, to shrink the goal or to stop. What counts against a design is what its user will pay: a wrong answer, time and tokens per use, a process that must keep running, something that must be installed, data that leaves the machine. Money and tokens spent on building are told to the user as a number, not used as a reason to do less.
+
+Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/creator.py`, whose docstring gives `open`, `attempt`, `changed` and `done`. Placing, joining and measuring a skill, rule, hook, MCP server or scheduled run is `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/place.md`; a request only to measure existing skills goes straight there, to its step 11, and a repeated mistake to its step 5.
 
 ## Size
 
 | Size | When | Steps |
 |---|---|---|
-| Small | No new file: a setting, one rule, a fix in a script that exists | 1, 2, 8 |
-| Medium | One new script, skill, rule file or hook | 1 to 4, 7 to 9, and 5 and 6 for whatever is unknown |
-| Large | A new engine | All |
+| Small | No new file: a setting, one rule, a fix in a script that exists | 1, 2, 9 |
+| Medium | One new script, skill, rule file or hook | 1 to 4, 8 to 10, and 5 to 7 for whatever is unknown |
+| Large | A new engine, or something better than the best tools there are | All |
 
-Propose the size at step 4's question; the user sets it. A step that would not change what gets built is skipped, and named as skipped.
+Propose the size at step 4's question, or at step 8's when ordered; the user sets it. A step that would not change what gets built is skipped, and named as skipped.
 
 ## Steps
 
-1. **Problem.** One real case of it, with its date: from the user, from what they wish were possible, or from `walls.py scan <root>`, which ranks where this project's sessions keep hitting a wall. Check that it still happens: a problem already fading is not built for. No case, no build. For medium and large, `creator.py open`, and read what it prints about earlier attempts.
-2. **What exists.** Try the platform's own feature, the installed tools and the project's code on that case, by place.md steps 2 and 3. Reading that a tool could do it is not trying it. Joining what exists is a full answer. When an engine here already handles this kind of thing, such as the document reader for any file format, the new ability goes into it, never into a second engine beside it.
-3. **Kind.** It decides how the need is proven:
+1. **Problem.** One real case of it, with its date: from the user, from what they wish were possible, or from `walls.py scan <root>`, which ranks where this project's sessions keep hitting a wall. Not ordered: check that it still happens, and without a case do not build. Ordered: the case is a real job the user would give the finished thing. For medium and large, `creator.py open`, and read what it prints about earlier attempts.
+2. **What exists.** Try the platform's own feature, the installed tools and the project's code on that case, by place.md steps 2 and 3. Reading that a tool could do it is not trying it, and reading that something cannot be done is not finding it out. Joining what exists is a full answer when it does the whole case. When an engine here already handles this kind of thing, such as the document reader for any file format, the new ability goes into it, never into a second engine beside it.
+3. **Kind.** It decides how the need is proven, and for an ordered build how the result is:
 
 | Kind | Example | Proof that it is needed |
 |---|---|---|
@@ -31,15 +35,20 @@ Propose the size at step 4's question; the user sets it. A step that would not c
 | fact | A setting that does the opposite of its name | The original program's own output shows it. Build what applies and checks the fact, not a note that states it |
 | structure | State between sessions, sharing, enforcing | The platform and existing tools were tried and do not cover it |
 
-   Signing in, terms, payment and copy protection are the user's: hand them over at once. A skill that only instructs is built when the user asks for it or it holds this project's own facts; when its steps must run in order, a script runs them.
-4. **Refute, then ask.** Spawn `<this plugin>:refuter`, stage 1, with the conclusion, where the raw data is and `refute-1.md` in the record's folder; no reasoning of yours. When the owner has already ordered it built, open the record with `--ordered` and their words, and skip to step 5. Check its strongest attack yourself in the raw data, and change the conclusion where it holds. Then ask the user one round, grill style, each with your recommendation: build, only join, or stop; the size; and whether a script or skill is enough or it needs a plugin of its own.
-5. **Widen.** At least three designs that work on different principles, one borrowed from another field and one from what was taken apart in step 6. Variations of what exists count as one. Judge them on the real case by what they make possible, never by how much code they take.
-6. **Take apart.** See below. Research who solved it, or something like it, best (`phro-search:search` if installed), and learn how from the inside.
-7. **Grader before the build.** Inputs with known answers and a pass mark. The best answers are the original program's own output: look for published pairs of an input and what it made from it. Split them by a hash of the name, build on one half, and open the other only to score. It prints `PASS` or `FAIL` last and must fail on broken input. Tell the user what will be built, the cost, the pass mark and what would make you stop, and wait for a yes.
-8. **Build and connect.** Put it where the model already passes: a hook, a command it runs anyway, a file it reads. If it only works when someone remembers it, it is not connected. Follow place.md steps 4 to 8, and 9 to 12 for a skill; anything with several steps or a side effect also follows `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/build.md`. What no engine here covers and several projects need gets its own repository.
-9. **Refute and close.** Spawn the refuter, stage 2, with the grader, the facts with their evidence, the output before and after, and `refute-2.md`. Fix what holds, then `creator.py done`, which runs the grader itself; `--not-built` with `--again-when` closes the other way.
+   When it is ordered and the proof comes out against it, tell the user in one line and go on. Signing in, terms, payment and copy protection are the user's: hand them over at once. A skill that only instructs is built when the user asks for it or it holds this project's own facts; when its steps must run in order, a script runs them.
+4. **Refute the need, then ask.** Skipped when ordered. Spawn `<this plugin>:refuter`, stage 1, with the conclusion, where the raw data is and `refute-1.md` in the record's folder; no reasoning of yours. Check its strongest attack yourself in the raw data, and change the conclusion where it holds. Then ask the user one round, grill style, each with your recommendation: build, only join, or stop; the size; and whether a script or skill is enough or it needs a plugin of its own.
+5. **Take apart the strongest.** List the axes the case needs, such as reading code, reading documents, speed, staying current. For each axis find who is best at it (`phro-project:search`) and learn how from the inside, by Taking apart below. Different axes usually have different winners. Write it as a table in `notes.md`:
 
-At each step ask yourself: is this the best way or only the first; am I claiming more than I saw; is this step earning its cost? The refuter tests your answers.
+| Axis | Strongest | How it does it, from its source or output | What it drags in | Its limit, and whether you saw it or read it |
+|---|---|---|---|---|
+
+6. **Design.** At least three that work on different principles, variations counting as one. One joins the strongest mechanism of every axis into a single thing and leaves behind what each drags in. One is borrowed from another field. Something that exists nowhere yet is a normal result here. Judge them on the real case by what they make possible.
+7. **Follow what the design brings.** Joining makes new problems. List them: a process that must stay up, an install, state that goes stale, a format it cannot read, a core function that lives in someone else's tool. Each one goes back to step 5 as its own small problem, and the design changes until none of them breaks the case. When a core function hangs on an outside tool whose limits would become yours, design your own engine for it too, built from what the best engines do inside, and compare the two on the case; keep the outside tool only where it wins. Write each round in `notes.md`: the problem, what was tried, what changed. For an ordered build, now spawn the refuter, stage 1, with the design as the conclusion: it looks for where the design breaks, and what breaks goes round again.
+8. **Grader before the build.** Inputs with known answers and a pass mark, which includes beating the strongest tool on each axis when the user asked for better. The best answers are the original program's own output: look for published pairs of an input and what it made from it. Split them by a hash of the name, build on one half, and open the other only to score. It prints `PASS` or `FAIL` last and must fail on broken input. Tell the user what will be built, the axis table with what was taken from each tool and what was left behind and why, the cost, the pass mark and which parts are not yet known to work, and wait for a yes.
+9. **Build and connect.** Start with the part least known to work. Put it where the model already passes: a hook, a command it runs anyway, a file it reads. If it only works when someone remembers it, it is not connected. Follow place.md steps 4 to 8, and 9 to 12 for a skill; anything with several steps or a side effect also follows `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/build.md`. What no engine here covers and several projects need gets its own repository. A problem that appears while building goes to step 7, never into a smaller goal.
+10. **Refute and close.** Spawn the refuter, stage 2, with the grader, the facts with their evidence, the output before and after, and `refute-2.md`. Fix what holds, then `creator.py done`, which runs the grader itself. `--not-built` closes the other way, with `--why` and `--again-when`: `blocked` needs three recorded attempts, and an ordered one closes only as `stopped`, on the user's words.
+
+At each step ask yourself: is this the best way or only the first; am I claiming more than I saw; which limit here did I only read about? The refuter tests your answers.
 
 ## Taking apart
 
@@ -48,11 +57,12 @@ At each step ask yourself: is this the best way or only the first; am I claiming
 1. Public source. 2. The official specification. 3. The package, unpacked. 4. The original, run on inputs you vary one at a time. 5. The binary, with `rea:reverse-engineer-anything` if installed.
 
 - A fact counts when the original program's own output shows it. Seen only in a stand-in, it is written down as that.
+- A limit in a paper, a document or an issue is what someone met with their method on that date. It says where to look, and what to try differently; it never ends the search.
 - Test your belief before blaming the tool. A fix counts only when the output changed: `creator.py changed --before`, fix, `creator.py changed`.
-- "Impossible" needs three attempts on different principles, what each printed, and what would unlock it. Until then it is "not yet", and the next attempt is named. Never settle for less without saying so.
+- "Impossible" needs three attempts on different principles, each run through `creator.py attempt`, which keeps what it printed, and what would unlock it. Until then it is "not yet", and the next attempt is named. Never settle for less without saying so.
 - Each dead end goes under `## Dead ends` in the record's `notes.md` the moment it is one: what was run and what it printed, with which model or tool, the month, and `again when: <fact>`, since a later model or method may get through. An earlier record's dead end forbids nothing.
 - MIT, BSD, Apache and MPL code may be ported with its notice. From GPL code and closed products take only how it works. Installing anything is place.md step 3.
 
 ## Report
 
-In the user's language: what is possible now that was not, on the real case, with the command and its output; what each refutation changed; what the thing costs per use and what it saves; what was seen only in a stand-in; what was not checked. Record what was decided and measured in the copy's `docs/design-history.md`.
+In the user's language: what is possible now that was not, on the real case, with the command and its output; what each refutation changed; what was joined from where, and what was built here because an outside tool's limit was in the way; what the thing costs per use and what it saves; what was seen only in a stand-in; what was not checked. Record what was decided and measured in the copy's `docs/design-history.md`.

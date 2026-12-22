@@ -1,4 +1,5 @@
-"""hook.py: one process runs every module's hook of an event and prints what the separate processes printed."""
+"""hook.py: one process runs several modules' hooks of an event and prints what the separate processes printed.
+hooks.json: no single command prints more than Claude Code puts into a session."""
 import json
 import os
 import shutil
@@ -10,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 START = ["compass", "lean", "queue", "graph", "read"]
 FORK = ["compass", "queue"]
+OUTPUT_CHARS = 10_000
 PROMPT = ["lean", "compass", "queue"]
 
 
@@ -65,13 +67,58 @@ def test_one_module_failing_does_not_stop_the_rest():
     assert out.returncode == 0 and b"PHRO-LEAN ON" in out.stdout, out.stderr
 
 
-def test_the_plugin_starts_one_process_for_a_session_and_one_for_a_prompt():
-    hooks = json.loads((HERE / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
+def commands(event, source=None):
+    groups = json.loads((HERE / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"][event]
+    return [h for g in groups if source is None or source in g["matcher"].split("|") for h in g["hooks"]]
+
+
+def test_the_plugin_runs_every_module_once_per_event():
     run = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py" '
-    for event, matcher, modules, timeout in (("SessionStart", "startup|resume|clear|compact", START, 30), ("SessionStart", "fork", FORK, 30),
-                                             ("UserPromptSubmit", None, PROMPT, 15)):
-        groups = [g for g in hooks[event] if g.get("matcher") == matcher]
-        assert [g["hooks"] for g in groups] == [[{"type": "command", "command": run + " ".join(modules), "timeout": timeout}]], (event, matcher, groups)
+    for event, source, modules, timeout in (("SessionStart", "startup", START, 30), ("SessionStart", "fork", FORK, 30), ("UserPromptSubmit", None, PROMPT, 15)):
+        found = commands(event, source)
+        assert all(h["command"].startswith(run) and h["timeout"] == timeout for h in found), found
+        assert [name for h in found for name in h["command"][len(run):].split()] == modules, (event, source, found)
+
+
+def fill(project, env, sid):
+    """Every part of the start text at its limit: a long index, open and closed goals with full notes, old reviews, decided and paused tickets."""
+    core = project / "docs/core"
+    (core / "structure.md").write_text("# Structure\n", encoding="utf-8")
+    (core / "README.md").write_text("# Core\n\n- Draft first. (session: skipped twice; drop when: a hook checks it)\n" + "- a line of the index\n" * 200, encoding="utf-8")
+    (core / "core.json").write_text(json.dumps({"reviewed": {"goals.md": 1}, "drift": "d" * 200, "goal_next": 90}), encoding="utf-8")
+    lines = ["# Goals", "", "## Final goal", "", "Ship it.", "", "## Goals", ""] + [f"- [G{n}] {'g' * 58}: detail" for n in range(1, 31)]
+    for first, notes in ((31, ["> no", "reopen: " + "r" * 130]), (46, ["tried: " + "t" * 130, "reopen: " + "r" * 130]), (61, ["unconfirmed: " + "u" * 130, "reopen: " + "r" * 130])):
+        for n in range(first, first + 15):
+            lines += [f"- [G{n} x] {'x' * 58}: detail", *(f"  {note}" for note in notes)]
+    (core / "goals.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    board = next(project.rglob("board.json"))
+    rows = [{"id": f"T-{n:04d}", "title": "p" * 80, "status": "paused", "session": "other"} for n in range(5)]
+    rows += [{"id": f"T-{n:04d}", "title": "r" * 80, "status": "ready", "session": sid, "goal": "G31"} for n in range(10, 30)]
+    board.write_text(json.dumps({**json.loads(board.read_text(encoding="utf-8")), "tickets": rows}), encoding="utf-8")
+
+
+def test_no_command_prints_more_than_a_session_is_given():
+    base, project, env = world()
+    (project / "sub").mkdir()
+    said = {}
+    for number, (event, source) in enumerate([("SessionStart", s) for s in ("startup", "resume", "clear", "compact", "fork")] + [("UserPromptSubmit", None)]):
+        sid = f"55555555-5555-4555-8555-{number:012d}"
+        given = {"hook_event_name": event, "source": source, "session_id": sid, "cwd": str(project), "prompt": "go"}
+        if event == "UserPromptSubmit":
+            (project / "docs/core/goals.md").write_text("# Goals\n\n## Final goal\n\nShip it.\n\n## Goals\n\n- [G1] one\n", encoding="utf-8")
+            python("hook.py", "compass", event={**given, "hook_event_name": "SessionStart", "source": "startup"}, env=env)
+        fill(project, env, sid)
+        for h in commands(event, source):
+            modules = h["command"].rsplit('" ', 1)[1]
+            opened_in = {"CLAUDE_PROJECT_DIR": str(project / "sub")} if modules == "compass" else {}
+            said[event, source, modules] = python("hook.py", *modules.split(), event=given, env={**env, **opened_in}).stdout.decode("utf-8")
+    sizes = {key: len(text) for key, text in said.items()}
+    assert max(sizes.values()) <= OUTPUT_CHARS, sizes
+    whole = "".join(text for (_, source, _), text in said.items() if source == "compact")
+    for part in ("This index is over its limit", "- G38 ", "- G53 ", "- G68 ", "is left out here for", "Last drift report", "A compaction just finished",
+                 "PHRO-LEAN ON", "was decided for you", "document graph", "opened in another folder"):
+        assert part in whole, part
+    assert "G2" in said["UserPromptSubmit", None, " ".join(PROMPT)], "the prompt hook told the changed goals"
 
 
 def test_every_way_a_session_starts_runs_one_group():
