@@ -66,6 +66,9 @@ phro-project/
     hook.py                    runs the hooks of the modules it is given in one process: three at a session start, one per prompt
     requirements-graph.txt     tree-sitter and six grammars, pinned with hashes, for graph.py setup
     restructure.py             map, ledger, plan, apply, verify and undo of a move
+    outside.py                 carries a finished move into the plugin copy, memory and scheduled tasks, after the merge
+    limits.py                  every line that can hold an agent back, and whether each has a verdict
+    places.py                  where a project's agent context lives outside its folder
     modularize.py              imports, copytest and contracts of portable modules
     queue.py                   the decision queue: tickets, board, trail, pause, the board page server and its hook
     lean.py                    injects the lean rules; stats with and without them
@@ -92,6 +95,7 @@ phro-project/
     test_compass.py            seeded-defect test of compass.py
     test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hooks
     test_restructure.py        a small real project moved end to end, then compass and the reconstruction rules together
+    test_outside.py            a move carried to a made-up plugin copy, memory and task, and every limit judged
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
   evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
 ```
@@ -118,7 +122,7 @@ The graph answers structure questions such as what breaks if a part is removed. 
 ```
 creator -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
 compass init -> sessions start from docs/core -> scheduled refresh -> report drift
-reconstruction -> freeze -> unit ledger and agent baseline, your yes -> target, your yes -> phased moves with gates -> every unit checked -> documents and goals -> agent context audit -> code graph -> agent tasks again
+reconstruction -> freeze -> unit ledger and agent baseline, your yes -> limits and AI tools judged -> target, your yes -> phased moves with gates -> every unit checked -> documents and goals -> your merge -> plugin copy, memory and tasks follow -> code graph -> agent tasks again
 ```
 
 ### 1. Building a capability: `creator`
@@ -237,13 +241,14 @@ Session transcripts are never a source for these documents, since they can hold 
 Fires only when you type it, and always on the whole project root. Long projects drift, so run it every so often. Nothing moves without your yes on the ledger and on the target.
 
 1. Freeze what writes to the project, and run compass init first where `docs/core` is missing. Work happens on a branch in a worktree with the untracked data linked in, one commit per phase; a root that is no repository keeps each inner repository's own history. `progress.md` records every step, so a compaction resumes where it stopped. Merging and pushing stay yours; each finished group is offered for merge.
-2. Unit ledger: every unit the project has (feature, model, service, tool, shared format) with its entry points, contracts, tests and checks, plus untracked data, outside references and the agent context (instruction files, `.claude/`, `docs/core`, the memory folder, hook text), in `docs/core/units.json`. `restructure.py ledger` must report every file claimed, every pattern matching, every listed contract, test and outside context path present, and no test file, main or agent instruction file left out. The ledger comes with an estimate of the run's phases, hours and rounds. Then the baseline: every test and check run twice, outputs and collected counts saved, flaky ones marked, untested units pinned, and 5 real tasks from recent work answered by fresh subagents with only the usual context, their right answers, tool calls and tokens recorded. You confirm the ledger before anything else.
+2. Unit ledger: every unit the project has (feature, model, service, tool, shared format) with its entry points, contracts, tests and checks, plus untracked data, outside references and the agent context (instruction files, `.claude/`, `docs/core`, the memory folder, the plugin copy, scheduled tasks, hook text), in `docs/core/units.json`. `restructure.py ledger` must report every file claimed, every pattern matching, every listed contract, test and outside context path present, and no test file, main, agent instruction file, plugin copy, memory folder or scheduled task of this project left out. The ledger comes with an estimate of the run's phases, hours and rounds. Then the baseline: every test and check run twice, outputs and collected counts saved, flaky ones marked, untested units pinned, and 5 real tasks from recent work answered by fresh subagents with only the usual context, their right answers, tool calls and tokens recorded. You confirm the ledger before anything else.
+   Then, before the target, the limits and the tools: `limits.py` lists every line that closes, bans, caps or asks, and each gets a verdict by whose it is. Yours stay until you change them, a session's become attempts or go, and one of unknown origin is put to you. `tools.py` and `walls.py` measure the AI tools and where work gets stuck; what to turn off or merge is proposed with the target.
 3. Target, designed as if the repository were new and for this project's domain and direction: no folder name is fixed in advance, and the role folders (shared formats, tools, documents, superseded code, outside code) are named for the project, avoiding names its tools own. One module per unit with its code, contract files, tests, requirements and README; groups by domain or product; one-way dependencies; outside code kept apart and exempt. A senior developer grasps the map in 30 minutes: at most 10 domain folders and 14 top-level folders in all, every module root within 3 levels (a language's own layout inside a module is not counted), at most 12 modules a group, product names at group and module level, one module skeleton. Every ledger unit has a line in it.
 4. Move in phases, a group at a time, with `plan`, `apply`, `verify`. Each phase passes `verify`, `ledger`, isolation per language (Python by `modularize.py imports` and `copytest`; others by building and testing the module alone, and `forbid` patterns; none is reported as unchecked) and the whole suite against the baseline before its commit. Comments come out in a phase of their own.
 5. Every unit at the end: entry points start, `modularize.py contracts` reads OK, tests and checks match or beat the baseline.
 6. Documents in three layers: `docs/core/structure.md` (at most 80 lines, the compass limit), a README per group (80) and per module (60, the same headings everywhere); `units.json` is the full machine list behind them. Cold read: a fresh subagent given only the tree to module roots and these documents must place 12 random units, at least one per group, and answer three newcomer questions; a miss is fixed in the names or documents, then asked again, at most three rounds before it goes to you.
 7. No code comments: what a comment said moves to the module README, `docs/core` or the queue. `docs/core/structure.md`, `structure.json` and a copy of `references/test_structure.py` hold the folder rules, each proven able to fail.
-8. The core documents are read again against the new tree with the compass refresh; the final goal changes only on your words. Then every agent context entry gets a verdict, deletion by default: delete what the code or documents already say, turn checkable rules into hooks or tests, merge duplicates and send contradictions to you, fix stale facts, and recheck "X does not work" lessons against their cause. Your own words change only on your yes; files outside the repository are drafted and applied after the merge. Then `graph.py index --full`, its subsystems compared with the modules, and the 5 agent tasks run again on the new tree.
+8. The core documents are read again against the new tree with the compass refresh; the final goal changes only on your words. Then `limits.py check --final` shows every verdict carried out. The drafts of files outside the repository are applied by `outside.py` after the merge, with the originals kept, and the approved tool settings are applied and measured in a fresh session. Then `graph.py index --full`, its subsystems compared with the modules, and the 5 agent tasks run again on the new tree.
 
 `verify` blocks on references lost, files missing, syntax errors, changed code without a test and test files with fewer checks (asserts, expects, test functions) than at `apply`; every edited test file is listed. Passing is not enough: on one real move it passed while the suite had 41 failures, because tests built the path from the folder name in ways no scanner resolves. The suite decides. `undo` restores the moved files and the original text of every edited file, and refuses without `--force` if any changed after `apply`.
 
@@ -278,6 +283,7 @@ The original is installed once for the user and holds no project. A project's fi
 | Core documents and their list | `<root>/docs/core` |
 | The `~memory` source | that root's own folder, `~/.claude/projects/<slug>/memory` |
 | Restructure undo data | `<root>/.phro-project/restructure`, ignored by git through its own `.gitignore` |
+| Limits, verdicts, outside drafts and originals | `<root>/.phro-project/reconstruction`, ignored by git the same way |
 | Refused diagnose-tools proposals | `<copy>/.phro-project/rejected.md` |
 | Tool inventories and settings backups | `<root>/.phro-project/tools/` |
 | Daily refresh | one scheduled task per project, naming its root |
@@ -285,7 +291,7 @@ The original is installed once for the user and holds no project. A project's fi
 | Standing rules | the work rules in `<root>/docs/core/README.md`, or `<root>/.claude/rules` |
 
 - The hook reads `docs/core` in the session's own project folder, which is the folder you opened, and never walks up. A project without `README.md` and `core.json` there gets nothing, even inside another project.
-- `restructure.py apply` rewrites the text under `--also`, so it refuses the whole scheduled tasks folder, the projects folder and another project's folder.
+- `outside.py` finds this project's own places by what names it: the copy whose `origin.json` holds this project and whose name is its folder's (a backup's is not), its memory folder, and the tasks whose prompt holds its path. `--at` refuses the whole scheduled tasks folder, the projects folder and another project's folder.
 - `compass` stops when the session has been working in another folder, so that conversation's context stays out of the documents. Open a session in the target project instead.
 - A cloned repository's `docs/core` enters the session the way its `CLAUDE.md` does. The hook refuses an index with an HTML comment, an invisible character or a hidden element. Plain instructions in the text are not detected.
 - Routing cases come from this project's own transcripts and stay with this project.
@@ -381,14 +387,30 @@ Run as `python -I -X utf8 scripts/restructure.py <command>`. State stays in `<ro
 
 | Command | Does |
 |---|---|
-| `map <root> [--out f] [--also dir]` | Whole-project map. Writes nothing unless `--out` names a file for the full JSON |
+| `map <root> [--out f]` | Whole-project map, worktrees inside it left out. Writes nothing unless `--out` names a file for the full JSON |
 | `ledger <root> [--file docs/core/units.json]` | Every file claimed by a unit or legacy, every pattern matching a file, every listed contract and test present, every own test file listed under some unit, every Python main and `package.json` with scripts named in some entry; units marked `outside` are exempt from the last two. Reads `.gitignore` also where the root is no repository, and each repository inside by its own git. Exit 1 otherwise |
 | `plan <root> moves.json [--limit n]` | Lists every rewrite and manual line. Writes nothing |
 | `apply <root> moves.json [--limit n]` | Moves files, rewrites references, saves what undo needs |
 | `verify <root> <stamp> [--limit n]` | Compares dependencies, syntax and logic with the state before the move |
 | `undo <root> <stamp> [--force]` | Reverses the move. Refuses over later edits without `--force` |
 
-`moves.json` is `{"moves": {"old": "new"}, "also": ["dir"]}`.
+`moves.json` is `{"moves": {"old": "new"}}`. Texts outside the project follow through `outside.py`. `verify` lists old paths still named anywhere but in the ledger's `legacy` code, the core documents included.
+
+## `outside.py` and `limits.py`
+
+Run as `python -I -X utf8 scripts/<name>.py <command> <root>`.
+
+| Command | Does |
+|---|---|
+| `outside.py places` | The project's plugin copy, memory and scheduled tasks, and how many files there name its paths |
+| `outside.py draft [--from <worktree>[=<folder>]] [--at P]` | Copies their files to `context-after/` and rewrites the paths every recorded `apply` moved, in any spelling (relative, full, `~/`, backslashes, globs, `$CLAUDE_PROJECT_DIR`). Run again, it adds later phases and keeps what was edited. Of a plugin copy it takes only files the project added or changed |
+| `outside.py check` | `LEFT` counts moved paths in their old form and exits 1; `unsure` lines need a reader, such as a name joined in code or a path the plugin has too |
+| `outside.py apply` | Refuses until the moved files are in `<root>`, and when a file changed after its draft. Keeps every original |
+| `outside.py restore <stamp>` | Puts the originals back |
+| `limits.py scan` | Writes `limits.tsv`. Tried read-only on a project of 17,417 files, 2026-12-22: 33 s, 594 lines agents read, 460 in documents those name, 8,624 elsewhere, mostly data |
+| `limits.py check [--final]` | Every line has a verdict; with `--final`, none is open and what was to go is gone |
+
+A word list finds candidates. A limit worded in another way is found only by reading, which the skill asks for every file agents read.
 
 ## A routing test
 

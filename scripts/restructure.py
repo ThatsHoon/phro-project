@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Map a project's files and dependencies, check a move plan, apply it with reference rewrites, verify nothing was lost, undo it. Prints paths and counts, never file contents.
 
-Move plan, moves.json: {"moves": {"old/path": "new/path"}, "also": ["a folder outside the project whose mentions of project paths follow the move"]}
+Move plan, moves.json: {"moves": {"old/path": "new/path"}}. Texts outside the project follow later, through outside.py.
 """
 import argparse
 import ast
@@ -20,9 +20,13 @@ import time
 import warnings
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import places
+import project_root
+
 warnings.filterwarnings("ignore", category=SyntaxWarning)
 
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".phro-project", ".idea", ".vscode", "site-packages", ".cache"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".phro-project", ".idea", ".vscode", "site-packages", ".cache", ".worktrees"}
 SCRIPT = {".py", ".js", ".ts", ".tsx", ".jsx", ".cjs", ".mjs", ".sh", ".ps1", ".bat", ".cmd"}
 JS = {".js", ".ts", ".tsx", ".jsx", ".cjs", ".mjs", ".vue", ".svelte"}
 WEB = {".html", ".htm", ".css", ".vue", ".svelte"}
@@ -36,6 +40,7 @@ HARD = {"import", "js", "path"}
 SHOWN = 12
 STATE = ".phro-project/restructure"
 MANIFEST = "docs/core/core.json"
+LEDGER = "docs/core/units.json"
 
 QUOTED = re.compile(r"""(["'`])((?:(?!\1)[^\n]){2,240})\1""")
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -94,23 +99,16 @@ def dotted(rel):
     return ".".join(parts) if parts and all(p.isidentifier() for p in parts) else None
 
 
-def check_also(root, also):
-    claude = Path.home().resolve() / ".claude"
-    projects = claude / "projects"
-    mine = projects / re.sub(r"[^A-Za-z0-9]", "-", str(Path(root).resolve()))
-    for folder in also:
-        shared = folder in (claude, projects, claude / "scheduled-tasks") or folder in claude.parents
-        other = projects in folder.parents and folder != mine and mine not in folder.parents
-        if shared or other:
-            sys.exit(f"--also {folder}: shared with other projects. Name this project's memory folder or one task's folder.")
+def left_out(folder):
+    """A folder that is not the project's own: a dependency cache, a virtual environment, or a worktree of a repository,
+    which holds a second copy of its files."""
+    return folder.name in SKIP_DIRS or (folder / "pyvenv.cfg").exists() or (folder / ".git").is_file() and project_root.main_checkout(folder) is not None
 
 
 class Scan:
 
-    def __init__(self, root, also=()):
+    def __init__(self, root):
         self.root = Path(root).resolve()
-        self.also = [Path(a).expanduser().resolve() for a in also]
-        check_also(self.root, self.also)
         self.files, self.dirs, self.bulk = {}, set(), {}
         self.edges, self.fragile, self.undecodable, self.dangling = [], [], [], []
         self.suffix = collections.defaultdict(list)
@@ -130,15 +128,11 @@ class Scan:
         for rel, (kind, size) in list(self.files.items()):
             if Path(rel).suffix.lower() in TEXT and size <= MAX_READ:
                 self.read_file(rel)
-        for folder in self.also:
-            for path in sorted(folder.rglob("*")):
-                if path.is_file() and path.suffix.lower() in TEXT and path.stat().st_size <= MAX_READ:
-                    self.read_also(path)
 
     def walk(self):
         for folder, dirs, names in os.walk(self.root):
             here = Path(folder)
-            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (here / d / "pyvenv.cfg").exists())
+            dirs[:] = sorted(d for d in dirs if not left_out(here / d))
             rel_dir = here.relative_to(self.root).as_posix()
             rel_dir = "" if rel_dir == "." else rel_dir
             if rel_dir:
@@ -198,15 +192,6 @@ class Scan:
                         self.fragile.append([rel, kind, number])
             self.tokens(rel, number, line, is_js)
 
-    def read_also(self, path):
-        try:
-            text = read_text(path)
-        except (UnicodeDecodeError, OSError):
-            return
-        for number, line in enumerate(text.split("\n"), 1):
-            if len(line) <= MAX_LINE:
-                self.tokens(f"also:{path.as_posix()}", number, line, False)
-
     def mask(self, line):
         blank = lambda m: " " * len(m.group(0))
         return ENV_PREFIX.sub(blank, self.root_prefix.sub(blank, line))
@@ -248,8 +233,6 @@ class Scan:
     def resolve(self, src, token, is_js, prefixed=False):
         if prefixed and self.known(posixpath.normpath(token)):
             return posixpath.normpath(token), "path", "root"
-        if src.startswith("also:"):
-            return (token, "path", "root") if "/" in token and self.known(token) else None
         here = posixpath.dirname(src)
         relative = token.startswith(("./", "../"))
         if relative or "/" in token or "." in token.rsplit("/", 1)[-1]:
@@ -422,7 +405,9 @@ def summary(scan):
 def load_plan(path):
     plan = json.loads(Path(path).read_text(encoding="utf-8"))
     moves = {k.rstrip("/"): v.rstrip("/") for k, v in plan["moves"].items()}
-    return moves, plan.get("also", [])
+    if plan.get("also"):
+        sys.exit("moves.json: `also` is gone. After the moves, draft the texts outside the project with outside.py.")
+    return moves
 
 
 def mapper(moves):
@@ -482,7 +467,7 @@ def new_token(edge, mapped):
             return None
         new = dst
     else:
-        if edge["src"].startswith("also:") or same_position(edge, src, dst):
+        if same_position(edge, src, dst):
             return None
         new = between(dst, posixpath.dirname(src))
         if edge["form"] == "js":
@@ -677,12 +662,12 @@ def moved_manifest(root, original, current, moves):
 
 def command_apply(args):
     root = Path(args.root).resolve()
-    moves, also = load_plan(args.moves)
+    moves = load_plan(args.moves)
     errors = validate(root, moves)
     if errors:
         print("\n".join(f"error\t{e}" for e in errors))
         sys.exit(1)
-    scan = Scan(root, also)
+    scan = Scan(root)
     edits, manual, fragile = compute(scan, moves)
     mapped = mapper(moves)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -692,15 +677,13 @@ def command_apply(args):
     done, edited, auto = [], [], 0
     planned = {}
     for index, (src, per_line) in enumerate(sorted(edits.items())):
-        external = src.startswith("also:")
-        path = Path(src[5:]) if external else root / src
-        text = read_text(path)
+        text = read_text(root / src)
         new_text, count = apply_edits(text, per_line, manual, src)
         if new_text != text:
             backup = f"{index:05d}"
             (state / "orig" / backup).write_bytes(text.encode("utf-8"))
             planned[src] = new_text
-            edited.append({"src": src, "after": src if external else mapped(src), "orig": backup, "sha": sha(new_text.encode("utf-8"))})
+            edited.append({"src": src, "after": mapped(src), "orig": backup})
             auto += count
     if (root / MANIFEST).is_file():
         text = read_text(root / MANIFEST)
@@ -716,16 +699,14 @@ def command_apply(args):
             move_tree(root, old, moves[old], done)
             prune(root, old)
         for item in edited:
-            target = Path(item["src"][5:]) if item["src"].startswith("also:") else root / item["after"]
-            target.write_bytes(planned[item["src"]].encode("utf-8"))
+            (root / item["after"]).write_bytes(planned[item["src"]].encode("utf-8"))
     except OSError as error:
         reverse_moves(root, done)
         for item in edited:
-            target = Path(item["src"][5:]) if item["src"].startswith("also:") else root / item["src"]
-            shutil.copyfile(state / "orig" / item["orig"], target)
+            shutil.copyfile(state / "orig" / item["orig"], root / item["src"])
         print(f"error\t{error}; everything was put back")
         sys.exit(1)
-    after = Scan(root, also)
+    after = Scan(root)
     checks = {}
     for rel, (kind, _) in scan.files.items():
         if kind == "code" and is_test(rel) and (root / mapped(rel)).is_file():
@@ -733,10 +714,10 @@ def command_apply(args):
                 checks[mapped(rel)] = check_count(read_text(root / mapped(rel)))
             except (OSError, UnicodeDecodeError):
                 pass
-    journal = {"checks": checks,"moves": moves, "done": done, "edited": edited, "also": also, "manual": manual, "fragile": fragile,
+    journal = {"checks": checks, "moves": moves, "done": done, "edited": edited, "manual": manual, "fragile": fragile,
                "hashes": after.hashes, "logic": after.logic,
-               "before": [e for e in scan.edges if e["how"] in HARD and not e["src"].startswith("also:")],
-               "files": sorted(f for f, (k, _) in scan.files.items() if k == "code")}
+               "before": [e for e in scan.edges if e["how"] in HARD],
+               "files": sorted(f for f, (k, _) in scan.files.items() if k == "code"), "all": sorted(scan.files)}
     (state / "journal.json").write_text(json.dumps(journal, ensure_ascii=False), encoding="utf-8")
     print(f"STAMP\t{stamp}\nMOVED\t{len(done)}\nREWRITTEN\t{auto} references in {len(edited)} files\nMANUAL\t{len(manual)}\nFRAGILE\t{len(fragile)}")
     for row in manual[:args.limit]:
@@ -748,20 +729,20 @@ def command_apply(args):
 
 def command_plan(args):
     root = Path(args.root).resolve()
-    moves, also = load_plan(args.moves)
+    moves = load_plan(args.moves)
     errors = validate(root, moves)
     for e in errors:
         print(f"error\t{e}")
     if errors:
         sys.exit(1)
-    scan = Scan(root, also)
+    scan = Scan(root)
     edits, manual, fragile = compute(scan, moves)
     mapped = mapper(moves)
     moved_code = [f for f, (k, _) in scan.files.items() if k == "code" and mapped(f) != f]
     unimportable = sorted({mapped(f) for f in moved_code if f.endswith(".py") and dotted(mapped(f)) is None})
     auto = changed = 0
     for src, per_line in edits.items():
-        text = read_text(Path(src[5:]) if src.startswith("also:") else root / src)
+        text = read_text(root / src)
         new_text, count = apply_edits(text, per_line, manual, src)
         auto += count
         changed += new_text != text
@@ -792,12 +773,19 @@ def syntax_errors(root, scan, targets):
     return out
 
 
+def superseded_code(root):
+    try:
+        return json.loads((root / LEDGER).read_text(encoding="utf-8-sig")).get("legacy", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
 def command_verify(args):
     root = Path(args.root).resolve()
     state = root / STATE / args.stamp
     journal = json.loads((state / "journal.json").read_text(encoding="utf-8"))
     mapped = mapper(journal["moves"])
-    scan = Scan(root, journal["also"])
+    scan = Scan(root)
     found = collections.defaultdict(list)
     have = {(e["src"], e["dst"]) for e in scan.edges}
     for e in journal["before"]:
@@ -822,7 +810,7 @@ def command_verify(args):
         if now < before:
             found["weaker-test"].append(f"{rel}\t{before} checks, now {now}")
     found["test-edited"] = sorted(f for f in changed if is_test(f))
-    touched = {mapped(f) for f in journal["files"] if mapped(f) != f} | {i["after"] for i in journal["edited"] if not i["src"].startswith("also:")} | changed | new
+    touched = {mapped(f) for f in journal["files"] if mapped(f) != f} | {i["after"] for i in journal["edited"]} | changed | new
     found["syntax"] = [f"{a}\t{b}" for a, b in syntax_errors(root, scan, {f for f in touched if f in scan.files})]
     keys = [k for k in journal["moves"] if not (root / k).exists()]
     paths = [k for k in keys if "/" in k or "." in k]
@@ -835,8 +823,9 @@ def command_verify(args):
         pieces.append(rf"""(?<=["'])(?:{joined})(?=["'])|(?:(?<![\w.\-/])|(?<=\}}/))(?:{joined})(?=/)""")
     if pieces:
         pattern = re.compile("|".join(pieces))
+        superseded = superseded_code(root)
         for rel, (kind, size) in scan.files.items():
-            if Path(rel).suffix.lower() in TEXT and size <= MAX_READ and not rel.startswith(("legacy/", "docs/core/")):
+            if Path(rel).suffix.lower() in TEXT and size <= MAX_READ and not any(claims(p, rel) for p in superseded):
                 try:
                     text = read_text(root / rel)
                 except (UnicodeDecodeError, OSError):
@@ -866,11 +855,6 @@ def command_undo(args):
         path = root / rel
         if not path.is_file() or sha(path.read_bytes()) != value:
             later.append(rel)
-    for item in journal["edited"]:
-        if item["src"].startswith("also:") and "sha" in item:
-            path = Path(item["src"][5:])
-            if not path.is_file() or sha(path.read_bytes()) != item["sha"]:
-                later.append(path.as_posix())
     if later and not args.force:
         print(f"CHANGED SINCE APPLY\t{len(later)}")
         for rel in later[:args.limit]:
@@ -879,13 +863,13 @@ def command_undo(args):
         sys.exit(1)
     reverse_moves(root, [tuple(pair) for pair in journal["done"]])
     for item in journal["edited"]:
-        target = Path(item["src"][5:]) if item["src"].startswith("also:") else root / item["src"]
-        shutil.copyfile(state / "orig" / item["orig"], target)
+        shutil.copyfile(state / "orig" / item["orig"], root / item["src"])
+    (state / "journal.json").write_text(json.dumps({**journal, "undone": True}, ensure_ascii=False), encoding="utf-8")
     print(f"RESTORED\t{len(journal['done'])} moves, {len(journal['edited'])} files")
 
 
 def command_map(args):
-    scan = Scan(args.root, args.also)
+    scan = Scan(args.root)
     print(f"FILES\t{len(scan.files)}\nREFERENCES\t{len(scan.edges)}")
     if args.out:
         out = Path(args.out)
@@ -919,13 +903,13 @@ def project_files(root):
         finally:
             shutil.rmtree(bare, ignore_errors=True)
         if names is not None:
-            for sub in [n for n in names if n.endswith("/")]:
+            for sub in [n for n in names if n.endswith("/") and not left_out(root / n)]:
                 names += [sub + n for n in git_list("-C", str(root / sub)) or []]
     if names is None:
         names = []
         for folder, dirs, files in os.walk(root):
             here = Path(folder)
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".worktrees" and not (here / d / "pyvenv.cfg").exists()]
+            dirs[:] = [d for d in dirs if not left_out(here / d)]
             names += [(here / n).relative_to(root).as_posix() for n in files]
     return sorted(n for n in names if not n.endswith("/") and not set(n.split("/")[:-1]) & SKIP_DIRS and (root / n).is_file())
 
@@ -996,6 +980,8 @@ def command_ledger(args):
     entries = " ".join(e for unit in units.values() for e in unit.get("entry", [])).replace("\\", "/")
     unlisted_entries = [rel for rel in own if is_entry(root, rel) and not mentioned(rel, entries)]
     unlisted_context = [rel for rel in own if agent_text(rel) and not any(claims(p, rel) for p in inside)]
+    held = [Path(p).expanduser().resolve() for p in away]
+    unlisted_context += [folder.as_posix() for _, folder in places.places(root) if not any(h == folder or h in folder.parents for h in held)]
     print(f"UNITS\t{len(units)}\tFILES\t{len(files)}\tCONTEXT\t{len(context)}")
     for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing),
                         ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries), ("UNLISTED-CONTEXT", unlisted_context)):
@@ -1016,10 +1002,9 @@ def main():
     p = sub.add_parser("map", help="every file and reference, with smells, clusters, hubs and folder cycles")
     p.add_argument("root")
     p.add_argument("--out")
-    p.add_argument("--also", action="append", default=[])
-    p = sub.add_parser("ledger", help="every file claimed by a unit, legacy or context, every pattern matching, every listed contract, test and context path present, every test, entry and agent text listed")
+    p = sub.add_parser("ledger", help="every file claimed by a unit, legacy or context, every pattern matching, every listed contract, test and context path present, every test, entry and agent text listed, the plugin copy, memory and scheduled tasks outside included")
     p.add_argument("root")
-    p.add_argument("--file", default="docs/core/units.json")
+    p.add_argument("--file", default=LEDGER)
     p.add_argument("--limit", type=int, default=40)
     p = sub.add_parser("plan", help="check a move plan and list what it would change; writes nothing")
     p.add_argument("root")
