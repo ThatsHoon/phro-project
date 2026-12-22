@@ -16,6 +16,7 @@ Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (c
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
 matches."""
 import ast
+import contextlib
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,7 +42,15 @@ MAX_BYTES = 1_500_000
 MINIFIED_LINE = 1000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
+RETRY_SECONDS = 86400
 LOCK_STALE = 900
+LOCK_WAIT = 60
+INDEX_VERSION = 2
+SECTION_CHARS = 3000
+SENTENCE_CHARS = 160
+UNREAD_SHOWN = 10
+SPANS_SECONDS = 3
+HOOK_WAIT = 1
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 GIT_SECONDS = 60
 LOOSE_FILES = 20_000
@@ -76,6 +86,8 @@ create index if not exists edges_dst on edges(dst);
 create index if not exists edges_src on edges(src);
 create table if not exists clusters(id integer primary key, label text, size integer);
 create table if not exists meta(key text primary key, value text);
+create table if not exists unread(path text primary key, why text, at integer);
+create table if not exists converted(path text primary key, text text);
 create table if not exists told(session text, symbol text, at integer, primary key(session, symbol));
 """
 FTS_KEEPS_TEXT = sqlite3.sqlite_version_info < (3, 43)
@@ -102,12 +114,12 @@ def venv_python() -> Path:
     return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python3")
 
 
-def connect(root, create=True):
+def connect(root, create=True, wait=15):
     path = db_path(root)
     if not create and not path.is_file():
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(str(path), timeout=15)
+    db = sqlite3.connect(str(path), timeout=wait)
     db.execute("pragma journal_mode=wal")
     db.execute("pragma synchronous=normal")
     old = db.execute("select sql from sqlite_master where name='fts'").fetchone()
@@ -115,6 +127,10 @@ def connect(root, create=True):
         db.executescript("drop table fts; " + " ".join(
             f"delete from {t};" for t in ("files", "nodes", "imports", "uses", "edges", "clusters", "meta")))
     db.executescript(SCHEMA + FTS)
+    if db.execute("pragma user_version").fetchone()[0] < INDEX_VERSION:
+        db.execute("update files set mtime=0")
+        db.execute(f"pragma user_version={INDEX_VERSION}")
+        db.commit()
     return db
 
 
@@ -193,6 +209,8 @@ def listing(root: Path):
 
 
 def kind_of(path: str):
+    if path.rsplit("/", 1)[-1].startswith("~$"):
+        return None
     ext = os.path.splitext(path)[1].lower()
     if ext in CODE:
         return "code"
@@ -227,7 +245,9 @@ def body_words(lines, start, end) -> str:
 
 
 def py_extract(src: str, path: str):
-    tree = ast.parse(src)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tree = ast.parse(src)
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).stem, qual="", line=1, end=len(lines),
                  doc=(ast.get_docstring(tree) or "")[:600], body="")]
@@ -426,9 +446,34 @@ PATH_TOKEN = re.compile(r"[\w.\-/]+(?:::[\w.]+(?:\(\))?)?")
 EDIT_DOCS = 3
 
 
+def pieces(rows):
+    """[(first line, last line, text)] of at most SECTION_CHARS characters each, from the (line, text) rows of a section."""
+    out, held, size = [], [], 0
+
+    def close():
+        if held:
+            out.append((held[0][0], held[-1][0], " ".join(t for _, t in held)))
+            held.clear()
+
+    for n, line in rows:
+        rest = re.sub(r"\s+", " ", line).strip()
+        while rest:
+            cut = len(rest) if len(rest) <= SECTION_CHARS else rest.rfind(" ", 1, SECTION_CHARS + 1)
+            cut = cut if cut > 0 else SECTION_CHARS
+            if size + cut > SECTION_CHARS:
+                close()
+                size = 0
+            held.append((n, rest[:cut]))
+            size += cut + 1
+            rest = rest[cut:].lstrip()
+    close()
+    return out
+
+
 def doc_extract(src: str, path: str):
     """A document's text (Markdown, prose, or an office or pdf file the reader converted) as sections: one per
-    heading, each holding its text and the links to code it names (backticked names, relative links to files)."""
+    heading, each holding its text and the links to code it names (backticked names, relative links to files). The
+    text of a section past SECTION_CHARS goes into parts, each with its own line."""
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).name, qual="", line=1, end=len(lines), doc="", body="")]
     uses, trail, fence = [], [], False
@@ -436,8 +481,9 @@ def doc_extract(src: str, path: str):
     text = []
 
     def close():
-        current["doc"] = current["doc"] or re.sub(r"\s+", " ", " ".join(text))[:400]
-        current["body"] = re.sub(r"\s+", " ", " ".join(text))[:3000]
+        first, *more = pieces(text) or [(0, 0, "")]
+        current["doc"], current["body"] = first[2][:400], first[2]
+        defs.extend(dict(kind="part", name="", qual=current["qual"], line=a, end=b, doc=t[:90], body=t) for a, b, t in more)
 
     for i, line in enumerate(lines, 1):
         if line.lstrip().startswith(("```", "~~~")):
@@ -454,7 +500,7 @@ def doc_extract(src: str, path: str):
             defs.append(current)
             text = []
             continue
-        text.append(line)
+        text.append((i, line))
         for token in TICKED.findall(line):
             uses.append((current["qual"], token.strip(), None, "mentions", i))
         if not fence:
@@ -495,28 +541,38 @@ def notebook_extract(src: str, path: str):
     return defs, imports, uses
 
 
+class Unread(Exception):
+    """A document the index could not read; the message says why."""
+
+
 def convert_doc(root: Path, rel: str):
-    """A document the reader converts, as Markdown text; None when it cannot be read in time."""
-    import tempfile
-    out = Path(tempfile.mkdtemp(prefix="phro-graph-"))
+    """The Markdown file the reader makes of a document, in the reader's cache, so a later Read finds it there."""
     try:
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / "read.py"), "convert", str(root / rel),
-                            "--out", str(out)], capture_output=True, timeout=CONVERT_SECONDS, creationflags=NO_WINDOW)
-        md = out / "out.md"
-        return md.read_text(encoding="utf-8", errors="replace") if r.returncode == 0 and md.is_file() else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
+                            "--seconds", str(CONVERT_SECONDS - 10)], capture_output=True, timeout=CONVERT_SECONDS,
+                           creationflags=NO_WINDOW)
+        said = (r.stdout.decode("utf-8", "replace").strip().splitlines() or [""])[-1]
+        if r.returncode == 0:
+            return Path(said)
+    except subprocess.TimeoutExpired:
+        raise Unread("timeout") from None
+    except OSError as e:
+        raise Unread(f"the reader did not run: {type(e).__name__}") from None
+    raise Unread(" ".join(said.split("\t")[1:]).strip() or "the reader gave no output")
 
 
 def extract(root: Path, rel: str, kind: str):
-    """(defs, imports, uses), "skip" for a file no parser here reads, or None when it does not parse."""
+    """(defs, imports, uses), "skip" for a file no parser here reads, or None for code that does not parse. A document
+    that cannot be read raises Unread."""
     try:
         if kind == "bin":
-            src = convert_doc(root, rel)
-            return None if src is None else doc_extract(src, rel)
+            text = convert_doc(root, rel)
+            defs, imports, uses = doc_extract(text.read_text(encoding="utf-8", errors="replace"), rel)
+            defs[0]["text"] = str(text)
+            return defs, imports, uses
         if os.path.getsize(root / rel) > MAX_BYTES:
+            if kind == "doc":
+                raise Unread(f"over {MAX_BYTES / 1e6} MB")
             return None
         src = (root / rel).read_text(encoding="utf-8", errors="replace")
         if kind == "code" and len(src) > MINIFIED_LINE * (src.count("\n") + 1):
@@ -532,23 +588,30 @@ def extract(root: Path, rel: str, kind: str):
         if lang == "python":
             return py_extract(src, rel)
         return ts_extract(src, rel, lang) or "skip"
-    except (OSError, SyntaxError, ValueError, RecursionError):
+    except (OSError, SyntaxError, ValueError, RecursionError) as e:
+        if kind != "code":
+            raise Unread(f"does not parse: {type(e).__name__}") from None
         return None
 
 
 def drop_file(db, rel):
     ids = [r[0] for r in db.execute("select id from nodes where file=?", (rel,))]
     db.executemany("delete from fts where rowid=?", [(i,) for i in ids])
-    for table, column in (("nodes", "file"), ("imports", "file"), ("uses", "file"), ("files", "path")):
+    for table, column in (("nodes", "file"), ("imports", "file"), ("uses", "file"), ("files", "path"),
+                          ("unread", "path"), ("converted", "path")):
         db.execute(f"delete from {table} where {column}=?", (rel,))
 
 
 def store(db, rel, stat, kind, result):
     drop_file(db, rel)
     db.execute("insert into files(path, mtime, size, kind) values(?,?,?,?)", (rel, stat[0], stat[1], kind))
+    if isinstance(result, Unread):
+        db.execute("insert into unread values(?,?,?)", (rel, str(result), int(time.time())))
     if not isinstance(result, tuple):
         return
     defs, imports, uses = result
+    if "text" in defs[0]:
+        db.execute("insert into converted values(?,?)", (rel, defs[0]["text"]))
     for d in defs:
         cur = db.execute("insert into nodes(kind, name, qual, file, line, end, doc) values(?,?,?,?,?,?,?)",
                          (d["kind"], d["name"], d["qual"], rel, d["line"], d["end"], d["doc"]))
@@ -566,6 +629,8 @@ def link(db):
     nodes = db.execute("select id, kind, name, qual, file from nodes").fetchall()
     by_qual, by_name, file_node, lang_of = {}, {}, {}, {}
     for i, kind, name, qual, file in nodes:
+        if kind == "part":
+            continue
         by_qual[(file, qual)] = i
         if kind == "file":
             file_node[file] = i
@@ -808,57 +873,110 @@ def take_lock(path: Path) -> bool:
         return False
 
 
+def attempt(root: Path, rel: str, kind: str):
+    try:
+        return extract(root, rel, kind)
+    except Unread as e:
+        return e
+
+
+def stamp(db, root, **values):
+    for key, value in {"root": root, "indexed_at": int(time.time()), **values}.items():
+        db.execute("insert or replace into meta values(?,?)", (key, str(value)))
+
+
 def refresh(root: Path, full=False, slow=False):
     """Bring the index up to the files on disk. Returns (db, state): state is "ok", "busy" when another process is
-    indexing, with the counts of what changed in db's meta. Documents the reader must convert are read only when
-    `slow` (the background index), inside a time budget; the rest wait for the next run."""
+    indexing, or "loose". Documents the reader must convert are read only when `slow` (the background index), inside a
+    time budget; the rest wait for the next run."""
+    db, state, waiting = read_text(root, full)
+    if slow and state == "ok":
+        state = read_documents(root, db, waiting)
+        if db.execute("pragma freelist_count").fetchone()[0] * 4 > db.execute("pragma page_count").fetchone()[0]:
+            db.execute("vacuum")
+        db.execute("pragma wal_checkpoint(truncate)")
+    return db, state
+
+
+def read_text(root: Path, full: bool):
+    """Read the changed code and text files: (db, state, the documents to convert as (path, stat, already read once))."""
     db = connect(root)
     lock = db_path(root).with_suffix(".lock")
     if not take_lock(lock):
-        return db, "busy"
+        return db, "busy", []
     try:
         now = listing(root)
         if now is None:
-            return db, "loose"
-        known = {p: (m, s, k) for p, m, s, k in db.execute("select path, mtime, size, kind from files")}
-        read = known
-        if full:
-            known = {}
-        gone = [p for p in db.execute("select path from files").fetchall() if p[0] not in now or kind_of(p[0]) is None]
-        todo = []
+            return db, "loose", []
+        known = {p: (m, s) for p, m, s in db.execute("select path, mtime, size from files")}
+        late = {p for (p,) in db.execute("select path from unread where why like 'timeout%' and at<?",
+                                         (int(time.time()) - RETRY_SECONDS,))}
+        gone = [p for p in known if p not in now]
+        todo, waiting = [], []
         for rel, stat in now.items():
-            kind = kind_of(rel)
-            if kind and known.get(rel, (None, None))[:2] != stat and (slow or kind != "bin"):
-                todo.append((rel, stat, kind))
-        if not todo and not gone:
-            return db, "ok"
-        started, skipped, pending = time.monotonic(), 0, 0
-        for (rel,) in gone:
-            drop_file(db, rel)
-        for rel, stat, kind in sorted(todo):
-            if kind == "bin" and time.monotonic() - started > CONVERT_BUDGET:
-                pending += read.get(rel, (None, None))[:2] != stat
-                continue
-            result = extract(root, rel, kind)
-            skipped += result == "skip"
-            store(db, rel, stat, kind if result != "skip" else "skip", result)
-        link(db)
-        for key, value in (("skipped", skipped), ("pending", pending), ("indexed_at", int(time.time())),
-                           ("root", str(root))):
-            if key != "skipped" or full or skipped:
-                db.execute("insert or replace into meta values(?,?)", (key, str(value)))
+            kind, same = kind_of(rel), known.get(rel) == stat
+            if full or not same or rel in late:
+                if kind == "bin":
+                    waiting.append((rel, stat, same))
+                else:
+                    todo.append((rel, stat, kind))
+        pending = str(sum(1 for w in waiting if not w[2]))
+        told = db.execute("select value from meta where key='pending'").fetchone() or ("0",)
+        if todo or gone:
+            read = [(rel, stat, kind, attempt(root, rel, kind)) for rel, stat, kind in sorted(todo)]
+            for rel in gone:
+                drop_file(db, rel)
+            skipped = 0
+            for rel, stat, kind, result in read:
+                skipped += result == "skip"
+                store(db, rel, stat, kind if result != "skip" else "skip", result)
+            link(db)
+            stamp(db, root, pending=pending, **({"skipped": skipped} if full or skipped else {}))
+        elif pending != told[0]:
+            db.execute("insert or replace into meta values('pending',?)", (pending,))
         db.commit()
-        if slow:
-            if db.execute("pragma freelist_count").fetchone()[0] * 4 > db.execute("pragma page_count").fetchone()[0]:
-                db.execute("vacuum")
-            db.execute("pragma wal_checkpoint(truncate)")
-        return db, "ok"
+        return db, "ok", waiting
     finally:
         lock.unlink(missing_ok=True)
 
 
+def read_documents(root: Path, db, waiting):
+    """Convert the waiting documents and store them. The index is locked only for the storing, so queries and edits go
+    on meanwhile."""
+    lock, turn = db_path(root).with_suffix(".lock"), db_path(root).with_suffix(".convert")
+    if not waiting or not take_lock(turn):
+        return "ok"
+    try:
+        started, read = time.monotonic(), []
+        waiting = sorted(waiting, key=lambda w: (w[2], w[0]))
+        for rel, stat, _ in waiting:
+            if time.monotonic() - started > CONVERT_BUDGET:
+                break
+            read.append((rel, stat, attempt(root, rel, "bin")))
+        if not read:
+            return "ok"
+        until = time.monotonic() + LOCK_WAIT
+        while not take_lock(lock):
+            if time.monotonic() > until:
+                return "busy"
+            time.sleep(0.2)
+        try:
+            for rel, stat, result in read:
+                store(db, rel, stat, "bin", result)
+            link(db)
+            stamp(db, root, pending=sum(1 for w in waiting[len(read):] if not w[2]))
+            db.commit()
+        finally:
+            lock.unlink(missing_ok=True)
+        return "ok"
+    finally:
+        turn.unlink(missing_ok=True)
+
+
 def where(db, row):
     i, kind, name, qual, file, line = row[:6]
+    if kind == "part":
+        return f"{file}:{line}  " + (f"section {heading(qual)}" if qual else "text")
     return f"{file}:{line}  {kind} {heading(qual) if kind == 'section' else qual or name}"
 
 
@@ -871,7 +989,7 @@ def exact(db, token):
     path, _, name = token.rpartition("::")
     name = name.rstrip("()").split(".")[-1] if "." in name and not path else name.rstrip("()")
     owner = token.rpartition("::")[2].rstrip("()")
-    rows = db.execute("select id, kind, name, qual, file, line, doc from nodes where kind not in ('file','section') "
+    rows = db.execute("select id, kind, name, qual, file, line, doc from nodes where kind not in ('file','section','part') "
                       "and (name=? or qual=?)", (name, owner)).fetchall()
     if "." in owner:
         rows = [r for r in rows if r[3] == owner or r[3].endswith("." + owner)] or rows
@@ -885,10 +1003,10 @@ def search(db, query, limit):
     token = query.strip()
     rows = exact(db, token) if re.fullmatch(r"[\w./:\\-]*[A-Za-z_]\w*(\(\))?", token) else []
     seen = {r[0] for r in rows}
-    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+    terms = asked(query)
     extra = []
     for t in list(terms):
-        extra += [w.lower() for w in words(t).split() if w.lower() != t]
+        extra += [w.lower() for w in words(t).split() if w.lower() != t and len(w) > 1 and not w.isdigit()]
     terms = list(dict.fromkeys(terms + extra))
     if terms and len(rows) < limit:
         match = " OR ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
@@ -898,12 +1016,14 @@ def search(db, query, limit):
         code = {f for (f,) in db.execute("select path from files where kind='code'")}
         scored = sorted(found, key=lambda r: r[7] * (0.6 if is_test(r[4]) else 1.0) * (1.0 if r[4] in code else 0.6))
         room = min(limit - len(rows), EXTRA_AFTER_EXACT) if rows else limit
-        per_file = {}
+        per_file, places = {}, set()
         for r in scored:
             if room <= 0:
                 break
-            if r[0] in seen or per_file.get(r[4], 0) >= PER_FILE:
+            place = (r[4], r[3]) if r[1] in ("file", "section", "part") else r[0]
+            if r[0] in seen or place in places or per_file.get(r[4], 0) >= PER_FILE:
                 continue
+            places.add(place)
             per_file[r[4]] = per_file.get(r[4], 0) + 1
             rows.append(r)
             room -= 1
@@ -912,7 +1032,7 @@ def search(db, query, limit):
 
 def area(db, query):
     """The section of the project's core documents that holds every word asked for, with the code it names."""
-    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+    terms = asked(query)
     if not terms:
         return []
     match = " AND ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
@@ -939,6 +1059,41 @@ def area(db, query):
     return [f"area: {heading(qual)}  ({file}:{line})" + (f"  names {', '.join(names[:AREA_NAMES])}" if names else "")]
 
 
+def asked(query):
+    return [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+
+
+def sentence(db, root, row, terms):
+    """The sentence of a document section that holds the rarest of the words asked for, cut around them; "" when its
+    text is not at hand (a notebook, a converted file the reader's cache dropped) or holds none of them."""
+    i, _, _, _, file, _ = row[:6]
+    made = db.execute("select text from converted where path=?", (file,)).fetchone()
+    if not made and os.path.splitext(file)[1].lower() not in TEXT_DOCS - {".ipynb"}:
+        return ""
+    first, last = db.execute("select line, end from nodes where id=?", (i,)).fetchone()
+    try:
+        text = Path(made[0] if made else Path(root) / file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if made:
+        with contextlib.suppress(OSError):
+            os.utime(Path(made[0]).with_name("meta.json"))
+    said = [s.strip() for line in text.split("\n")[first - 1:last] if not HEADING.match(line)
+            for s in re.split(r"(?<=[.!?])\s+", line) if s.strip()]
+    stems = [t[:-2] if t.isascii() and len(t) > 5 else t for t in terms]
+    holds = {t: sum(1 for s in said if t in s.lower()) for t in stems}
+    worth = lambda s: sum(1 / holds[t] for t in holds if t in s.lower())
+    best = max(said, key=worth, default="")
+    if not best or not worth(best):
+        return ""
+    best = re.sub(r"\s+", " ", best)
+    if len(best) > SENTENCE_CHARS:
+        rare = min((t for t in holds if t in best.lower()), key=holds.get)
+        start = max(0, min(best.lower().index(rare) - SENTENCE_CHARS // 3, len(best) - SENTENCE_CHARS))
+        best = ("..." if start else "") + best[start:start + SENTENCE_CHARS] + ("..." if start + SENTENCE_CHARS < len(best) else "")
+    return best
+
+
 def clip(lines, budget=BUDGET_CHARS):
     out, used = [], 0
     for n, line in enumerate(lines):
@@ -955,6 +1110,10 @@ def note(db, state):
     meta = dict(db.execute("select key, value from meta"))
     if state == "busy":
         notes.append("note: another process is refreshing the index; this answer may miss the latest edits")
+    waiting = int(meta.get("pending", 0))
+    if waiting:
+        notes.append(f"note: {waiting} document{'s are' if waiting > 1 else ' is'} new or changed and not read yet; "
+                     "`graph.py index` reads them now")
     if int(meta.get("skipped", 0)):
         notes.append(f"note: {meta['skipped']} code files in languages other than Python are not indexed; run "
                      f"`python -I -X utf8 \"{Path(__file__).resolve().as_posix()}\" setup` once")
@@ -971,11 +1130,14 @@ def find(root, query, limit):
         return 2
     rows = search(db, query, limit)
     if not rows:
-        print(f"Nothing matches {query!r}.")
+        unread = db.execute("select count(*) from unread").fetchone()[0]
+        more = [f"note: {unread} file{'s' if unread > 1 else ''} could not be read; `graph.py status` says why"] if unread else []
+        print("\n".join([f"Nothing matches {query!r}.", *note(db, state), *more]))
         return 4
     lines = area(db, query)
+    terms = asked(query)
     for r in rows:
-        doc = re.sub(r"\s+", " ", r[6] or "")[:90]
+        doc = (sentence(db, root, r, terms) if r[1] in ("file", "section", "part") else "") or re.sub(r"\s+", " ", r[6] or "")[:90]
         lines.append(where(db, r) + (f"  - {doc}" if doc else ""))
     print(clip(lines + note(db, state)))
     return 0
@@ -1256,7 +1418,7 @@ def status(root):
         print(f"no index for {root}")
         return 2
     counts = dict(db.execute("select kind, count(*) from files group by kind"))
-    nodes = db.execute("select count(*) from nodes where kind not in ('file','section')").fetchone()[0]
+    nodes = db.execute("select count(*) from nodes where kind not in ('file','section','part')").fetchone()[0]
     edges = dict(db.execute("select conf, count(*) from edges group by conf"))
     meta = dict(db.execute("select key, value from meta"))
     size = sum(p.stat().st_size for p in db_path(root).parent.glob(db_path(root).name + "*"))
@@ -1268,6 +1430,11 @@ def status(root):
         return 2
     print(f"files\t{counts.get('code', 0)} code\t{counts.get('doc', 0) + counts.get('bin', 0)} documents\t"
           f"{counts.get('skip', 0)} waiting for setup\t{meta.get('pending', 0)} documents waiting to be converted")
+    unread = db.execute("select path, why from unread order by path").fetchall()
+    for path, why in unread[:UNREAD_SHOWN]:
+        print(f"not read\t{path}\t{why[:120]}")
+    if len(unread) > UNREAD_SHOWN:
+        print(f"not read\t(+{len(unread) - UNREAD_SHOWN} more)")
     print(f"symbols\t{nodes}\tedges\t{edges.get('EXTRACTED', 0)} extracted\t{edges.get('INFERRED', 0)} inferred")
     for i, label, n, d in db.execute("select c.id, c.label, c.size, count(f.path) from clusters c left join files f "
                                      "on f.cluster=c.id and f.kind in ('doc','bin') group by c.id order by c.size desc limit 12"):
@@ -1298,6 +1465,28 @@ def setup():
     return 0
 
 
+def spans(root, db, rel):
+    """[(qual, line, end)] of the functions, methods and classes of a code file as it stands on disk; as the index has
+    them when the file is unchanged or does not parse now."""
+    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class') "
+                        "order by line", (rel,)).fetchall()
+    st = os.stat(Path(root) / rel)
+    if db.execute("select 1 from files where path=? and mtime=? and size=?", (rel, st.st_mtime_ns, st.st_size)).fetchone():
+        return stored
+    if rel.endswith(".py"):
+        got = extract(Path(root), rel, "code")
+        return [(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if got else stored
+    if not venv_python().is_file():
+        return stored
+    try:
+        r = subprocess.run([str(venv_python()), "-I", "-X", "utf8", str(Path(__file__).resolve()), "spans", rel, "--root",
+                            str(root)], capture_output=True, timeout=SPANS_SECONDS, creationflags=NO_WINDOW,
+                           env=dict(os.environ, **{CHILD: "1"}))
+        return [tuple(x) for x in json.loads(r.stdout)] or stored
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return stored
+
+
 def before_edit(root, event):
     tool = event.get("tool_input") or {}
     path = tool.get("file_path")
@@ -1305,7 +1494,7 @@ def before_edit(root, event):
         return
     rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
     suffix = Path(rel).suffix.lower()
-    db = connect(root, create=False) if suffix in CODE or suffix in TEXT_DOCS else None
+    db = connect(root, create=False, wait=HOOK_WAIT) if suffix in CODE or suffix in TEXT_DOCS else None
     if db is None:
         return
     if suffix in TEXT_DOCS:
@@ -1320,12 +1509,16 @@ def before_edit(root, event):
         return
     first = src.count("\n", 0, at) + 1
     last = first + old.count("\n")
-    hit = db.execute("select id, kind, qual, line, end from nodes where file=? and kind in ('function','method','class') "
-                     "and line<=? and end>=? order by line", (rel, last, first)).fetchall()
-    inner = [r for r in hit if not any(o is not r and r[3] <= o[3] and o[4] <= r[4] for o in hit)]
+    hit = [r for r in spans(root, db, rel) if r[1] <= last and r[2] >= first]
+    inner = [r for r in hit if not any(o is not r and r[1] <= o[1] and o[2] <= r[2] for o in hit)]
     session, now, out = str(event.get("session_id") or ""), int(time.time()), []
     db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
-    for node, _, qual, _, _ in inner:
+    for qual, _, _ in inner:
+        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class')",
+                           (rel, qual)).fetchone()
+        if not found:
+            continue
+        node = found[0]
         callers = db.execute(
             "select n.file, e.line, n.qual, e.conf from edges e join nodes n on n.id=e.src where e.dst=? and e.src!=? "
             "and e.rel in ('calls','uses','inherits') and n.kind!='section' order by e.conf, n.file, e.line",
@@ -1472,6 +1665,10 @@ def main(argv):
         return status(root)
     if command == "status":
         return status(root)
+    if command == "spans" and args:
+        got = extract(root, args[0], "code")
+        print(json.dumps([(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if isinstance(got, tuple) else []))
+        return 0
     if command in ("find", "impact") and args:
         return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth)
     print(__doc__)

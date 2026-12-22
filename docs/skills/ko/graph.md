@@ -103,14 +103,14 @@ flowchart TD
 
 **2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
 
-**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다린다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
+**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
 
 **4. Standing rule** (`hook`, `for_subagent`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent는 shell을 실행할 수 있고 index가 있을 때만 규칙을 받는다.
 
 **5. Query** (`impact`, `file_impact`, `find`).
 - `impact <name | path::name>`: 정의와 subsystem, 코드와 테스트로 나눈 직접 호출자, 최대 두 단계 떨어진 호출자, 그것에 닿는 테스트, 그것을 언급하는 문서. 여러 symbol이 같은 이름을 쓰면 후보를 보여 주고 끝낸다.
 - `impact <document | path::heading | code file>`: 문서가 가리키는 것, 그 문서로 링크하는 것, gone path. 코드 파일이면 그것을 import하는 곳.
-- `find "<words>"`: 정확히 일치하는 symbol을 먼저 보여 주고, 이어서 full-text ranking(SQLite FTS5와 BM25, 이름에 가장 큰 가중치를 주고 그다음 docstring, 그다음 본문 단어와 경로)을 적용한다. 테스트와 문서는 코드보다 아래에 놓이고, 파일당 최대 두 건만 나온다. ASCII가 아닌 단어는 prefix로 일치시키므로 조사가 붙은 한국어 단어도 걸린다.
+- `find "<words>"`: 정확히 일치하는 symbol을 먼저 보여 주고, 이어서 full-text ranking(SQLite FTS5와 BM25, 이름에 가장 큰 가중치를 주고 그다음 docstring, 그다음 본문 단어와 경로)을 적용한다. 테스트와 문서는 코드보다 아래에 놓이고, 파일당 최대 두 건만 나온다. ASCII가 아닌 단어는 prefix로 일치시키므로 조사가 붙은 한국어 단어도 걸린다. 문서 줄에는 일치한 문장을 최대 160자로 보여 준다(`sentence`).
 - 모든 답은 2,400자에서 잘린다.
 
 **6. Edit hook** (`before_edit`, `before_doc_edit`). Claude Code가 Edit을 실행하기 전에, hook이 바뀌는 텍스트를 감싸는 가장 안쪽 symbol을 찾아 호출자 최대 6개와 문서 섹션 최대 3개를 출력한다. 세션당 symbol마다 한 번이다. 문서를 고칠 때는 새 텍스트에 있는 gone path를 나열한다. 알릴 것이 없는 edit에서는 아무것도 출력하지 않는다. 규칙만으로는 막지 못한 실패를 *막는다*. 규칙은 13일 동안 모든 세션에 전달됐지만 만든 사람의 세션 말고는 `find`나 `impact`를 실행한 세션이 없었다([`../history.md`](../../history.md)). 이 메모는 에이전트가 행동하는 바로 그 순간에 호출자를 눈앞에 보여 준다. plugin의 `creator`, `grill`, `reconstruction` skill도 이것을 호출하지만, 그 skill 없이도 동작한다.
