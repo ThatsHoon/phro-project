@@ -14,7 +14,7 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- Four skill descriptions in the listing, `design`, `grill`, `show` and `update`, about 1,860 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
+- Four skill descriptions in the listing, `design`, `grill`, `show` and `update`, about 1,860 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
 - What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the live goals by id and title (up to 25, about 300 bytes of instructions plus a line each), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear, compaction and fork. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's conversation but not its id, and its start event names neither the parent nor what the parent was shown, so a fork gets the current index and the queue rule with its own id, and none of the lean, graph and fetch texts it already holds. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn (a prompt runs `lean`, `compass` and `queue`) and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
@@ -27,7 +27,6 @@ phro-project/
   README.md                    the overview
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
-  agents/uiux-walker.md        the browser walk of upgrade-uiux, with only the tools a walk needs
   hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
   skills/
     design/SKILL.md            adding a capability: find it, place it, build it, make it fire
@@ -51,12 +50,6 @@ phro-project/
     reconstruction/SKILL.md    rebuild the whole project into modules, every unit kept working, then graph and core documents
       references/test_structure.py   copied into the project: enforces its folder rules
       references/context.md    the agent context audit: one verdict per entry, deletion by default
-    upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
-      menu.md                  the choices asked on every call
-      explore.md               how to walk, look and measure in the browser
-      audit.js                 injected into the page: audit() measures a screen, change() says what an action changed
-      serve.py                 serves audit.js and measure.js on 127.0.0.1 so a page loads them by fetch. Standard library only
-      upstream/                the seventeen jakubkrehel/skills guides, 1.26.1
   scripts/
     project.py                 plugin structure, routing tests. Standard library only
     tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
@@ -113,7 +106,7 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`design` fires on its own or by name. `compass`, `diagnose-tools` and `reconstruction` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
 design -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls

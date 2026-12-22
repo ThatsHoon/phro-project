@@ -35,7 +35,6 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 | **design** | Adds a capability where it belongs (rule, script, skill, hook or MCP) and measures that it fires |
 | **grill** | Interviews you about a plan, one round at a time, each question with a recommended answer |
 | **reconstruction** | Rebuilds a project into self-contained modules with a test baseline and checked, phased moves |
-| **upgrade-uiux** | Reviews your interface in a real browser and fixes what you pick |
 | **diagnose-tools** | Lists every AI tool the project loads, with its cost and use, and what to turn off |
 | **init, inbox, show** | A decision queue: sessions file tickets instead of waiting; you answer one at a time |
 | **update** | Brings a newer plugin version into the project's own copy |
@@ -43,7 +42,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 
 Also: a code and document graph (`scripts/graph.py`) and a reader that opens office, pdf and Hangul files as Markdown (`scripts/read.py`).
 
-Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [design](docs/skills/design.md), [upgrade-uiux](docs/skills/upgrade-uiux.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
+Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [design](docs/skills/design.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
 
 ## Benchmark
 
@@ -55,7 +54,6 @@ Each skill ran against outside skills that do the same job, on the same cases (O
 | lean | ponytail, karpathy-guidelines, caveman | Task 1.00, tied; code discipline 1.00 vs 0.83 |
 | reconstruction | mattpocock improve-codebase-architecture | Moving a real repository: 7.0 vs 6.7 of 7 graders |
 | design | anthropic skill-creator, plugin-dev, superpowers writing-skills | Firing on unseen requests 0.81 vs 0.83, tied; other outcome checks 0.75 vs 0.58 |
-| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design | Live app: 30.5 vs 26.5 of 40 planted problems; static pages 0.99 vs 1.00, tied |
 | graph | graphify, gortex, grep | Right file first: 8 vs 3 of 10 |
 | reader | best route per format | Text fidelity 0.92 vs 0.83 |
 

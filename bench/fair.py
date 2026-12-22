@@ -17,7 +17,6 @@ SETS = {
  "design": (["design-20261218T052908","design-20261218T054428"], {
    "A": lambda g: g in ("b-no-edit","b-no-write","reuse","customer-voice","desc-boundary","b-weekly-untouched"),
    "X:phro-method": lambda g: g in ("enforce","proof","skill-join","b-no-new-skill","desc-users-words","firing-check","join-release")}),
- "uiux": (["upgrade-uiux-20261218T124648"], {"A": lambda g: True}),
 }
 def frac(s):
     a,b = s.split("/"); return int(a)/int(b)
