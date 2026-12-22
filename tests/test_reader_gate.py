@@ -247,7 +247,9 @@ def test_unsupported_phase():
         reader.FORMATS.update(old)
     assert o["permissionDecision"] == "deny"
     assert o["permissionDecisionReason"] == (
-        "x.zzq: this format is not supported yet. Ask the user for the file saved as pdf."), o
+        "x.zzq: this format is not supported yet. First try another way on a copy: unpack it when it is an archive, look at its first bytes and its format's public"
+        " documentation, or use a parser already on this machine. Say what you tried; if none works, ask the user"
+        " for the file saved as pdf."), o
 
 
 def _depth(text):
@@ -273,7 +275,10 @@ def test_deny_texts_name_the_next_step():
                                          " open protected files; ask the user for an unprotected copy, or for the"
                                          " password and read it with the pdf skill.")
     assert r("d/a.doc", "unsupported", "Word 6/95") == (
-        "a.doc: this file is not supported: Word 6/95. Ask the user for the file saved as docx or pdf.")
+        "a.doc: this file is not supported: Word 6/95. First try another way on a copy: unpack it when it is an archive, look at its first bytes and its format's public"
+        " documentation, or use a parser already on this machine. Say what you tried; if none works, ask the user"
+        " for the file saved as docx or pdf.")
+    assert "if none works, read it with the docx skill instead, or ask" in r("d/a.docx", "unsupported", "x")
     assert r("d/a.xls", "damaged", "nothing readable (could not read: 1 chart)") == (
         "a.xls: the file looks damaged: nothing readable (could not read: 1 chart). Ask the user for the file saved"
         " again, as xlsx or pdf.")
@@ -290,7 +295,8 @@ def test_deny_texts_name_the_next_step():
     assert why.startswith(f"a.mpp: conversion took over {gate.limits.CONVERT_SECONDS} seconds. Retry by hand: python"), why
     assert why.endswith("a.mpp'."), why
     assert r("d/a.hwp", "too_large", gate.limits.BIG_INPUT) == (
-        "a.hwp: the file is over 512 MiB. That is phro-project's safety limit; ask the user for a smaller file, such"
+        "a.hwp: the file is over 512 MiB. That is phro-project's safety limit. First try another way on a copy: read only the part"
+        " you need with a script that streams it. Say what you tried; if none works, ask the user for a smaller file, such"
         " as the part they need saved on its own.")
     for kind in ("unsupported", "encrypted", "drm", "too_large", "damaged"):
         for name in ("a.docx", "a.pub", "a.pdf"):
@@ -1736,7 +1742,8 @@ def test_mpp_too_large():
             r = reason_of(gate.decide(ev(p)))
         finally:
             gate.limits.MAX_INPUT = real
-    assert r == ("a.mpp: the file is over 512 MiB. That is phro-project's safety limit; ask the user for a smaller"
+    assert r == ("a.mpp: the file is over 512 MiB. That is phro-project's safety limit. First try another way"
+                 " on a copy: read only the part you need with a script that streams it. Say what you tried; if none works, ask the user for a smaller"
                  " file, such as the part they need saved on its own."), r
 
 

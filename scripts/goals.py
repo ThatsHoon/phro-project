@@ -1,7 +1,10 @@
-"""Goal ids in docs/core/goals.md, and what a session has seen of them. Standard library only.
+"""Goal ids in docs/core/goals.md, and what a session has seen of them.
 
-A goal is a list item with no indent, after the first section: `- [G12] title: detail`. `[G12 x]` is a dropped goal, and an id
-the file no longer holds is done. Indented lines under an item belong to it; one that starts with `>` holds the user's words.
+A goal is a list item with no indent, after the first section: `- [G12] title: detail`. `[G12 done]` is a goal that was reached and
+`[G12 x]` is one that is off the table; an id the file no longer holds is done. Indented lines under an item belong to it. One
+that starts with `>` holds the user's words, and `tried:`, `reopen:` and `proof:` (or their Korean names) hold what was tried and when,
+the fact that would open it again, and what shows a goal was reached. An `x` item with the user's words is their decision. One
+without them is only an attempt that failed, and forbids nothing.
 """
 import json
 import re
@@ -10,9 +13,13 @@ from pathlib import Path
 import once
 
 FILE = Path("docs/core/goals.md")
-ITEM = re.compile(r"[-*] (?:\[G([1-9]\d*)( x)?\] )?(.+)")
-TITLE_CHARS, TEXT_CHARS = 60, 200
-LISTED, CHANGED = 25, 8
+ITEM = re.compile(r"[-*] (?:\[G([1-9]\d*)(?: (x|done))?\] )?(.+)")
+FIELD = re.compile(r"\s+(?:[-*] )?(tried|reopen|proof|시도|재검토 조건|근거)\s*[:：]\s*(.+)", re.I)
+FIELDS = {"시도": "tried", "재검토 조건": "reopen", "근거": "proof"}
+STATES = {None: "live", "x": "dropped", "done": "done"}
+FIGURE = re.compile(r"\d+(?:[.,]\d+)*")
+TITLE_CHARS, TEXT_CHARS, NOTE_CHARS = 60, 200, 120
+LISTED, CHANGED, SHUT = 25, 8, 12
 
 
 def parse(text):
@@ -25,7 +32,7 @@ def parse(text):
             continue
         match = ITEM.match(line) if sections > 1 else None
         if match:
-            item = {"dropped": bool(match[2]), "text": match[3].strip(), "quoted": False, "line": number}
+            item = {"state": STATES[match[2]], "text": match[3].strip(), "quote": "", "tried": "", "reopen": "", "proof": "", "line": number}
             if not match[1]:
                 bare.append((number, item["text"]))
             elif f"G{match[1]}" in found:
@@ -33,8 +40,14 @@ def parse(text):
             else:
                 found[f"G{match[1]}"] = item
         elif item and line[:1].isspace() and line.strip():
-            item["quoted"] = item["quoted"] or line.lstrip().startswith(">")
-            item["text"] += " " + line.strip()
+            field = FIELD.match(line)
+            if line.lstrip().startswith(">"):
+                item["quote"] = f"{item['quote']} {line.lstrip(' >').strip()}".strip()
+            elif field:
+                name = field[1].lower()
+                item[FIELDS.get(name, name)] = field[2].strip()
+            else:
+                item["text"] += " " + line.strip()
         elif line.strip():
             item = None
     return found, bare, repeated
@@ -48,7 +61,7 @@ def read(root):
 
 
 def state(found, gid):
-    return "done" if gid not in found else "dropped" if found[gid]["dropped"] else "live"
+    return found[gid]["state"] if gid in found else "done"
 
 
 def cut(text, limit):
@@ -60,35 +73,61 @@ def title(goal):
 
 
 def live(found):
-    return [f"{gid} {title(goal)}" for gid, goal in found.items() if not goal["dropped"]]
+    return [f"{gid} {title(goal)}" for gid, goal in found.items() if goal["state"] == "live"]
+
+
+def figures(text):
+    return sorted(FIGURE.findall(text))
 
 
 def next_number(found, recorded=1):
     return max([recorded, *(int(gid[1:]) + 1 for gid in found)])
 
 
+def shut(found):
+    """What is off the table, the user's decisions apart from attempts that failed, each with what would open it again."""
+    out = []
+    for heading, by_user in (("Off the table by the user's decision. Only they open one again, so when the facts behind it have changed, tell them:", True),
+                             ("Tried and not working at the time. This forbids nothing: when the condition holds, or a newer model or method is at hand, propose it again:", False)):
+        rows = [(gid, goal) for gid, goal in found.items() if goal["state"] == "dropped" and bool(goal["quote"]) == by_user]
+        if rows:
+            out.append(heading)
+            for gid, goal in rows[:SHUT]:
+                notes = [f"{name} {cut(goal[key], NOTE_CHARS)}" for name, key in (("tried:", "tried"), ("again when:", "reopen")) if goal[key]]
+                out.append(f"- {gid} {title(goal)}" + (f" ({'; '.join(notes)})" if notes else ""))
+            if len(rows) > SHUT:
+                out.append(f"- and {len(rows) - SHUT} more in {FILE.as_posix()}")
+    return out
+
+
 def listing(found, number):
     names = live(found)
     more = [f"and {len(names) - LISTED} more in {FILE.as_posix()}"] if len(names) > LISTED else []
-    return (f"Goals now, from {FILE.as_posix()}, where each is `- [G{number}] title: detail` (G{number} is the next free id). "
-            "Add, reword or remove (done) one as the work shows. Drop one only on the user's word: mark it `[G<n> x]` under what was ruled out, "
-            "with the user's words on an indented `>` line.\n"
-            + "\n".join(f"- {name}" for name in names[:LISTED] + more))
+    return "\n".join([f"Goals now, from {FILE.as_posix()}, where each is `- [G{number}] title: detail` (G{number} is the next free id). "
+                      "Add or reword one as the work shows. Only the user's word, on an indented `>` line under the item, changes a figure in one or drops it (`[G<n> x]`). "
+                      "A reached one becomes `[G<n> done]` with an indented `proof:` line.",
+                      *(f"- {name}" for name in names[:LISTED] + more), *shut(found)])
 
 
 def snapshot(found):
-    return {gid: [goal["dropped"], goal["text"]] for gid, goal in found.items()}
+    return {gid: [goal["state"], *(goal[key] for key in ("text", "quote", "tried", "reopen", "proof"))] for gid, goal in found.items()}
 
 
 def changes(before, now):
     lines = []
-    for gid, (dropped, text) in now.items():
-        old = before.get(gid)
-        if old == [dropped, text]:
+    for gid, row in now.items():
+        old, status = before.get(gid), row[0]
+        if old == row:
             continue
-        word = "dropped, stop work that serves only it" if dropped and not (old and old[0]) else "new" if not old else "live again" if old[0] and not dropped else "now reads"
-        lines.append(f"- {gid} {word}: {cut(text, TEXT_CHARS)}")
-    lines += [f"- {gid} is no longer listed, so it is done: {cut(text, TITLE_CHARS)}" for gid, (dropped, text) in before.items() if gid not in now and not dropped]
+        if status == "live":
+            word = "new" if not old else "now reads" if old[0] == "live" else "live again"
+        elif status == "done":
+            word = "reached"
+        else:
+            word = "dropped by the user, stop work that serves only it" if row[2] else "tried and did not work, not forbidden"
+        note = f" (again when: {cut(row[4], NOTE_CHARS)})" if status == "dropped" and row[4] else ""
+        lines.append(f"- {gid} {word}: {cut(row[1], TEXT_CHARS)}{note}")
+    lines += [f"- {gid} is no longer listed, so it is done: {cut(row[1], TITLE_CHARS)}" for gid, row in before.items() if gid not in now and row[0] == "live"]
     if not lines:
         return ""
     more = [f"- and {len(lines) - CHANGED} more"] if len(lines) > CHANGED else []

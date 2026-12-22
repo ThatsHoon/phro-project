@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A project's own copy of this plugin. Standard library only.
+"""A project's own copy of this plugin.
 
 A project's first use copies the plugin to ~/phro-<PROJECT> (the folder name in upper snake case) and turns it on for that project alone, so what a project builds never enters the original.
 

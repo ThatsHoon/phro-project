@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A project's core documents in docs/core: inject the index at session start, find stale documents, keep them short and clean. Standard library only.
+"""A project's core documents in docs/core: inject the index at session start, find stale documents, keep them short and clean.
 
 Manifest, docs/core/core.json:
 {"refresh_days": 1, "skip": ["runs"], "docs": [{"file": "goals.md", "brief": "what it holds", "sources": ["~memory", "src/*.py"]}]}
@@ -39,6 +39,8 @@ MARKS = ["Generated with", "Co-Authored-By", "Written by Claude", "AI-generated"
 TELLS = re.compile("[–—―​‌‍⁠﻿\U0001F000-\U0001FAFF☀-➿■-◿⬀-⯿]")
 HISTORY = re.compile(r"변경\s*이력|개정\s*이력|수정\s*이력|업데이트\s*내역|change\s*log|revision history|version history", re.I)
 DATE = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}[-./]\d{1,2}(?!\d)")
+DATE_OR_MONTH = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}(?!\d)|(?<!\d)20\d\d년 \d{1,2}월")
+BY_USER = re.compile(r"사용자가 다시|the (?:user|owner) (?:decides|says|reopens|asks|sets)", re.I)
 CHAIN = re.compile(r"\bv\d+\s*(?:->|→)\s*v\d+", re.I)
 TICKED = re.compile(r"`([^`\n]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -158,6 +160,9 @@ FIX = {
     "reused-goal-id": "that id belonged to a goal that is done: give this one the id shown",
     "repeated-goal-title": "say before the colon what tells this goal apart: sessions receive only that part",
     "unquoted-drop": "put the user's words that dropped it under the item on an indented `>` line, or make it live again when the user did not say so",
+    "moved-target": "put the figure back, or put the user's words that changed it under the item on an indented `>` line; a figure that is only progress leaves the item",
+    "unproven-done": "write it as `[G<n> done] title` with an indented `proof:` line naming the file, run or commit that shows it, or make it live again; after the next stamp the item can go",
+    "bare-ban": "when the user ruled it out, quote them on an indented `>` line; otherwise it is an attempt: add an indented `tried:` line (what, with which model or tool, the month as 2026-12) and a `reopen:` line naming a fact that would change the result, not the user; when neither is known, delete the item",
     "goal-changed": "restore the user's words, or pass --accept-goal after the user said so",
 }
 
@@ -184,7 +189,7 @@ def goal_findings(manifest, text):
     found, bare, repeated = goals.parse(text)
     known, recorded = manifest.get("goals", {}), manifest.get("goal_next", 1)
     free = itertools.count(goals.next_number(found, recorded))
-    titles = collections.Counter(goals.title(goal) for goal in found.values() if not goal["dropped"])
+    titles = collections.Counter(goals.title(goal) for goal in found.values() if goal["state"] == "live")
     if HIDDEN.search(text):
         out.append(("hidden", "goals.md", "text a reader never sees, so the hook will not load these goals"))
     for line, item in bare:
@@ -192,13 +197,25 @@ def goal_findings(manifest, text):
     for line, gid in repeated:
         out.append(("repeated-goal-id", f"goals.md:{line}", f"{gid}: G{next(free)}"))
     for gid, goal in found.items():
-        where = f"goals.md:{goal['line']}"
+        where, was = f"goals.md:{goal['line']}", known.get(gid, {})
+        was_live, said_now = was.get("state") == "live", goal["quote"] and goal["quote"] != was.get("quote")
         if gid not in known and int(gid[1:]) < recorded:
             out.append(("reused-goal-id", where, f"{gid}: G{next(free)}"))
-        if not goal["dropped"] and titles[goals.title(goal)] > 1:
-            out.append(("repeated-goal-title", where, goals.title(goal)))
-        if goal["dropped"] and known.get(gid) == "live" and not goal["quoted"]:
+        if goal["state"] == "live":
+            if titles[goals.title(goal)] > 1:
+                out.append(("repeated-goal-title", where, goals.title(goal)))
+            if was_live and goals.figures(goal["text"]) != goals.figures(was["text"]) and not said_now:
+                out.append(("moved-target", where, f"{gid} was: {goals.cut(was['text'], goals.TEXT_CHARS)}"))
+        elif goal["state"] == "done":
+            if not goal["proof"]:
+                out.append(("unproven-done", where, gid))
+        elif was_live and not said_now:
             out.append(("unquoted-drop", where, gid))
+        elif not goal["quote"] and not (DATE_OR_MONTH.search(goal["tried"]) and goal["reopen"] and not BY_USER.search(goal["reopen"])):
+            out.append(("bare-ban", where, gid))
+    for gid, was in known.items():
+        if was["state"] == "live" and gid not in found:
+            out.append(("unproven-done", "goals.md", f"{gid} is gone: {goals.cut(was['text'], goals.TEXT_CHARS)}"))
     return out
 
 
@@ -250,7 +267,7 @@ def lint(root, accept_goal=False):
                 out.append(("tell", where, f"U+{ord(found.group(0)):04X}"))
             if HISTORY.search(line) or CHAIN.search(line):
                 out.append(("history", where, "state what is true now, the record belongs elsewhere"))
-            if DATE.search(line):
+            if DATE.search(line) and not (name == "goals.md" and goals.FIELD.match(line)):
                 out.append(("dated", where, DATE.search(line).group(0)))
         out += path_findings(root, path, text)
     goal_file = core / "goals.md"
@@ -278,7 +295,7 @@ def stamp(root, names, accept_goal=False, drift=None):
         if accept_goal or not manifest.get("goal_sha"):
             manifest["goal_sha"] = sha(goal_section(text))
         found = goals.parse(text)[0]
-        manifest["goals"] = {gid: goals.state(found, gid) for gid in found}
+        manifest["goals"] = {gid: {key: goal[key] for key in ("state", "text", "quote")} for gid, goal in found.items()}
         manifest["goal_next"] = goals.next_number(found, manifest.get("goal_next", 1))
     if drift is not None:
         manifest["drift"] = drift[:DRIFT_CHARS]
@@ -369,16 +386,17 @@ def session_text(root, source=None, session_id=None, opened_in=None):
     except (OSError, ValueError):
         pass
     if source == "compact":  # the summary is in this session's context, and no hook on this event can call a model, so the session itself does the update
-        parts.append("A compaction just finished, and the summary above is this session's record. Before the next step, answer one question from it: "
-                     "did the user add, change or drop a goal in this stretch? A goal is something the project has to reach or deliver that outlasts the task at hand, "
-                     "such as a certification, a market, a deadline or a target number, also when the user said it only in passing as the reason for a task. "
-                     "A setting, a fix, an idea of your own and something the user only wondered about are not goals.\n"
-                     "If one was, edit docs/core/goals.md now: add it, reword it, or drop it, in the user's meaning.\n"
-                     "Any other design or principle the user settled, or something they ruled out or adopted, goes into its document in docs/core the same way when it outlasts this task: "
+        parts.append("A compaction just finished, and the summary above is this session's record. "
+                     "A claim in it that something passes or is done is the earlier context's own word: check it on the real artifact before the next step relies on it. "
+                     "A design or principle the user settled goes into its document in docs/core when it outlasts this task: "
                      "stated as true now, with no progress or numbers, and only what the user said or a file shows. A preference seen once becomes a rule only when the user stated it as one. "
-                     "The first section of goals.md changes only when the user said so.\n"
-                     f"After an edit run: python -I -X utf8 {Path(__file__).resolve().as_posix()} lint {Path(root).as_posix()} and fix what it flags. If nothing needs changing, say nothing about it and go on. "
-                     "A claim in the summary that something passes or is done is the earlier context's own word: check it on the real artifact before the next step relies on it.")
+                     "The first section of goals.md changes only when the user said so. "
+                     f"After an edit there run: python -I -X utf8 {Path(__file__).resolve().as_posix()} lint {Path(root).as_posix()} and fix what it flags.\n"
+                     "Before the next step, answer one question from the summary: did the user add, change or drop a goal, or rule something out? "
+                     "A goal is something the project has to reach or deliver that outlasts the task at hand, "
+                     "such as a certification, a market, a deadline or a target number, also when the user said it only in passing as the reason for a task. "
+                     "A setting, a fix, an idea of your own and something the user only wondered about are not goals. "
+                     "If so, edit docs/core/goals.md now, before anything else, with the user's words. If not, say nothing about it and go on.")
     return "\n\n".join(parts)
 
 

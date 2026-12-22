@@ -1,4 +1,4 @@
-"""The project a session belongs to, when it was opened in a subfolder or a git worktree of it. Standard library only."""
+"""The project a session belongs to, when it was opened in a subfolder or a git worktree of it."""
 from pathlib import Path
 
 

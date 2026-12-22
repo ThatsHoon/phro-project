@@ -20,7 +20,7 @@ These documents belong to one project. Use only the project at the given root: i
 
 | File | Holds |
 |---|---|
-| `README.md` | The index sessions receive, at most 40 lines and 2,500 characters: final goal in a line or two, one line per area saying when to read its document, the names of what was ruled out, work rules, folder rules |
+| `README.md` | The index sessions receive, at most 40 lines and 2,500 characters: final goal in a line or two, one line per area saying when to read its document, work rules, folder rules |
 | `goals.md` | First section: the final goal in the user's own words, as `>` quotes. Then mid-term and short-term goals, then what was ruled out, each item with its goal id |
 | `architecture.md` | The whole system: its parts, how data moves between them, where each runs, then the design principles every part follows. A principle only one area follows goes in that area's document |
 | `features/<area>.md` | One per largest functional area: purpose, inputs and outputs, entry points, what is adopted now, the open problem |
@@ -37,27 +37,36 @@ Every item of `goals.md` after the first section starts with an id:
 
 ## Ruled out
 
-- [G7 x] Coupon codes: few shops used them. The price list covers discounts. Look again when a shop asks for one-time offers
+- [G7 x] Coupon codes: the price list covers discounts
   > "drop the coupons"
+- [G9 x] Thermal camera: people beyond 10 m were not separated
+  - tried: one 80x60 module, 40 night clips, Sonnet 4.6, 2026-03
+  - reopen: a module of higher resolution is at hand
+- [G5 done] Night recall 90%
+  - proof: `reports/night-recall.md`
 ```
 
 - The part before the first colon is the title. At session start the hook sends only ids and titles, so a title tells its goal apart from the others in a few words: what will be true, not the name of an area.
-- `[G12]` is live and `[G7 x]` is dropped. A goal that is done leaves the file. An id is never used twice, and `lint` names the next free one.
-- Sessions add, reword and finish goals as the work shows it. A live goal is dropped only on the user's word, quoted under the item on an indented `>` line; `lint` refuses a drop without it. What never was a goal is ruled out without a quote.
+- `[G12]` is live. An id is never used twice, and `lint` names the next free one.
+- Sessions add and reword goals as the work shows it. A figure in a live goal changes only on the user's word, quoted under it on an indented `>` line, since an agent that misses a target can otherwise lower it.
+- A reached goal becomes `[G5 done]` with a `proof:` line, and leaves the file at a refresh after the next stamp. A goal deleted while live is reported, not taken as done.
+- `[G7 x]` with the user's words is the user's decision, and only they open it again. When the facts behind it have changed, a session tells them.
+- `[G9 x]` without them is an attempt that failed. It forbids nothing. It needs `tried:` (what, with which model or tool, the month) and `reopen:` (a fact that would change the result, never "when the user reopens it"), because a later model or a new method may well succeed, and a bare "does not work" stops it from trying. In a test, 6 of 6 sessions passed over the best next step when the old attempt was listed without its conditions, and 6 of 6 took it when they were there.
+- Never write that something is impossible. Write what was tried.
 - A running session gets each change with its next prompt, once. Tickets, trail rows and paused work name the goal they serve, or `none`.
-- The index does not list the current goals: the hook reads them from `goals.md`, so there is one copy.
+- The index lists neither the current goals nor what was ruled out: the hook reads both from `goals.md`, with their conditions, so there is one copy.
 
 ## Writing rules
 
 - State what is true now. Replace old text, never append to it.
-- No change history, dates, version chains or experiment logs. Those stay in ledgers, MLflow and git. A line that does not orient a new developer or change a decision is cut.
+- No change history, dates, version chains or experiment logs, except the month in a `tried:` line. Those stay in ledgers, MLflow and git. A line that does not orient a new developer or change a decision is cut.
 - At most 80 lines per document. Details stay in the documents these point to.
 - Use the user's language. Write a path only if it exists here; a path on another machine starts with `~/` or names the host.
 - No AI marks or AI writing tells. `lint` checks for them.
 - Write what cannot be found by looking: the reason behind a choice, an unwritten convention, a trap. Leave what one file or one command shows to that file or command, where it cannot go stale.
 - A fact has one owner. If a registry, ledger, spec or status file already holds it, link that, and never rewrite a document generated from a registry.
 - A decision earns a line only when it is hard to reverse, surprising without its reason, and the result of a real trade-off.
-- What was ruled out gets one line each in its own section of `goals.md`, in the user's language: what, why, what replaces it, and the condition for looking again. Start the section with its first item. Name a removed path without backticks, since `lint` reads those as live paths.
+- What was ruled out and what was tried get their own section of `goals.md`, in the user's language, in the form of "Goal ids": what, why, what replaces it. Start the section with its first item. Name a removed path without backticks, since `lint` reads those as live paths.
 - An index line for an area says when to read the document, one clause per distinct case: `When changing payment retries or refunds: features/billing.md`.
 - The index holds no number or setting the code holds. In a test, sessions repeated such a value from the index without opening the code.
 - Work rules in the index are the user's standing instructions, and later sessions act on them. A refresh keeps them, and only the user drops one. A rule that something enforces names it in parentheses, such as `(hook: guard.py)` or `(test: test_paths.py)`, so a rule nothing enforces stands out when it is broken again. When the enforcer makes the mistake impossible, the rule goes; ask the user first, since it is theirs.
@@ -76,7 +85,7 @@ Every item of `goals.md` after the first section starts with an id:
 ## Refresh, the default
 
 1. Run `status`. If `STALE 0` and `ELSEWHERE 0`, say so in one line and stop. It records when it looked, and `stamp` uses that time, so a file saved during the refresh stays stale for the next one.
-2. For each stale document, read the changed files it lists, and the memory entries when `~memory` changed. A path prints once, under the first document that depends on it: "listed above" means those paths apply here too, and "not listed" means read the folder or narrow the source. Change only what is no longer true, and add what memory or the documents show was ruled out. A stale document that is still right stays as it is, except that a document written before one of the rules above is brought up to it now.
+2. For each stale document, read the changed files it lists, and the memory entries when `~memory` changed. A path prints once, under the first document that depends on it: "listed above" means those paths apply here too, and "not listed" means read the folder or narrow the source. Change only what is no longer true, and add what memory or the documents show the user ruled out, with their words, or what was tried, with its conditions. A conclusion an earlier session reached is an attempt, whatever its wording. An index that still lists goals or what was ruled out loses those sections. A stale document that is still right stays as it is, except that a document written before one of the rules above is brought up to it now.
 3. Read the `document` lines: writing that changed outside every source, newest first. Open at most 10 whose names suggest a goal, a principle, a design decision or a new functional area, and move what must survive into the core documents. A lasting area no document covers gets `features/<area>.md`, a `core.json` entry with narrow `sources` and an index line, without asking, up to 8 areas in all, so merge before going past that. Say so in the report.
 4. Never edit the first section of `goals.md` on your own. A result, a document or a fork's work cannot move a final goal: report the conflict instead. Only after the user says so, edit it and use `stamp --accept-goal`.
 5. Run `lint` and do what each finding's last column says, editing nothing else.

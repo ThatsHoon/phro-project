@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The project's queue of owner decisions. Standard library only.
+"""The project's queue of owner decisions.
 
 Tickets are Markdown files in <root>/queue/, its own git repository. This script is the only writer: every write
 regenerates board.json and commits only its own paths, so sessions writing at once never commit
@@ -330,7 +330,7 @@ def core_data(root):
             row.update(lines=len(text.splitlines()), heads=[l[3:] for l in body if l.startswith("## ")][:8],
                        first=next((l for l in body if not l.startswith("#")), "")[:200])
         docs.append(row)
-    current = [{"id": gid, "title": goals.title(g)} for gid, g in goals.read(root).items() if not g["dropped"]]
+    current = [{"id": gid, "title": goals.title(g)} for gid, g in goals.read(root).items() if g["state"] == "live"]
     return {"goals": goal, "current": current, "drift": str(manifest.get("drift") or ""), "docs": docs}
 
 

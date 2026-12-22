@@ -81,7 +81,10 @@ def demo():
         "repeated-goal-id": lambda d: write(d, "docs/core/goals.md", GOALS + "- [G1] 환불\n"),
         "repeated-goal-title": lambda d: write(d, "docs/core/goals.md", GOALS + "- [G2] 정산 먼저: 다른 일\n"),
         "reused-goal-id": lambda d: compass.save(d, {**compass.load(d), "goals": {}, "goal_next": 2}),
-        "unquoted-drop": lambda d: (compass.save(d, {**compass.load(d), "goals": {"G1": "live"}}), write(d, "docs/core/goals.md", GOALS.replace("[G1]", "[G1 x]"))),
+        "moved-target": lambda d: (compass.stamp(d, []), write(d, "docs/core/goals.md", GOALS.replace("지급 전에", "3일 안에"))),
+        "unproven-done": lambda d: write(d, "docs/core/goals.md", GOALS.replace("[G1]", "[G1 done]")),
+        "bare-ban": lambda d: write(d, "docs/core/goals.md", GOALS + "- [G2 x] 환불: 불가능하다\n"),
+        "unquoted-drop": lambda d: (compass.stamp(d, []), write(d, "docs/core/goals.md", GOALS.replace("[G1]", "[G1 x]"))),
     }
     for kind, plant in planted.items():
         with tempfile.TemporaryDirectory() as d:
@@ -135,7 +138,7 @@ def demo():
         write(d, "docs/core/README.md", "# 핵심\n\n- `goals.md`\n- `features/app.md`\n" + "줄\n" * 25000)
         out = run_hook(d).stdout
         listed = compass.goals.listing(compass.goals.read(d), 2)
-        assert listed in out and len(listed) < 400, len(listed)
+        assert listed in out and len(listed) < 480, len(listed)
         assert len(out) - len(listed) < compass.INDEX_CHARS + 500 and "docs/core/README.md" in out, len(out)
 
     with tempfile.TemporaryDirectory() as d:
@@ -357,27 +360,50 @@ def demo():
 def goal_ids():
     with tempfile.TemporaryDirectory() as d:
         clean(d)
-        assert compass.stamp(d, []) == [] and compass.load(d)["goals"] == {"G1": "live"} and compass.load(d)["goal_next"] == 2
+
+        def put(text):
+            write(d, "docs/core/goals.md", text)
+            return compass.lint(d)
+
+        def states():
+            return {gid: goal["state"] for gid, goal in compass.load(d)["goals"].items()}
+
+        assert compass.stamp(d, []) == [] and states() == {"G1": "live"} and compass.load(d)["goal_next"] == 2
         for text, kind, says in (("- 환불\n", "no-goal-id", "환불: G2"), ("- [G1] 환불\n", "repeated-goal-id", "G1: G2"),
                                  ("- [G2x] 환불\n", "no-goal-id", "G2"), ("- [G2] 정산 먼저: 다른 일\n", "repeated-goal-title", "정산 먼저")):
-            write(d, "docs/core/goals.md", GOALS + text)
-            assert [f for f in compass.lint(d) if f[0] == kind and says in f[2]], (text, compass.lint(d))
-        fine = "- [G2] 환불: 하루 안에\n  - 들여쓴 줄은 목표가 아니다\n\n## 지표\n\n| 항목 | 값 |\n|---|---|\n"
-        write(d, "docs/core/goals.md", GOALS + fine)
+            assert [f for f in put(GOALS + text) if f[0] == kind and says in f[2]], (text, compass.lint(d))
+        two = GOALS + "- [G2] 환불 95%: 3일 안에\n  - 들여쓴 줄은 목표가 아니다\n"
+        put(two + "\n## 지표\n\n| 항목 | 값 |\n|---|---|\n")
         assert compass.stamp(d, []) == [], compass.lint(d)
 
-        ruled = "\n## 하지 않기로 한 것\n\n- [G2 x] 환불: 외부 서비스가 맡는다\n"
-        write(d, "docs/core/goals.md", GOALS + ruled)
-        assert kinds(d) == {"unquoted-drop"}, "a goal that was live is dropped only with the user's words"
-        write(d, "docs/core/goals.md", GOALS + ruled + '  > "환불은 하지 말자"\n')
-        assert compass.stamp(d, []) == [] and compass.load(d)["goals"] == {"G1": "live", "G2": "dropped"}, compass.lint(d)
-        write(d, "docs/core/goals.md", GOALS + ruled + "- [G3 x] 자체 결제망: 조사에서 접었다\n")
-        assert compass.lint(d) == [], "what never was a live goal is ruled out without a quote, and a stamped drop is settled"
+        lower = two.replace("95%", "80%")
+        assert kinds_of(put(lower)) == {"moved-target"} and "95%" in compass.lint(d)[0][2], "a session does not lower its own bar"
+        assert kinds_of(put(two.replace("3일 안에", "빠르게"))) == {"moved-target"}, "nor drop the figure"
+        assert put(two.replace("환불", "고객 환불")) == [], "rewording is free"
+        assert put(lower + '  > "80%면 된다"\n') == [] and compass.stamp(d, []) == []
+        assert kinds_of(put(lower.replace("80%", "60%") + '  > "80%면 된다"\n')) == {"moved-target"}, "old words do not cover a new change"
 
-        write(d, "docs/core/goals.md", GOALS)
-        assert compass.stamp(d, []) == [] and compass.load(d)["goal_next"] == 3
-        write(d, "docs/core/goals.md", GOALS + "- [G2] 새 목표\n")
-        assert [(f[0], f[2]) for f in compass.lint(d)] == [("reused-goal-id", "G2: G3")], "an id is never used twice"
+        put(two.replace("95%", "80%") + '  > "80%면 된다"\n')
+        assert kinds_of(put(GOALS)) == {"unproven-done"}, "a live goal does not just vanish"
+        assert kinds_of(put(GOALS + "- [G2 done] 환불\n")) == {"unproven-done"}
+        assert put(GOALS + "- [G2 done] 환불\n  - proof: 보고서 2026-12-20\n") == [] and compass.stamp(d, []) == [] and states()["G2"] == "done"
+        assert put(GOALS) == [] and compass.stamp(d, []) == [], "a proven goal leaves the file"
+        assert [(f[0], f[2]) for f in put(GOALS + "- [G2] 새 목표\n")] == [("reused-goal-id", "G2: G3")], "an id is never used twice"
+
+        off = "\n## 하지 않기로 한 것\n\n"
+        dropped = GOALS.replace("- [G1] 정산 먼저: 지급 전에 맞춘다\n", "") + off + "- [G1 x] 정산 먼저: 외부 서비스가 맡는다\n"
+        assert kinds_of(put(dropped)) == {"unquoted-drop"}, "a goal that was live is dropped only with the user's words"
+        assert put(dropped + '  > "정산은 하지 말자"\n') == []
+        ban = GOALS + off + "- [G3 x] 자체 결제망: 불가능하다\n"
+        assert kinds_of(put(ban)) == {"bare-ban"}
+        tried = "  - 시도: 결제사 두 곳, Opus 5.5, 2026-12\n"
+        assert kinds_of(put(ban + tried)) == {"bare-ban"} and kinds_of(put(ban + tried + "  - 재검토 조건: 사용자가 다시 정할 때\n")) == {"bare-ban"}
+        assert put(ban + tried + "  - 재검토 조건: 결제사가 API를 열 때\n") == [], "what was tried, when, and the fact that would change it"
+        assert put(ban + '  > "결제망은 만들지 말자"\n') == [], "the user's own decision needs no condition"
+
+
+def kinds_of(found):
+    return {f[0] for f in found}
 
 
 def goal_changes():
@@ -393,14 +419,19 @@ def goal_changes():
         assert "- G1 정산 먼저\n" in first and "G2 is the next free id" in first and "지급 전에" not in first, first
         say("s2", "SessionStart", "startup")
         assert say("s1") == "", "nothing changed, nothing sent"
-        write(d, "docs/core/goals.md", GOALS.replace("[G1] 정산 먼저", "[G1 x] 정산 먼저") + "- [G2] 보안 인증: 12월 안에\n")
+        write(d, "docs/core/goals.md", GOALS.replace("[G1] 정산 먼저: 지급 전에 맞춘다", '[G1 x] 정산 먼저: 맡긴다\n  > "빼자"') + "- [G2] 보안 인증: 12월 안에\n")
         told = say("s1")
-        assert "G1 dropped" in told and "G2 new: 보안 인증: 12월 안에" in told and "`goals.md`" not in told, told
+        assert "G1 dropped by the user" in told and "G2 new: 보안 인증: 12월 안에" in told and "`goals.md`" not in told, told
         assert say("s1") == "" and "G2 new" in say("s2"), "each session hears a change once"
         write(d, "docs/core/goals.md", GOALS.replace("- [G1] 정산 먼저: 지급 전에 맞춘다", "- [G2] 보안 인증: 1월로 미뤘다"))
         again = say("s1", "SessionStart", "resume")
         assert "G2 now reads: 보안 인증: 1월로 미뤘다" in again and "Goals now" not in again and "G1" not in again, "a resume sends only the change, and a dropped goal leaves in silence"
         assert "Goals now" in say("s1", "SessionStart", "compact"), "a compaction lost the list"
+        off = ('\n## 하지 않기로 한 것\n\n- [G5 x] 쿠폰\n  > "빼자"\n- [G6 x] 열화상: 10 m 밖을 못 봤다\n  - tried: 80x60 모듈, 2026-03\n  - reopen: 해상도가 더 높은 모듈이 있을 때\n')
+        write(d, "docs/core/goals.md", GOALS.replace("- [G1] 정산 먼저: 지급 전에 맞춘다", "- [G2] 보안 인증: 1월로 미뤘다") + off)
+        told = say("s1", "SessionStart", "compact")
+        mine, theirs = told.index("by the user's decision"), told.index("This forbids nothing")
+        assert mine < told.index("- G5 쿠폰") < theirs < told.index("- G6 열화상 (tried: 80x60 모듈, 2026-03; again when: 해상도가 더 높은 모듈이 있을 때)"), told
         write(d, "docs/core/goals.md", GOALS)
         assert "G2 is no longer listed, so it is done" in say("s1")
         assert "Goals now" in say("s3"), "a session older than this feature gets the list on its next prompt"

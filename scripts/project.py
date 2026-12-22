@@ -1,4 +1,4 @@
-"""Read a plugin's current structure and measure whether its skills get called. Standard library only.
+"""Read a plugin's current structure and measure whether its skills get called.
 
 <plugin> is a plugin folder, or a project root, which means the skills in its .claude.
 

@@ -47,6 +47,10 @@ PROTECTED = " phro-project cannot open protected files; ask the user for an unpr
 VANISHED = "cache entry vanished"
 READER_FAULTS = ("internal error", "conversion gave no output", VANISHED)
 LARGE_PART = "the part they need saved on its own"
+# only for a file this reader does not know or finds too large: a protected file is the user's to open
+TRY_FIRST = " First try another way on a copy: {how}. Say what you tried; if none works, "
+OTHER_WAY = "unpack it when it is an archive, look at its first bytes and its format's public documentation, or use a parser already on this machine"
+PART_WAY = "read only the part you need with a script that streams it"
 
 # pdf
 PDF_HINT = ' Pages start at "## Page N" lines. Read-only view; to edit or create a pdf, use the pdf skill.'
@@ -222,8 +226,10 @@ def _next(path, kind, detail=""):
         return PROTECTED + "."
     if kind == "too_large":
         skilled = f"read it with the {skill} skill instead, or " if skill else ""
-        return f" That is phro-project's safety limit; {skilled}ask the user for a smaller file, such as {LARGE_PART}."
+        return f" That is phro-project's safety limit.{TRY_FIRST.format(how=PART_WAY)}{skilled}ask the user for a smaller file, such as {LARGE_PART}."
     ask = f" Read it with the {skill} skill instead, or ask" if skill else " Ask"
+    if kind == "unsupported":
+        ask = TRY_FIRST.format(how=OTHER_WAY) + ask.strip()[0].lower() + ask.strip()[1:]
     again = "" if kind == "unsupported" else " again,"
     return f"{ask} the user for the file saved{again} as {SAVE_AS.get(ext, 'pdf')}."
 

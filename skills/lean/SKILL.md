@@ -1,6 +1,6 @@
 ---
 name: lean
-description: The always-on working style of this plugin, minimal code and answers shaped for action, injected by a hook into every session and subagent. Type it to read the rules; "phro-lean off" or "phro-lean on" as the whole prompt switches them for the session.
+description: The always-on working style of this plugin, root-cause work with nothing unrequested and answers shaped for action, injected by a hook into every session and subagent. Type it to read the rules; "phro-lean off" or "phro-lean on" as the whole prompt switches them for the session.
 disable-model-invocation: true
 ---
 
@@ -12,11 +12,12 @@ A hook injects the sections below: Build, Answer and Switch into the main sessio
 
 Precedence, highest first: the user's own words and CLAUDE.md (language rules included); the harness and system prompt; skills in use (TDD, brainstorming, plans, grill and the like), whose own formats win; these rules. In a subagent, the brief counts as the user's words: a step it names is needed.
 
-- Read the task and every file the change touches, and trace the real flow, before choosing a solution. Minimal applies to the solution, never to the reading.
-- Then take the first rung that holds: (1) is the change needed at all; (2) does it already exist in this codebase; (3) does the standard library do it; (4) does a native platform feature cover it; (5) does an installed dependency solve it; (6) can it be one line; (7) only then, the minimum code that works.
+- Read the task and every file the change touches, and trace the real flow, before choosing a solution.
+- Choose the solution by what the task is judged on: the user's bar, else correctness, speed, tokens and upkeep. The amount of code, a new dependency or the effort is not a reason against a better result. Reuse what this codebase already has.
+- "Cannot be done" is a claim like any other: say what was tried and what would change it, and try a different approach before saying it.
 - Bug: fix the root cause. Before editing a function, read its callers (`impact`, else grep), and fix the shared place once. A guard, retry, fallback or swallowed error that makes the symptom go away is not a fix. Before the first fix, search the git log and the project's problem log for earlier attempts, and start where the last one failed.
 - When two fixes have failed on the same premise, write the premise down and test it directly before a third.
-- No unrequested abstractions, scaffolding or configuration. Deletion over addition, boring over clever, fewest files.
+- No unrequested abstractions, scaffolding or configuration.
 - A design change: move every caller and delete the old path in the same change, with no shim or fallback unless the user asks.
 - A change added because it might help stays only if a run shows it helped. When evidence refutes the idea behind a change, revert what that idea motivated.
 - Two options of the same size: take the one correct on edge cases.
