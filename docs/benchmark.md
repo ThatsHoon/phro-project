@@ -239,8 +239,26 @@ Six long questions (267 to 351 characters, Korean) on a private project of about
 - **Most misses are rank, not absence.** By rank alone the evidence files are 22 in the first 8, 30 in the first 24 and 34 in the first 40. So `find` now ends with an `also:` line, the paths of up to 12 more files by folder. The line was made on these same searches, so its gain needs new questions to confirm it.
 - **Long questions do not work as a query in any of the three**: sentence by sentence over all six questions, graph.py 4 of 48, gortex 4, graphify 2. Search with names and key words.
 - Cutting Korean particles from the query was tried and changed nothing (22 files before and after), so it was not kept.
-- The searches were written for grep, which may favour it. A file found is not an answer: whether the agent does better has not been measured on these questions.
+- The searches were written for grep, which may favour it. A file found is not an answer: the next section measures the answers.
 - Results thrown away: a graph.py index that missed its language parsers, gortex before its index was ready, and gortex text search given several words as one string.
+
+## Long questions in the agent's hands (2026-12-22)
+
+Three long questions on the same private project, each with a key of 12 facts: one on code (2 runs an arm), one on documents that are partly out of date (2 runs), one that checks written rules against code (3 runs). Opus 5.5 through `claude -p`, each tool installed by its own command into its own copy. Three graders, one a question, saw the answers with tool names masked and in random order, and checked claims against the source.
+
+| Arm (7 runs) | Code (24) | Documents (24) | Rules against code (36) | All (84) | Wrong claims | Cost a run | Input tokens a run |
+|---|---|---|---|---|---|---|---|
+| no tool | 19 | 22 | 36 | 77 | 4 | $1.76 | 2,127k |
+| graphify | 18 | 23 | 35 | 76 | 7 | $1.60 | 1,780k |
+| gortex | 19 | 10 | 36 | 65 | 10 | **$1.21** | **1,394k** |
+| **phro graph and reader** | **20** | **24** | 36 | **80** | **1** | $1.80 | 2,231k |
+
+- **phro has the most facts and the fewest wrong claims, but the lead is not proven.** It is 3 facts over no tool and 4 over graphify, on 7 runs an arm, and two runs of the same arm differ by up to 2 facts (10 with the short gortex run below). It saves nothing: its runs cost the most.
+- **The graph has no shown effect.** The agent called `find` once or twice in each code and document run, never in the rules runs, and never called `impact`. The runs cannot tell what made the difference.
+- **One gortex run explains most of its gap.** Its tool told the agent to stop searching and answer after two calls, and the answer met 0 of 12. That is how the tool behaves, so the run stays; without it gortex meets 65 of 72 (90%) at $1.36 a run.
+- **The rules question ranks nothing**: 11 of 12 answers met every fact. Two facts of the code question were met by no arm.
+- **Unequal setup.** gortex ran with `--permission-mode acceptEdits`, because in the default mode its own hook asks for confirmation of its own tools, which `claude -p` refuses; the file edit tools stayed blocked in every arm. Its runs were made after the other arms' first two rounds.
+- **Void runs.** Six gortex runs in which that hook refused every call, and one with its daemon off, were thrown away and repeated. In all the comparison cost about $55 at API prices, the void runs included.
 
 ## Remeasure at 3 runs (2026-12-18)
 
