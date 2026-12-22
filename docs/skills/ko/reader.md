@@ -72,9 +72,9 @@ flowchart TD
 
 ## 4. 부분별 설명
 
-**1 hook 연결과 fast path** ([`read.py`](../../../scripts/read.py#L110), [`hooks.json`](../../../hooks/hooks.json)). `read.py hook`은 `Read`마다 실행된다. 무거운 것을 import하기 전에 이벤트에서 `file_path`를 찾고, 데이터만 담긴 표([`exts.py`](../../../scripts/reader/exts.py))와 확장자를 대조한다. 그 밖의 파일이면 바로 끝낸다. 20회 실행 중앙값은 84 ms다. *막는 것:* agent가 여는 모든 코드 파일마다 hook이 느려지는 일.
+**1 hook 연결과 fast path** ([`read.py`](../../../scripts/read.py#L111), [`hooks.json`](../../../hooks/hooks.json)). `read.py hook`은 `Read`마다 실행된다. 무거운 것을 import하기 전에 이벤트에서 `file_path`를 찾고, 데이터만 담긴 표([`exts.py`](../../../scripts/reader/exts.py))와 확장자를 대조한다. 그 밖의 파일이면 바로 끝낸다. 20회 실행 중앙값은 84 ms다. *막는 것:* agent가 여는 모든 코드 파일마다 hook이 느려지는 일.
 
-**2 Gate** ([`gate.py`](../../../scripts/reader/gate.py#L766)). gate는 경로를 확정하고, 문서 확장자만 달고 있는 파일은 그냥 통과시킨다. 일반 텍스트, 암호 키인 `.key`, Targa 이미지인 `.vst`가 그런 예다. 512 MiB를 넘는 파일과 이미 한 번 변환 시간을 넘긴 파일은 거부한다. *막는 것:* 바이너리 바이트가 모델에 들어가는 일, 같은 멈춤이 두 번 일어나는 일.
+**2 Gate** ([`gate.py`](../../../scripts/reader/gate.py#L785)). gate는 경로를 확정하고, 문서 확장자만 달고 있는 파일은 그냥 통과시킨다. 일반 텍스트, 암호 키인 `.key`, Targa 이미지인 `.vst`가 그런 예다. 512 MiB를 넘는 파일과 이미 한 번 변환 시간을 넘긴 파일은 거부한다. *막는 것:* 바이너리 바이트가 모델에 들어가는 일, 같은 멈춤이 두 번 일어나는 일.
 
 **3 Cache** ([`cache.py`](../../../scripts/reader/cache.py#L155)). key는 문서 바이트, reader 버전, reader 자체 소스의 digest, 사용 중인 pdf·그림·OCR 엔진을 해시한 값이다. 파일을 고치거나, reader를 업데이트하거나, OCR 엔진을 설치하면 변환을 새로 하므로 오래된 결과가 남지 않는다. hit이면 변환도 예산 확인도 필요 없다. *막는 것:* 같은 파일을 두 번 변환하는 일, 옛 코드가 만든 출력을 내주는 일.
 
@@ -104,9 +104,11 @@ flowchart TD
 | 크기 | 입력 512 MiB, 출력 20 MB | 거부하고 더 작은 파일을 요청하라고 제안 |
 | Read 크기 | Read 한 번에 20,000 token | Read에 줄 수 제한을 걸고 이어 읽을 offset을 알려 줌 |
 
-**6 응답** ([`gate.py`](../../../scripts/reader/gate.py#L249)). 성공하면 hook이 Read를 `out.md`로 바꿔 쓴다. 600자 안팎으로 제한한 context 한 줄이 이 화면은 읽기 전용이라는 점, 편집용 skill 이름(`anthropic-skills:docx`, `:pptx`, `:xlsx`, `:pdf`), 그리고 잘렸거나 읽지 않았거나 깨졌을 수 있는 부분을 알린다. 실패하면 hook은 이유 하나와 다음 단계 하나를 달아 거부한다. 다음 단계는 손으로 다시 실행하기, 보호가 풀린 사본 요청하기, 지정한 skill 쓰기 중 하나다. 실패한 pdf는 대신 Claude 자체 Read로 넘어간다.
+**6 응답** ([`gate.py`](../../../scripts/reader/gate.py#L252)). 성공하면 hook이 Read를 `out.md`로 바꿔 쓴다. 600자 안팎으로 제한한 context 한 줄이 이 화면은 읽기 전용이라는 점, 편집용 skill 이름(`anthropic-skills:docx`, `:pptx`, `:xlsx`, `:pdf`), 그리고 잘렸거나 읽지 않았거나 깨졌을 수 있는 부분을 알린다. 실패하면 hook은 이유 하나와 다음 단계 하나를 달아 거부한다. 다음 단계는 손으로 다시 실행하기, 보호가 풀린 사본 요청하기, 지정한 skill 쓰기 중 하나다. 실패한 pdf는 대신 Claude 자체 Read로 넘어간다.
 
-**7 fetch** ([`read.py`](../../../scripts/read.py#L365)). `read.py fetch <url>`은 URL 해시로 이름 붙인 cache 폴더에 최대 200 MB까지 다운로드한다. zip은 평탄하게 풀어서 어떤 member 경로도 폴더 밖으로 나가지 못하게 하고, 한국어 zip 이름은 cp949로 읽는다. 파일마다 별도 프로세스에서 변환한다. hook은 모든 세션과, fetch나 shell 실행이 가능한 모든 subagent에게 웹 문서를 읽을 수 없다고 판정하기 전에 `fetch`를 쓰라고 알린다.
+**검색** ([`grep.py`](../../../scripts/reader/grep.py)). `read.py grep "<regex>" <파일 또는 폴더>`는 모든 형식의 변환 결과를 검색해서 쪽이나 절, 줄 번호, 문장을 출력한다. *막는 것:* 문서에 질문이 생길 때마다 압축을 풀고 regex를 돌리는 스크립트를 새로 짜는 일. 실제 세션 한 달치에서 이렇게 문서를 연 명령이 244개, Read가 60번이었고, 그중 138개가 검색이었다.
+
+**7 fetch** ([`read.py`](../../../scripts/read.py#L366)). `read.py fetch <url>`은 URL 해시로 이름 붙인 cache 폴더에 최대 200 MB까지 다운로드한다. zip은 평탄하게 풀어서 어떤 member 경로도 폴더 밖으로 나가지 못하게 하고, 한국어 zip 이름은 cp949로 읽는다. 파일마다 별도 프로세스에서 변환한다. hook은 모든 세션과, fetch나 shell 실행이 가능한 모든 subagent에게 웹 문서를 읽을 수 없다고 판정하기 전에 `fetch`를 쓰라고 알린다.
 
 ## 5. 설계 결정
 

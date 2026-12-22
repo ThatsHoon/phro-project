@@ -81,10 +81,11 @@ def _not_a_document(raw: bytes) -> bool:
     return True
 
 
-HINT = ("Documents on the web: a pdf, hwp, hwpx, docx, xlsx, pptx or other office file at a URL, or a zip of them, is read "
-        "with `python -I -X utf8 \"{read}\" fetch <url>`: it downloads, unpacks a zip, converts each file to Markdown "
-        "(cached) and prints `<file>\\t<Markdown path>` per file; Read that path. WebFetch cannot open these files, so a "
-        "file format or a zip is never a reason to call a record unreadable or a route missing: fetch it first.")
+HINT = ("Documents (pdf, hwp, hwpx, docx, xlsx, pptx and other office files): Read opens one as text. To find or check words "
+        "inside one or a folder of them, run `python -I -X utf8 \"{read}\" grep \"<regex>\" <file or folder>`: it prints the "
+        "page or section, the line (Read's offset) and the sentence. One at a URL, or a zip of them: the same script's "
+        "`fetch <url>` prints a Markdown path to Read per file. WebFetch cannot open these files, so fetch before calling "
+        "a record unreadable or a route missing.")
 
 
 def _hint(raw: bytes):
@@ -420,6 +421,18 @@ def cmd_fetch(a) -> int:
     return 1 if bad == len(files) else 0
 
 
+def cmd_grep(a) -> int:
+    import re
+    from reader import grep
+    try:
+        lines, total = grep.search(a.pattern, a.paths, a.ignore_case, a.max, a.names, a.seconds)
+    except re.error as e:
+        print(f"FAIL\tpattern\t{e}")
+        return 2
+    print(grep.clip(lines))
+    return 0 if total else 1
+
+
 def cmd_formats(a) -> int:
     for ext in sorted(reader.FORMATS):
         state = "built" if ext in reader.BUILT else "unsupported"
@@ -487,6 +500,14 @@ def main(argv=None) -> int:
     f.add_argument("url")
     f.add_argument("--out", help="the folder to download into (default: the reader cache)")
     f.set_defaults(fn=cmd_fetch)
+    g = sub.add_parser("grep", help="search inside documents, or every document of a folder")
+    g.add_argument("pattern", help="a Python regular expression")
+    g.add_argument("paths", nargs="+", metavar="file|folder|glob")
+    g.add_argument("-i", "--ignore-case", action="store_true")
+    g.add_argument("-l", "--names", action="store_true", help="only each document's name and count")
+    g.add_argument("-m", "--max", type=_seconds, default=20, metavar="N", help="matches shown per document")
+    g.add_argument("--seconds", type=_seconds, default=100, metavar="N")
+    g.set_defaults(fn=cmd_grep)
     sub.add_parser("formats").set_defaults(fn=cmd_formats)
     pr = sub.add_parser("prune")
     pr.add_argument("--days", type=int, default=30)

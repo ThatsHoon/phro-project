@@ -1,6 +1,7 @@
 """PreToolUse Read gate: swap a supported document for its cached Markdown."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -55,6 +56,8 @@ OFFER = (' Built-in parser used; pypdfium2 (PyPI, 4 MB) reads tables, scans and 
 REPAIR = (' The pdf engine failed its file check, so the built-in parser was used; to repair it, ask the user and only'
           ' on their yes run: python -I -X utf8 "{read_py}" setup --venv "{dir}".')
 PAST_END = ' The pdf has {n} pages; pages="{a}-{b}" starts past its end.'
+BLANK_TITLE = re.compile(r"## (?:(?:Page|Slide) \d+|Sheet: .*)")
+BLANK = " It holds nothing to read: no text and no picture was found."
 PASS_TEXT = "phro-project could not convert {name}: {why}. Claude's own Read is used."
 DENY_KINDS = ("encrypted", "drm", "too_large")  # a pdf failing any other way goes to Claude's own Read
 FAILED_SECONDS = 86_400  # a failed pdf passes through, and a timed-out conversion is denied, at once for a day
@@ -544,6 +547,21 @@ def _head(name, meta, assets):
     return head
 
 
+def _blank(meta, out_md):
+    """True when the whole of a finished conversion is bare page or slide numbers and sheet names: the file itself holds nothing, so
+    an empty answer is not taken for a failed read."""
+    if any(meta.get(k) for k in ("images", "hidden", "unrendered", "figures", "figures_left", "unread", "partial",
+                                 "warnings", "vba", "scripts")):
+        return False
+    try:
+        if out_md.stat().st_size > INDEX_CHARS:
+            return False
+        text = out_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return not any(line.strip() and not BLANK_TITLE.fullmatch(line.strip()) for line in text.split("\n"))
+
+
 def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window=""):
     """additionalContext for an allow, never past CONTEXT_MAX - 1 characters but for a partial entry whose convert
     command, never cut, holds a long path. Room goes first to the head (the file name cut short when it must, by
@@ -559,10 +577,11 @@ def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window="")
     pdf = reader.ext_of(name) == "pdf"
     assets = f"{out_md.parent / 'assets'}{os.sep}"
     garble = " Warning: the text may be garbled." if "garbled" in (meta.get("warnings") or []) else ""
+    blank = BLANK if _blank(meta, out_md) else ""
 
     def tail_of(short):
         return (_time_cut(meta, short) + _reach(path, meta, out_md, short) + (_past_cut(meta, upto, short) if pdf
-                                                                               else "") + window + garble)
+                                                                               else "") + window + garble + blank)
     tail = tail_of(False)
     n = meta.get("lines", 0)
     long_out = isinstance(n, int) and n > INDEX_LINES

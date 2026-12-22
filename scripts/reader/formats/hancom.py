@@ -257,8 +257,18 @@ class State:
         self.nohead = nohead
         self.frames = [Frame("root")]
         self.bold = False
+        self.size = 0
         self.extras = []
         self.eqs = []
+        self.looks = {}
+
+    def look(self, s, bold, size):
+        """Count the characters written in a size, and how many of them are bold."""
+        n = len("".join(s.split()))
+        if n and size:
+            seen = self.looks.setdefault(size, [0, 0])
+            seen[0] += n
+            seen[1] += n * bool(bold)
 
 
 class Scopes:
@@ -266,6 +276,13 @@ class Scopes:
 
     def add(self, st, inline):
         st.frames[-1].inl.append(inline)
+
+    def saw(self, st, block):
+        """Keep how a body paragraph looks: (block, its characters, their commonest size, all of it bold)."""
+        if st.looks and not st.nohead and isinstance(block, (Para, Heading)):
+            size = max(st.looks, key=lambda k: (st.looks[k][0], k))
+            n = sum(c for c, _ in st.looks.values())
+            self.looks.append((block, n, size, sum(b for _, b in st.looks.values()) == n))
 
     def push(self, st, frame) -> bool:
         if len(st.frames) < limits.MAX_DEPTH:
@@ -341,8 +358,10 @@ def style_name_level(name: str) -> int:
 
 
 def heading_level(level: int, text: str) -> int:
-    """A heading candidate over 120 characters, or over 40 ending like a sentence, stays a paragraph (0)."""
-    if level and (len(text) > 120 or (len(text) > 40 and text[-1] in ".?!")):
+    """A heading candidate over 120 characters, or over 40 ending like a sentence, stays a paragraph (0). So does a
+    Korean sentence of any length, and a note or a dash item: outline styles are often given to a clause's body."""
+    if level and (len(text) > 120 or (len(text) > 40 and text[-1] in ".?!") or text.endswith("다.")
+                  or text.lstrip()[:1] == "※" or text.lstrip()[:2] == "- "):
         return 0
     return level
 

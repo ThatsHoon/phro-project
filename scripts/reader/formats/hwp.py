@@ -29,6 +29,7 @@ from ..images import sniff
 from ..limits import ReadError
 from ..model import Bold, Break, Cell, Doc, Image, NoteRef, Table, Text
 from . import hwp3, hwpx
+from . import hancom_heads
 from .hancom import (
     Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
     next_marker, outline_marker, paragraph, place, plain, props, scripts, style_name_level,
@@ -249,6 +250,7 @@ class _Reader(Scopes):
         self.outline = 0    # the outline numbering id of the current section's secd
         self.blobs = {}     # (BinData stream name, inflated?, kind) -> its bytes, or None when it cannot be read
         self.items = Items(ctx)  # the OLE items read so far
+        self.looks = []     # hancom.Scopes.saw
         self.opened = 0     # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
         self.margins = False  # walking a header or footer, whose pictures and objects are skipped
@@ -431,6 +433,7 @@ class _Reader(Scopes):
             for nid, author in waiting:
                 self.doc.notes[nid] = comment_note([], author)
                 self.ctx.skipped["annotation"] += 1
+        hancom_heads.find(self.doc.blocks, self.looks)
         return self.doc
 
     def tail(self, recs) -> list:
@@ -543,8 +546,8 @@ class _Reader(Scopes):
         return self.blocks(head, st)
 
     def bold_runs(self, pairs: bytes):
-        bold = self.info.bold
-        runs = sorted((p, 0 <= s < len(bold) and bold[s]) for p, s in struct.iter_unpack("<II", pairs))
+        looks = list(zip(self.info.bold, self.info.sizes))
+        runs = sorted((p, looks[s] if 0 <= s < len(looks) else (False, 0)) for p, s in struct.iter_unpack("<II", pairs))
         return [p for p, _ in runs], [b for _, b in runs]
 
     def walk(self, data, runs, edges, st, recs, cur, end, lvl, d):
@@ -618,19 +621,20 @@ class _Reader(Scopes):
         """Text starting at unit u, split where PARA_CHAR_SHAPE changes boldness."""
         pos, bold = runs
         k = bisect_right(pos, u)
-        on = bold[k - 1] if k else False
+        on = bold[k - 1] if k else (False, 0)
         start = 0
         while k < len(pos) and pos[k] < u + len(s):
             cut = pos[k] - u
             if cut > start:
-                self.text(s[start:cut], st, on)
+                self.text(s[start:cut], st, *on)
                 start = cut
             on = bold[k]
             k += 1
-        self.text(s[start:], st, on)
+        self.text(s[start:], st, *on)
 
-    def text(self, s, st, bold):
+    def text(self, s, st, bold, size=0):
         if s:
+            st.look(s, bold, size)
             t = Text(s)
             self.add(st, Bold([t]) if bold else t)
 
@@ -665,6 +669,7 @@ class _Reader(Scopes):
             bullets = self.info.bullets
             item = (lvl, "-", bullets[shape.ref - 1] if 1 <= shape.ref <= len(bullets) else None)
         main = paragraph(inl, text, level, number, item)
+        self.saw(st, main)
         return ([main] if main else []) + out + st.extras
 
     # ---- numbering

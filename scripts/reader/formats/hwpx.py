@@ -17,6 +17,7 @@ from ..containers.cfb import is_cfb
 from ..containers.zipx import Package, attr, first, kids, local, parse_xml, resolve
 from ..limits import ReadError
 from ..model import Bold, Break, Cell, Doc, Image, NoteRef, Para, Table, Text
+from . import hancom_heads
 from .hancom import (
     Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
     next_marker, outline_marker, paragraph, place, plain, scripts, style_name_level,
@@ -148,6 +149,7 @@ class _Header:
 
     def __init__(self, root):
         self.para, self.style, self.numbering, self.plain, self.bold = {}, {}, {}, {}, set()
+        self.size = {}
         if root is None:
             return
         for el in root.iter():
@@ -168,8 +170,10 @@ class _Header:
             elif name == "borderFill":
                 types = [attr(b[0], "type", "") for n in _BORDERS if (b := kids(el, n))]
                 self.plain[eid] = len(types) == 4 and all(t.upper() == "NONE" for t in types)
-            elif name == "charPr" and kids(el, "bold"):
-                self.bold.add(eid)
+            elif name == "charPr":
+                self.size[eid] = _int(attr(el, "height"))
+                if kids(el, "bold"):
+                    self.bold.add(eid)
 
 
 class _Reader(Scopes):
@@ -184,6 +188,7 @@ class _Reader(Scopes):
         self.cache = {}
         self.masters = {}  # a master page part -> (the pages it is for, its text until a section prints it)
         self.charts = {}  # a chart part's name -> (its table or None, the table's cells)
+        self.looks = []  # hancom.Scopes.saw
         self.opened = 0  # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
         self.items = Items(ctx)  # the OLE items read so far
@@ -276,6 +281,7 @@ class _Reader(Scopes):
                 self.ctx.skipped["script"] += 1
             texts.append("" if data is None else data.decode("utf-16-le", "replace"))
         self.ctx.scripts += scripts(texts)
+        hancom_heads.find(self.doc.blocks, self.looks)
         return self.doc
 
     # ---- blocks
@@ -367,6 +373,7 @@ class _Reader(Scopes):
         elif htype == "BULLET":
             item = (min(hlvl, 6), "-", "-")
         main = paragraph(inl, text, level, number, item)
+        self.saw(st, main)
         return ([main] if main else []) + out + st.extras
 
     def style_level(self, sid):
@@ -383,6 +390,7 @@ class _Reader(Scopes):
     # ---- inline scopes (add, push, close_to and close_field come from hancom.Scopes)
     def text(self, s, st):
         if s:
+            st.look(s, st.bold, st.size)
             t = Text(s)
             self.add(st, Bold([t]) if st.bold else t)
 
@@ -416,10 +424,11 @@ class _Reader(Scopes):
             return
         n = local(el.tag)
         if n == "run":
-            old, st.bold = st.bold, attr(el, "charPrIDRef") in self.hdr.bold
+            old, st.bold, st.size = (st.bold, st.size), attr(el, "charPrIDRef") in self.hdr.bold, self.hdr.size.get(
+                attr(el, "charPrIDRef"), 0)
             for c in el:
                 self.node(c, st, d + 1)
-            st.bold = old
+            st.bold, st.size = old
         elif n == "t":
             self.text(el.text, st)
             for c in el:
