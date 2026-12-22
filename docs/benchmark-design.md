@@ -29,6 +29,17 @@ How every main skill is compared with outside skills. The numbers live in [bench
 | reader | Text fidelity over 13 formats: 0.92 against 0.83 for the best route per format | none | HWP, legacy formats, tracked changes read | Ahead against routes; not yet against model-driven document skills |
 
 
+## graph and reader: does the agent do better
+
+Retrieval and fidelity say what the tools return, not whether the agent's work comes out better. This is what decides, fixed on 2026-12-22 before any run.
+
+- **What passes.** Over tasks of a real project, the share of the task's requirements met is higher than with graphify and with gortex; or it is level and the runs use fewer tokens. Retrieval, speed and disk are reported beside it. Languages and file formats are not a race: what counts is the ones real projects hold.
+- **Arms.** No tool, graphify, gortex, phro with only its graph and reader. Each outside tool is set up by its own install command, with its own hooks and instructions, and a run where they did not fire is void. Later rounds add the graph alone and the reader alone, to see what each gives.
+- **Grading.** Scripts check each requirement, on code and answers the arms never see. The key is checked before the runs: the untouched project fails it, a correct answer passes in full. When every arm gives the same answer the key calls wrong, the source is read again, and a corrected key grades every arm.
+- **Enough runs.** Two runs an arm is a pilot: it finds broken tasks and sizes the cost, it ranks nothing. A ranking takes at least five runs an arm on tasks where the arm without a tool leaves room, and a gap wider than the spread between runs.
+- **What is dropped.** A feature stays only if a run shows it helped. Added notes are counted as a cost.
+- **Order.** Pilot, then features chosen by what the pilot shows, then large projects, then a long project of many sessions whose documents change on the way.
+
 ## Capability tables
 
 Evidence paths: phro skills under `skills/`, outside arms under the bench's `arms/<skill>/<arm>/`. `M` after a cell means a bench case graded it.
@@ -136,12 +147,14 @@ Scope: only phro walks a live app; on the live case the others had the same brow
 
 ### graph
 
+Checked against both README files on 2026-12-22 (graphify 0.9.132, gortex 0.64.14).
+
 | Capability | phro graph | graphify | gortex |
 |---|---|---|---|
-| Languages parsed | 7 | about 40 | 257 |
+| Languages parsed | 7 | about 40 | 258 languages and file formats, about 31 of them in depth |
 | Resolution through a language server | no | no | yes |
-| Documents linked to the code they name | yes, M | no | no |
-| Office and pdf files in the graph | yes, through reader | no | no |
+| Documents linked to the code they name | yes, M | partial: Markdown headings are nodes; `# WHY:` comments and ADR or RFC citations link to code | partial: files declared as artifacts, and notes tied to symbols |
+| Office and pdf files in the graph | yes, through reader, no model | docx, xlsx and pdf with extras; a model reads them | no |
 | Images and video | no | yes | no |
 | Impact (what a change touches) | yes | yes | yes |
 | Writes and refactors code | no | no | yes |

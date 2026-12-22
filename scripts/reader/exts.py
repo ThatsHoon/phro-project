@@ -1,4 +1,5 @@
-"""Extension -> module name under reader.formats. Data only: `read.py hook` executes this file to tell a
+"""Extension -> module name under reader.formats, and SHELL_OPENERS, the lower-case words a shell command holds when
+it opens a document with code of its own. Data only: `read.py hook` executes this file to tell a
 document from anything else before it imports the reader."""
 FORMATS = {
     "hwpx": "hwpx", "hwp": "hwp", "hwt": "hwp", "hwtx": "hwp",
@@ -28,3 +29,6 @@ FORMATS = {
     "wmf": "picture", "emf": "picture", "wmz": "picture", "emz": "picture", "tif": "picture", "tiff": "picture",
     "pct": "picture", "pict": "picture", "wpg": "picture",
 }
+SHELL_OPENERS = ("docx", "openpyxl", "pptx", "zipfile", "unzip", "7z", "pdftotext", "pypdf", "fitz", "pymupdf", "pdfplumber",
+                 "pdfminer", "olefile", "pyhwp", "hwp5", "pandoc", "soffice", "markitdown", "pdfium", "expand-archive",
+                 "win32com", "comobject", "read_excel")

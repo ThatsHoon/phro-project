@@ -72,7 +72,7 @@ The numbers match the parts below. Part 6 is the allow or deny reply. A run by h
 
 ## 4. Part by part
 
-**1 Hook wiring and fast path** ([`read.py`](../../scripts/read.py#L111), [`hooks.json`](../../hooks/hooks.json)). `read.py hook` runs on every `Read`. Before importing anything heavy it finds `file_path` in the event and checks the extension against a data-only table ([`exts.py`](../../scripts/reader/exts.py)). For anything else it exits at once: 84 ms median over 20 runs. *Prevents:* a slow hook on every code file the agent opens.
+**1 Hook wiring and fast path** ([`read.py`](../../scripts/read.py#L123), [`hooks.json`](../../hooks/hooks.json)). `read.py hook` runs on every `Read`. Before importing anything heavy it finds `file_path` in the event and checks the extension against a data-only table ([`exts.py`](../../scripts/reader/exts.py)). For anything else it exits at once: 84 ms median over 20 runs. *Prevents:* a slow hook on every code file the agent opens.
 
 **2 Gate** ([`gate.py`](../../scripts/reader/gate.py#L785)). The gate resolves the path and lets through files that only carry a document extension: plain text, a `.key` that is a crypto key, a `.vst` that is a Targa image. It denies files over 512 MiB and files whose conversion already timed out once. *Prevents:* binary bytes reaching the model, and the same hang happening twice.
 
@@ -106,7 +106,11 @@ Every parser returns the same document model, and one renderer writes all the Ma
 
 **Search** ([`grep.py`](../../scripts/reader/grep.py)). `read.py grep "<regex>" <file or folder>` searches the converted text of any format and prints page or section, line and sentence. *Prevents:* a new unzip-and-regex script for every question about a document; in one month of real sessions 244 commands opened documents that way against 60 Reads, and 138 of them were searches.
 
-**7 fetch** ([`read.py`](../../scripts/read.py#L366)). `read.py fetch <url>` downloads up to 200 MB into a cache folder named by the URL's hash. It unpacks a zip flat, so no member path can leave the folder, and reads Korean zip names as cp949. Each file converts in its own process. The hook tells every session, and every subagent that can fetch or run a shell, to use `fetch` before calling a web document unreadable.
+**Refused reads** ([`gate.py`](../../scripts/reader/gate.py), `refused`). Claude Code turns down a Read of docx, xlsx, pptx, odt, epub and other formats on its own binary list before a `PreToolUse` hook can act. A `PostToolBatch` hook sees the refusal, converts the file and names the Markdown to Read. *Prevents:* the automatic path being dead for exactly the most common office formats, as it was until this was found by running it.
+
+**Shell hint** ([`shell.py`](../../scripts/reader/shell.py)). When a `Bash` or `PowerShell` command opens a document with its own code, the hook adds one line, once a session per document: where the converted text is, or the command that converts it. The command runs as written. *Prevents:* the agent parsing the same file by hand again and again; replayed on 57,054 past commands of one project, the hook would have spoken 56 times and left 131 commands that write a document alone.
+
+**7 fetch** ([`read.py`](../../scripts/read.py#L381)). `read.py fetch <url>` downloads up to 200 MB into a cache folder named by the URL's hash. It unpacks a zip flat, so no member path can leave the folder, and reads Korean zip names as cp949. Each file converts in its own process. The hook tells every session, and every subagent that can fetch or run a shell, to use `fetch` before calling a web document unreadable.
 
 ## 5. Design decisions
 

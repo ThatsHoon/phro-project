@@ -802,6 +802,32 @@ def decide(event, *, timeout=limits.CONVERT_SECONDS, command=None):
     return _generic(event, path, start, timeout, command)
 
 
+REFUSED = "cannot read binary files"
+
+
+def refused(event):
+    """The PostToolBatch answer: Claude Code refuses to Read a docx, xlsx, pptx and the like before PreToolUse runs, so each
+    one refused in the batch is converted now and its Markdown named; None when there is none."""
+    start, said = _now(), []
+    calls = event.get("tool_calls")
+    for call in calls if isinstance(calls, list) else ():
+        if not isinstance(call, dict) or call.get("tool_name") != "Read" or REFUSED not in str(call.get("tool_response"))[:400]:
+            continue
+        ask = {**{k: event.get(k) for k in ("session_id", "cwd")}, "tool_name": "Read", "tool_input": call.get("tool_input")}
+        path = scope(ask)
+        if path is None:
+            continue
+        left = limits.HOOK_SECONDS - (_now() - start)
+        out = (decide(ask, timeout=min(limits.CONVERT_SECONDS, left)) if left > limits.HOOK_CHILD_MIN
+               else _deny(path, "timeout"))
+        out = (out or {}).get("hookSpecificOutput", {})
+        if out.get("updatedInput"):
+            said.append(f"{out['additionalContext']} Read this file instead: {out['updatedInput']['file_path']}")
+        elif out.get("permissionDecisionReason"):
+            said.append(out["permissionDecisionReason"])
+    return {"hookSpecificOutput": {"hookEventName": "PostToolBatch", "additionalContext": "\n".join(said)}} if said else None
+
+
 def _generic(event, path, start, timeout, command):
     """decide() for every format but pdf: the figure backend id in the key. Off Windows, on a miss with the
     image venv's backend, the venv's file check and then the convert child under the venv's interpreter, so resvg_py

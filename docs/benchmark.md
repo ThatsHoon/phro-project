@@ -220,6 +220,24 @@ The November bench picked, per format, the best route among about eleven engines
 - The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
 - Two scorer faults were fixed in the bench copy before these numbers: tables written without outer pipes were not parsed, and the token counter priced them as prose.
 
+## graph and reader in the agent's hands: pilot (2026-12-22)
+
+The rules are in [benchmark-design.md](benchmark-design.md#graph-and-reader-does-the-agent-do-better). Three tasks on a private project, a Python and JavaScript service with about 4,750 lines of Python and its contract documents: (A) carry out a Word change request across code, map display, documents and tests, 14 requirements; (B) after a commit changed seven settings, list every document that still states the old value, 32 checks; (C) answer 13 questions from 13 Hangul policy documents. Opus, `claude -p`, two runs an arm, each in a fresh copy with its own temp folder. graphify 0.9.126 (its graph built without a model) and gortex 0.64.12, each set up by its own install command, hooks included.
+
+| Arm | Requirements met | A: cost, tokens | B: cost, tokens | C: cost, tokens | All three |
+|---|---|---|---|---|---|
+| no tool | 100% | $1.24, 1,521k | $0.79, 735k | $0.48, 524k | $2.51, 2,780k |
+| graphify | 100% | $1.31, 1,643k | $0.95, 985k | $0.44, 460k | $2.71, 3,087k |
+| gortex | 100% | $1.29, 1,635k | $0.83, 670k | $0.39, 338k | $2.51, 2,643k |
+| phro, as first run | 100% | $1.32, 1,571k | $0.82, 756k | $0.30, 248k | $2.44, 2,575k |
+| phro, refused Reads fixed | 100% | $1.02, 988k | $0.64, 534k | $0.33, 262k | $1.99, 1,784k |
+
+- **It ranks nothing.** Every arm met every requirement, so these tasks are too easy to tell the arms apart, and two runs an arm only size the cost. The fixed phro ran after the others, not among them.
+- **Reading documents is where a gap shows.** On C both versions of phro cost $0.29 to $0.36 a run, no tool $0.44 to $0.52, graphify $0.39 to $0.49, gortex $0.37 to $0.41. In all of phro's B and C runs the agent turned to `read.py` by itself, mostly its `grep`.
+- **The graph was not used.** In twelve phro runs the agent never called `find` or `impact`; a few edit notes were all the graph gave. A gain here is the reader's.
+- **What the pilot found.** Claude Code refuses to Read a docx before the Read hook runs, so the automatic path had been dead for the common office formats (fixed through `PostToolBatch`). An answer key that missed six true entries and a grader that missed one right solution were corrected, and every arm graded again.
+- **Void runs.** A first round was thrown away: gortex's hooks sit in a settings file the runs did not load, and runs shared a temp folder. In all the pilot cost about $32 at API prices.
+
 ## Remeasure at 3 runs (2026-12-18)
 
 Every scoreboard row above for grill, lean, reconstruction, design and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
