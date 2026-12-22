@@ -410,6 +410,22 @@ Added 2026-11-11. Kept-changed 2026-11-16. Case merge 2026-12-05.
 
 # Skills removed or merged
 
+## search
+
+**Idea and sources**
+Built as the plugin phro-search from 2026-10-30, moved in on 2026-12-22 at version 0.8.0 on the owner's word: creator researches before it builds, and a project's private terms should be guarded wherever the project's own copy runs.
+
+**Changes**
+- 2026-12-22: the skill, ten scripts (`scripts/search/`), four agents and the guard came over by script, with only names and paths changed. Of the 431 tests, the 391 of what moved run here one by one; the test runner learned unittest classes for it, since it had counted such a file as one test. The rest measure phro-search's own evals and stay there with `dev/` and `evals/`.
+- The list of private terms keeps its place, `~/.claude/phro-search/forbidden.txt` and a project's `.phro/project.json`, so no list has to be written again. With a real project's list of 17 terms, the moved hook blocked all 17 in searches and in percent-encoded addresses.
+- 2026-12-22: `fetch.py` reads Hangul and Office files through the document reader. Before, it refused them by type, so a Korean public body's report posted as hwp could not back a claim. The kind is told from the bytes, since such download addresses often carry no suffix.
+- 2026-12-22, after a scan of 60 research tools: `indexes.py` and instruction files in the scan's digests. An earlier dig on Korean meeting speech had searched in Korean and still missed 4 of 10 core sources; its searchers had been asked for papers, and the missed ones were dataset pages and a repository. So the searcher brief now asks for data and tools by their own page, and the script asks ten indexes for four kinds.
+  - Measured against three expert lists with the same queries, rows shown being equal: on meeting speech, the first 20 rows of each kind held 11 of 80 listed sources and 5 of 10 core ones, against 1 and 0 from `chain.py topic`. That took 6 queries, chosen with the list already seen; 4 of them gave 9 and 3. For papers alone at 40 rows, over three topics: 20 found against 10.
+  - Fusing the lists alone lost to citation order on satellite fire detection (2 of 11 core at 40 rows against 4), because a field's canon often sits in one list; adding the citation order as one more list raised the total at 40 rows from 15 to 18 (10 by citations alone). On a fourth topic that let much cited works off the topic lead, so only a paper whose title has two thirds of a query's words gets it: 20.
+  - Naver and KCI are left out: their robots.txt refuses it. Semantic Scholar often answers 429 without a key, and a failure is printed as one.
+  - Not measured: a whole dig with it.
+- Not done: phro-search stays on until every project's copy holds the guard. Whether the skill still fires as well among this plugin's own has not been measured.
+
 ## upgrade-uiux
 
 Walked an interface in a real browser with seventeen vendored guides and a menu. Added 2026-12-05, moved on 2026-12-22, on the owner's word, to a repository of its own, phro-uiux, and rebuilt there around using the product as its user would. It had not been typed once outside its own benchmarks, and its measuring script read no color outside `rgb()`. Its design history and measurements went with it.

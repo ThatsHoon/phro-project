@@ -34,6 +34,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 | **compass** | Keeps `docs/core`: the final goal in your words, one document per area, what was ruled out. Every session and fork starts from it |
 | **creator** | Builds what a smarter model still would not have: refutes the idea first, takes apart what it cannot do, grades against the original program. Also places rules, skills, hooks and MCP servers and measures that they fire |
 | **grill** | Interviews you about a plan, one round at a time, each question with a recommended answer |
+| **search** | Research: digs to the originals, writes checked reports, scans GitHub, reads recent reactions and docs, picks models |
 | **reconstruction** | Rebuilds a project into self-contained modules with a test baseline and checked, phased moves |
 | **diagnose-tools** | Lists every AI tool the project loads, with its cost and use, and what to turn off |
 | **init, inbox, show** | A decision queue: sessions file tickets instead of waiting; you answer one at a time |
@@ -42,7 +43,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 
 Also: a code and document graph (`scripts/graph.py`) and a reader that opens office, pdf and Hangul files as Markdown (`scripts/read.py`).
 
-Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [creator](docs/skills/creator.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
+Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [creator](docs/skills/creator.md), [search](docs/skills/search.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
 
 ## Benchmark
 

@@ -46,5 +46,14 @@
  {"id": "u04", "skill": "update", "prompt": "take the latest phro-project original into this project's copy"},
  {"id": "n_u1", "skill": null, "prompt": "사본에서 고친 스킬을 원본 phro-project에 올려줘"},
  {"id": "n_u2", "skill": null, "prompt": "claude code 자체를 최신 버전으로 업데이트하는 방법 알려줘"},
- {"id": "n_u3", "skill": null, "prompt": "e-call 핵심 문서 업데이트해줘"}
+ {"id": "n_u3", "skill": null, "prompt": "e-call 핵심 문서 업데이트해줘"},
+ {"id": "se1", "skill": "search", "prompt": "정보 탐색 행동 연구, berrypicking 모델 원문까지 파줘."},
+ {"id": "se2", "skill": "search", "prompt": "라즈베리파이 5에서 돌릴 오픈소스 OCR 엔진들 비교해서 보고서로 정리해줘."},
+ {"id": "se3", "skill": "search", "prompt": "회의 녹음을 회의록으로 만드는 걸 직접 만들고 싶어. 비슷한 프로젝트들 GitHub에서 넓게 아이디어 조사해줘."},
+ {"id": "se4", "skill": "search", "prompt": "요즘 반응 어때? 소형 다국어 LLM 쪽으로 지난 30일."},
+ {"id": "se5", "skill": "search", "prompt": "FastAPI에서 BackgroundTasks가 응답을 보낸 다음에 실행되는 게 맞는지 문서랑 소스로 확인해줘."},
+ {"id": "se6", "skill": "search", "prompt": "온디바이스 한국어 음성 인식 모델 추천해줘. 가중치 1GB 이하로."},
+ {"id": "se7", "skill": "search", "prompt": "berrypicking 토픽에서 아는 venue들 새 글 확인해줘."},
+ {"id": "n_se1", "skill": null, "prompt": "파이썬 3.12가 나온 날짜가 언제야?"},
+ {"id": "n_se2", "skill": null, "prompt": "이 저장소에서 timeout 값을 정하는 코드 찾아줘"}
 ]
