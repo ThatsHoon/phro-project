@@ -10,6 +10,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" compass queue",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "SubagentStart": [
@@ -38,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" lean queue",
+            "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" lean compass queue",
             "timeout": 15
           }
         ]

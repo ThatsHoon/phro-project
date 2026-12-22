@@ -12,7 +12,7 @@ First run `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/clone.py ensure <proj
 
 Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/compass.py <command> <project root>`.
 
-A plugin hook prints `docs/core/README.md` at every session start and after every compaction, in every session and fork of the project. It is silent in a project without that file and `core.json`. After a compaction, manual or automatic, it also tells that session to compare its summary with these documents and update what the summary shows is out of date, so the documents keep up with no one asking.
+A plugin hook prints `docs/core/README.md` at every session start and after every compaction, in every session and fork of the project. A session opened in a subfolder or a git worktree gets the main checkout's documents with their path, and edits them there. It is silent in a project without that file and `core.json`. After a compaction, manual or automatic, it also asks that session whether the user added, changed or dropped a goal in what its summary covers, and has it update these documents, so they keep up with no one asking.
 
 These documents belong to one project. Use only the project at the given root: its files, its own memory folder and its own sessions. If this session has been working in another folder, stop and ask the user to open a session in the target project, so this conversation's context stays out of the documents. A scheduled run starts clean, so it goes ahead.
 
@@ -20,13 +20,32 @@ These documents belong to one project. Use only the project at the given root: i
 
 | File | Holds |
 |---|---|
-| `README.md` | The index sessions receive, at most 40 lines and 2,500 characters: final goal in a line or two, current mid-term goals, one line per area saying when to read its document, the names of what was ruled out, work rules, folder rules |
-| `goals.md` | First section: the final goal in the user's own words, as `>` quotes. Then mid-term and short-term goals, then what was ruled out |
+| `README.md` | The index sessions receive, at most 40 lines and 2,500 characters: final goal in a line or two, one line per area saying when to read its document, the names of what was ruled out, work rules, folder rules |
+| `goals.md` | First section: the final goal in the user's own words, as `>` quotes. Then mid-term and short-term goals, then what was ruled out, each item with its goal id |
 | `architecture.md` | The whole system: its parts, how data moves between them, where each runs, then the design principles every part follows. A principle only one area follows goes in that area's document |
 | `features/<area>.md` | One per largest functional area: purpose, inputs and outputs, entry points, what is adopted now, the open problem |
 | `<name>.md` | A document the user asked for. Its `brief` in `core.json` records what they want it to hold |
 | `structure.md`, `structure.json`, `units.json` | Folder rules and the unit ledger, written by the `reconstruction` skill |
 | `core.json` | The list of documents and the sources each depends on |
+
+## Goal ids
+
+Every item of `goals.md` after the first section starts with an id:
+
+```markdown
+- [G12] Certification test: the procedure is written, the device is still open
+
+## Ruled out
+
+- [G7 x] Coupon codes: few shops used them. The price list covers discounts. Look again when a shop asks for one-time offers
+  > "drop the coupons"
+```
+
+- The part before the first colon is the title. At session start the hook sends only ids and titles, so a title tells its goal apart from the others in a few words: what will be true, not the name of an area.
+- `[G12]` is live and `[G7 x]` is dropped. A goal that is done leaves the file. An id is never used twice, and `lint` names the next free one.
+- Sessions add, reword and finish goals as the work shows it. A live goal is dropped only on the user's word, quoted under the item on an indented `>` line; `lint` refuses a drop without it. What never was a goal is ruled out without a quote.
+- A running session gets each change with its next prompt, once. Tickets, trail rows and paused work name the goal they serve, or `none`.
+- The index does not list the current goals: the hook reads them from `goals.md`, so there is one copy.
 
 ## Writing rules
 
@@ -61,9 +80,10 @@ These documents belong to one project. Use only the project at the given root: i
 3. Read the `document` lines: writing that changed outside every source, newest first. Open at most 10 whose names suggest a goal, a principle, a design decision or a new functional area, and move what must survive into the core documents. A lasting area no document covers gets `features/<area>.md`, a `core.json` entry with narrow `sources` and an index line, without asking, up to 8 areas in all, so merge before going past that. Say so in the report.
 4. Never edit the first section of `goals.md` on your own. A result, a document or a fork's work cannot move a final goal: report the conflict instead. Only after the user says so, edit it and use `stamp --accept-goal`.
 5. Run `lint` and do what each finding's last column says, editing nothing else.
-6. For each work rule in the index with no enforcer in parentheses, look for the mistake it guards in what changed: new entries in the project's problem log, reverts in git, feedback memories. When it happened again, `<root>/queue` exists and no open ticket in `queue/board.json` already proposes it, open a ticket proposing the enforcement by the design skill's step 5b, with `--default "keep the rule as written"`, and name it in the report.
-7. Write the drift in one line, at most 200 characters in the user's language: areas with recent changes that serve no listed goal, and goals with no recent work. The `elsewhere` lines show where work happened outside every document's sources, by folder and count. Judge from those, and open a file only when a folder name does not say what it holds. A folder of generated or vendor files goes in `skip`, and a folder a document should follow goes in its `sources`. Run `stamp --drift "<line>"`, or `--drift ""` when there is none, also when nothing was stale. Every session receives this line.
-8. Report the documents changed and added, the tickets opened, and the drift.
+6. If `<root>/queue` exists, run `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/queue.py board <root>` and name each `ENDED-GOAL` line in the report: open work for a goal that was dropped or is done, which the user closes or moves. Then read the rows of `queue/trail.tsv` since the last refresh whose last cell is `none`: work that recurs there may be a goal nobody wrote down. Name it to the user, and add it to `goals.md` when the row or a document shows the user asked for it.
+7. For each work rule in the index with no enforcer in parentheses, look for the mistake it guards in what changed: new entries in the project's problem log, reverts in git, feedback memories. When it happened again, `<root>/queue` exists and no open ticket in `queue/board.json` already proposes it, open a ticket proposing the enforcement by the design skill's step 5b, with `--default "keep the rule as written"`, and name it in the report.
+8. Write the drift in one line, at most 200 characters in the user's language: areas with recent changes that serve no listed goal, and goals with no recent work. The `elsewhere` lines show where work happened outside every document's sources, by folder and count. Judge from those, and open a file only when a folder name does not say what it holds. A folder of generated or vendor files goes in `skip`, and a folder a document should follow goes in its `sources`. Run `stamp --drift "<line>"`, or `--drift ""` when there is none, also when nothing was stale. Every session receives this line.
+9. Report the documents changed and added, the tickets opened, and the drift.
 
 ## Add a document
 

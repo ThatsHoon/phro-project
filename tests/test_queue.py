@@ -388,6 +388,30 @@ def test_hook_resume():
     assert f"--session {A}" in resume(A), "a session that never got the rule gets it on resume"
 
 
+def test_hook_fork():
+    root = fresh()
+
+    def start(sid, source):
+        return hook(root, sid, None, stdin=json.dumps({"session_id": sid, "cwd": str(root), "hook_event_name": "SessionStart", "source": source}))
+
+    start(A, "startup")
+    t = path_of(ask(root, session=A))
+    said = start(B, "fork")
+    assert f"--session {B}" in said and A not in said, "the rule carries the fork's own id"
+    assert "This session is a fork" in said and t.stem not in said, said
+    assert "This session is a fork" not in start(B, "resume") + start(B, "compact") + start(A, "startup")
+
+
+def test_hook_from_a_worktree_beside_the_project():
+    root = fresh()
+    for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"],
+                 ["worktree", "add", "-q", str(root.parent / f"{root.name}-wt")]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    beside = root.parent / f"{root.name}-wt"
+    event = json.dumps({"session_id": A, "cwd": str(beside), "hook_event_name": "SessionStart", "source": "startup"})
+    assert f'ask "{root.resolve().as_posix()}"' in hook(beside, A, None, stdin=event), "a worktree outside the project folder reaches its queue"
+
+
 def test_deliver():
     root = fresh()
     t = path_of(ask(root))
@@ -500,7 +524,7 @@ def test_log():
     second = log(decision="=SUM(A1)", evidence="@runs/s0")
     assert second.stdout.strip().split("\t")[-1] > ts, "every row gets its own later ts, even in the same second"
     lines = (root / "queue/trail.tsv").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "ts\tsession\tphase\tdecision\twhy\tevidence\tresult" and len(lines) == 3, lines
+    assert lines[0] == "ts\tsession\tphase\tdecision\twhy\tevidence\tresult\tgoal" and len(lines) == 3, lines
     assert lines[2].split("\t")[3] == "'=SUM(A1)" and lines[2].split("\t")[5] == "'@runs/s0", "a cell a spreadsheet would run is quoted"
     fix = log("--supersedes", ts, decision="kept the large backbone")
     assert fix.returncode == 0 and f"supersedes {ts}: kept the large backbone" in (root / "queue/trail.tsv").read_text(encoding="utf-8")
@@ -512,7 +536,7 @@ def test_log():
     assert git(root, "log", "-1", "--format=%s").strip() == "log sweep" and "trail.tsv" in git(root, "ls-files")
     data = board(root)
     assert data["trail_7d"] == 3 and data["trail"][0]["decision"].startswith("supersedes") and data["trail"][0]["who"] == A[:8], data["trail"]
-    assert set(data["trail"][0]) == {"ts", "phase", "decision", "result", "who"}, "the board never carries why or evidence"
+    assert set(data["trail"][0]) == {"ts", "phase", "decision", "result", "goal", "who"}, "the board never carries why or evidence"
 
 
 def test_log_order():
@@ -565,6 +589,83 @@ def test_stale_paused():
     path_of(q(root, "board"))
     at = board(root)["attention"]
     assert at["stale_paused"] == 1 and at["gone"] == 0, "a paused session is meant to be gone"
+
+
+def test_stale_doing():
+    root = fresh()
+    for title, status, days in (("old doing", "doing", 8), ("old verify", "verify", 8), ("new doing", "doing", 6), ("old done", "done", 8)):
+        t = path_of(ask(root, title=title))
+        path_of(q(root, "decide", t.stem, "--text", "A"))
+        path_of(q(root, "move", t.stem, status))
+        os.utime(t, (time.time() - days * 86400,) * 2)
+    path_of(q(root, "board"))
+    assert board(root)["attention"]["stale_doing"] == 2
+
+
+GOALS = "# Goals\n\n## Final goal\n\n> ship\n\n## Now\n\n- [G1] Refunds: within a day\n- [G2] Certification\n\n## Ruled out\n\n- [G3 x] Own network: too slow\n"
+
+
+def goals(root, text=GOALS):
+    (root / "docs/core").mkdir(parents=True, exist_ok=True)
+    (root / "docs/core/goals.md").write_text(text, encoding="utf-8")
+
+
+def test_goal_links():
+    root = fresh()
+    free = path_of(ask(root, title="before ids"))
+    assert "goal" not in free.read_text(encoding="utf-8") and "--goal" not in hook(root, A, "SessionStart"), "no ids in goals.md, nothing to name"
+    goals(root)
+    assert "--goal" in hook(root, A, "SessionStart")
+    for extra, why in (((), "--goal is missing"), (("--goal", "G3"), "G3 is dropped"), (("--goal", "G9"), "G9 is not a goal")):
+        r = ask(root, title="x", extra=extra)
+        assert r.returncode == 1 and why in r.stdout and "G1 Refunds; G2 Certification" in r.stdout and "Own network" not in r.stdout, r.stdout
+    t = path_of(ask(root, title="refund rule", extra=("--goal", "g1")))
+    assert "goal: G1\n" in t.read_text(encoding="utf-8")
+    path_of(q(root, "ask", "--ticket", t.stem, "--question", "and partial?", "--option", "A", "--priority", "2", "--reason", "r", "--session", A))
+    assert "goal: G1\n" in t.read_text(encoding="utf-8"), "asking again keeps the goal"
+    path_of(ask(root, title="odd job", extra=("--goal", "none")))
+    (root / "note.md").write_text(NOTE, encoding="utf-8")
+    assert "--goal is missing" in q(root, "pause", "--session", A, "--note", str(root / "note.md"), "--title", "p").stdout
+    data = board(root)
+    assert data["attention"]["no_goal"] == 1 and data["attention"]["ended_goal"] == 0
+
+
+def test_log_goal():
+    root = fresh()
+    goals(root)
+    old = "ts\tsession\tphase\tdecision\twhy\tevidence\tresult\n" + f"2026-01-02T03:04:05Z\t{A}\tsweep\told row\tw\te\tr\n"
+    (root / "queue/trail.tsv").write_text(old, encoding="utf-8")
+    row = ("log", "--session", A, "--phase", "p", "--decision", "d", "--why", "w", "--evidence", "e", "--result", "r")
+    assert "--goal is missing" in q(root, *row).stdout and (root / "queue/trail.tsv").read_text(encoding="utf-8") == old, "a refused row writes nothing"
+    path_of(q(root, *row, "--goal", "none"))
+    lines = (root / "queue/trail.tsv").read_text(encoding="utf-8").splitlines()
+    assert lines[0].endswith("\tresult\tgoal") and lines[1] == old.splitlines()[1] and lines[2].endswith("\tr\tnone"), lines
+    data = board(root)
+    assert data["attention"]["no_goal"] == 1 and data["trail"][0]["goal"] == "none"
+    assert len(json.loads(subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", f"import sys,json;sys.path.insert(0,{str(HERE / 'scripts')!r});"
+        f"import importlib.util as u;s=u.spec_from_file_location('q',{str(SCRIPT)!r});m=u.module_from_spec(s);s.loader.exec_module(m);print(json.dumps(m.trail_rows({str(root)!r})))"],
+        capture_output=True, text=True, encoding="utf-8").stdout)) == 2, "rows written before the goal column are still read"
+
+
+def test_ended_goal():
+    root = fresh()
+    goals(root)
+    t = path_of(ask(root, title="refund rule", extra=("--goal", "G1")))
+    path_of(q(root, "decide", t.stem, "--text", "A"))
+    path_of(q(root, "move", t.stem, "doing"))
+    assert hook(root, A, "UserPromptSubmit", "hi") == ""
+    goals(root, GOALS.replace("[G1]", "[G1 x]"))
+    said = hook(root, A, "UserPromptSubmit", "hi")
+    assert f"{t.stem} (G1 dropped)" in said and "ask the owner" in said, said
+    assert hook(root, A, "UserPromptSubmit", "hi") == "" and hook(root, B, "UserPromptSubmit", "hi") == "", "told once, and only the session that holds it"
+    out = q(root, "board").stdout
+    assert f"ENDED-GOAL\t{t.stem}\tG1 dropped\trefund rule" in out and board(root)["attention"]["ended_goal"] == 1, out
+    path_of(q(root, "move", t.stem, "doing", "--goal", "G2"))
+    assert "ENDED-GOAL" not in q(root, "board").stdout
+    goals(root, GOALS.replace("- [G2] Certification\n", ""))
+    assert "(G2 done)" in hook(root, A, "UserPromptSubmit", "hi")
+    path_of(q(root, "done", t.stem))
+    assert hook(root, A, "SessionStart").count("goals that ended") == 0
 
 
 def main():
