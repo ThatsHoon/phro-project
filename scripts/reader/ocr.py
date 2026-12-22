@@ -869,7 +869,7 @@ class Session:
     time cut short.
 
     `deadline` is a time.monotonic() value, or None (or math.inf, or NaN) for no limit: nothing then goes late, waits
-    are only bounded by the answers, and the jobs go without `left`, which the worker reads as no limit. `backend`
+    are only bounded by the answers, and the jobs go without `by`, which the worker reads as no limit. `backend`
     is (engine id, version), the ids the per-picture key takes. A `dpi` that is not a positive finite number is read
     as OCR_DPI.
     """
@@ -1003,15 +1003,16 @@ class Session:
                 self._cond.notify_all()
                 if t.id not in self._open:  # settled meanwhile (late, or the worker died)
                     continue
-            # `left` ends OCR_ANSWER_MARGIN before the session's stop, so a page the worker cannot finish comes back
-            # cut while it can still be used; with no deadline it is left out, which the worker reads as no limit
+            # `by` is OCR_ANSWER_MARGIN before the session's stop, so a page the worker cannot finish comes back cut
+            # while it can still be used; with no deadline it is left out, which the worker reads as no limit. A time,
+            # not the seconds left: a worker slow to start or to read would count those from later, past the stop
             head = {"id": t.id, "w": g.w, "h": g.h, "kind": t.kind, "dpi": t.dpi}
-            left = self._stop() - limits.OCR_ANSWER_MARGIN - time.monotonic()
-            if math.isfinite(left):
-                if left <= 0:  # its answer could no longer land before the stop
+            by = self._stop() - limits.OCR_ANSWER_MARGIN
+            if math.isfinite(by):
+                if time.monotonic() >= by:  # its answer could no longer land before the stop
                     self._settle(t.id, Result("late"))
                     continue
-                head["left"] = left
+                head["by"] = by
             try:
                 prefix = _frame_head(head, g.data)
             except FrameError:  # nothing was written: the stream is intact, only this ticket fails

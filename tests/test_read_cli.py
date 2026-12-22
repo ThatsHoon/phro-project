@@ -342,7 +342,8 @@ def test_tiff_crop_is_gray_from_the_read_pixels():
 def test_late_conversion_filed_partial():
     from reader import cache
     path = docx(png(80, 80))
-    with stub_engine(deadline=limits.FIGURE_RESERVE + 2, delay=30, answer=words("Hello world")):
+    cache.code_digest()
+    with stub_engine(deadline=limits.FIGURE_RESERVE + 5, delay=30, answer=words("Hello world")):
         k = cache.key(path)
         got = cache.store(k, path)
         filed = cache.lookup(k)
