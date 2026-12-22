@@ -191,19 +191,18 @@ The November bench picked, per format, the best route among about eleven engines
 
 | Tool | hwpx text (31) | hwpx tables (26) | hwp text (32) | pdf text (17) | pdf tables (14) | Generated files read |
 |---|---|---|---|---|---|---|
-| **phro reader** | 0.990 | 0.820 | 0.979 | 0.984 | 0.568 | **19 of 19** |
-| kordoc | **0.991** | 0.636 | **0.991** | 0.982 | **0.689** | 12 of 19 |
-| xberg | 0.947 | **0.824** | cannot read | **0.990** | 0.108 | 17 of 19 |
+| **phro reader** | 0.990 | **0.901** | 0.985 | 0.984 | 0.673 | **19 of 19** |
+| kordoc | **0.991** | 0.711 | **0.991** | 0.982 | **0.784** | 12 of 19 |
+| xberg | 0.947 | 0.824 | cannot read | **0.990** | 0.108 | 17 of 19 |
 | Docling | cannot read | | cannot read | 0.975 | 0.492 | 11 of 19 |
 | MarkItDown | cannot read | | cannot read | 0.986 | 0.239 | 10 of 19 |
 
-- **Range is where the reader is ahead.** It is the only one of the five that read every generated format, and its fidelity was the highest on 15 of the 19 files (0.83 to 0.94).
-- **Tables in a PDF are behind.** kordoc kept more on 9 of 14 documents and the reader on 2; one announcement kept 0.05 against Docling's 0.68.
-- **Old hwp is slightly behind kordoc**, by two documents (0.78 and 0.88, both 1.00 in kordoc).
-- **Spreadsheets score 0.94 against 1.00** for MarkItDown, kordoc and xberg: the table part is 0.81. The missing cells have not been traced yet.
-- **More text that the answer does not hold**: 0.07 to 0.09 of the reader's output against 0.01 to 0.04 for kordoc. Not looked into yet.
+- **Range is where the reader is ahead.** It is the only one of the five that read every generated format, and its fidelity (0.85 to 1.00) was the highest on 15 of the 19 files and level with the best on the other 4.
+- **Tables in a PDF are still behind kordoc**, after a round of fixes the same day: cells parted by a gap or by dashes with no rule between them, rows cut by the page, tables with only upright rules, one-row tables. kordoc kept more on 7 of the 14 documents, the reader on 2; one announcement keeps 0.05 against kordoc's 0.84. The fixes were drawn from 40 other documents, where the reader went from 0.60 to 0.71 (kordoc 0.72). On 40 more that no fix had looked at, it scored 0.75 and kordoc 0.76.
+- **Tables in hwpx**: the reader's mean is higher, but xberg kept more on 10 of the 26 documents and the reader on 6.
+- **More text that the answer does not hold**: 0.05 to 0.09 of the reader's output against 0.01 to 0.04 for kordoc. Not looked into yet.
 - Docling reads doc, ppt and xls only with LibreOffice, which this run did not give it. Speed is not compared: the tools ran beside other work.
-- The table scorer first failed tables without outer pipes and cells without end tags; both forms are now accepted for every tool.
+- Four scorer faults were fixed for every tool, and earlier versions of this table held their results: tables without outer pipes and cells without end tags were not parsed, a `<br>` inside a pipe table was read as the letters "br", and the marks the reader puts around footnotes and nested cells hid the text beside them. The spreadsheet and old hwp gaps written here before were these faults.
 
 ## graph and reader in the agent's hands: pilot (2026-12-22)
 
@@ -230,13 +229,14 @@ Six long questions (267 to 351 characters, Korean) on a private project of about
 | Search | Code files (21) | Document files (18) | All (39) | Output tokens |
 |---|---|---|---|---|
 | grep, as the runs used it | | | **32** | 131,700 |
-| **graph.py find** | **15** | **9** | 24 | **30,500** |
+| graph.py find, its 8 places | **15** | **9** | 24 | **30,500** |
+| **graph.py find, with the paths below them** | | | 30 | 50,900 |
 | graphify query | 14 | 6 | 20 | 237,100 |
 | gortex symbol search | 13 | 4 | 17 | 324,000 |
 | gortex text search, as a regular expression | | | 12 | 970,700 |
 
-- **graph.py finds more than graphify and gortex for a fraction of the tokens, and less than grep.** On code the lead over graphify is one file.
-- **Most misses are rank, not absence.** `find` shows 8 places; by rank alone the evidence files are 22 in the first 8, 30 in the first 24 and 34 in the first 40.
+- **graph.py finds more than graphify and gortex for a fraction of the tokens, and two files fewer than grep at 39% of its tokens.** On code its 8 places lead graphify by one file.
+- **Most misses are rank, not absence.** By rank alone the evidence files are 22 in the first 8, 30 in the first 24 and 34 in the first 40. So `find` now ends with an `also:` line, the paths of up to 12 more files by folder. The line was made on these same searches, so its gain needs new questions to confirm it.
 - **Long questions do not work as a query in any of the three**: sentence by sentence over all six questions, graph.py 4 of 48, gortex 4, graphify 2. Search with names and key words.
 - Cutting Korean particles from the query was tried and changed nothing (22 files before and after), so it was not kept.
 - The searches were written for grep, which may favour it. A file found is not an answer: whether the agent does better has not been measured on these questions.
