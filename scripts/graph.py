@@ -43,10 +43,20 @@ MINIFIED_LINE = 1000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
 CONVERT_JOBS = 4
+READ_JOBS = min(4, os.cpu_count() or 1)
+READ_ALONE = 200
 RETRY_SECONDS = 86400
 LOCK_STALE = 900
 LOCK_WAIT = 60
-INDEX_VERSION = 3
+INDEX_VERSION = 4
+SCRIPT_LANGS = {"javascript", "typescript", "tsx", "kotlin"}
+FAMILY = {"typescript": "javascript", "tsx": "javascript", "kotlin": "java"}
+BUILTIN_METHODS = {n for t in (str, bytes, list, dict, set, tuple, int, float) for n in dir(t)}
+SCRIPT_METHODS = set("""add all any apply at catch clear concat delete endsWith entries every filter find findIndex flat flatMap
+    forEach get has includes indexOf join keys let map match padStart pop push reduce repeat replace reverse set shift slice
+    some sort splice split startsWith substring test then toFixed toLowerCase toString toUpperCase trim unshift values""".split())
+JS_GLOBALS = {"console", "document", "window", "Math", "Object", "Date", "Array", "JSON", "Promise", "Number", "String",
+              "localStorage", "navigator", "location", "process"}
 SECTION_CHARS = 3000
 SENTENCE_CHARS = 160
 UNREAD_SHOWN = 10
@@ -265,7 +275,29 @@ def py_extract(src: str, path: str):
             return node.attr, node.value.id if isinstance(node.value, ast.Name) else "?"
         return None, None
 
-    def walk(node, quals, in_class):
+    def typed(scope, outer):
+        """The variables of `scope`, a function or the module, whose class its text states: an annotated parameter, or a
+        name bound once, to a call of a capitalized name. `outer` holds the enclosing scope's."""
+        args = getattr(scope, "args", None)
+        params = [*args.posonlyargs, *args.args, *args.kwonlyargs] if args else []
+        bound = {a.arg: [a.annotation] for a in params}
+        stack = list(ast.iter_child_nodes(scope))
+        while stack:
+            node = stack.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                continue
+            stack += ast.iter_child_nodes(node)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                    and isinstance(node.value, ast.Call):
+                bound.setdefault(node.targets[0].id, []).append(node.value.func)
+                stack.remove(node.targets[0])
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                bound.setdefault(node.id, []).append(None)
+        kept = {k: v for k, v in outer.items() if k not in bound}
+        return {**kept, **{k: v[0].id for k, v in bound.items()
+                           if len(v) == 1 and isinstance(v[0], ast.Name) and v[0].id[:1].isupper()}}
+
+    def walk(node, quals, in_class, types):
         for child in ast.iter_child_nodes(node):
             src_qual = ".".join(quals)
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -281,8 +313,8 @@ def py_extract(src: str, path: str):
                     if name:
                         uses.append((qual, name, recv, "inherits", child.lineno))
                 for dec in child.decorator_list:
-                    walk(ast.Expr(dec), quals, in_class)
-                walk(child, quals + [child.name], is_class)
+                    walk(ast.Expr(dec), quals, in_class, types)
+                walk(child, quals + [child.name], is_class, types if is_class else typed(child, types))
             elif isinstance(child, ast.Import):
                 for a in child.names:
                     imports.append((a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0], None))
@@ -294,12 +326,12 @@ def py_extract(src: str, path: str):
                 if isinstance(child, ast.Call):
                     name, recv = target(child.func)
                     if name:
-                        uses.append((src_qual, name, recv, "calls", child.lineno))
+                        uses.append((src_qual, name, types.get(recv, recv), "calls", child.lineno))
                 elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
                     uses.append((src_qual, child.id, None, "uses", child.lineno))
-                walk(child, quals, in_class)
+                walk(child, quals, in_class, types)
 
-    walk(tree, [], False)
+    walk(tree, [], False, typed(tree, {}))
     return defs, imports, uses
 
 
@@ -688,11 +720,16 @@ def link(db):
                     return cand
         return None
 
-    def imported(importer, local):
-        """The node an imported name stands for, and the file it comes from."""
-        if local not in imports.get(importer, {}):
-            return None, None
-        module, name = imports[importer][local]
+    def imported(importer, local, passed=()):
+        """The node an imported name stands for, and the file it comes from. A name the module only passes on, imported
+        there by name or by `*`, is followed to where it is defined; `passed` holds the files already followed."""
+        known = imports.get(importer, {})
+        if local not in known:
+            if "*" not in known or not passed:
+                return None, None
+            star = module_file(importer, known["*"][0])
+            return (by_qual.get((star, local)), star) if (star, local) in by_qual else (None, None)
+        module, name = known[local]
         target = module_file(importer, module)
         if name is None:
             return (file_node.get(target), target) if target else (None, None)
@@ -700,13 +737,35 @@ def link(db):
             hit = by_qual.get((target, name)) or by_qual.get((target, local))
             if hit:
                 return hit, target
+            if lang_of.get(importer) == "python" and target not in passed:
+                hit, source = imported(target, name, (*passed, importer, target))
+                if hit:
+                    return hit, source
         sub = module_file(importer, f"{module}.{name}" if not module.endswith(".") else module + name)
         if sub:
             return file_node[sub], sub
         return (file_node.get(target), target) if target and name == "default" else (None, None)
 
-    def guess(importer, name, kinds):
-        cands = [c for c in by_name.get(name, []) if c[1] in kinds]
+    def guess(importer, name, kinds, recv=None):
+        """The project's own definitions a call may mean, by its name alone. None for a call that cannot reach one: in
+        Python a bare name neither defined nor imported is a builtin unless the file imports `*`, a receiver imported
+        from outside the project stays outside, and any other receiver is an object, whose method may be a builtin's, as
+        in JavaScript and Kotlin."""
+        lang, known = lang_of.get(importer), imports.get(importer, {})
+        if lang == "python":
+            if recv is None and "*" not in known:
+                return []
+            if recv is not None and recv not in known:
+                if name in BUILTIN_METHODS:
+                    return []
+                kinds = ("method",)
+            elif recv is not None and imported(importer, recv)[1] is None:
+                return []
+        elif lang in SCRIPT_LANGS and recv is not None and recv not in known and (
+                recv in JS_GLOBALS or name in SCRIPT_METHODS):
+            return []
+        cands = [c for c in by_name.get(name, [])
+                 if c[1] in kinds and FAMILY.get(lang_of[c[2]], lang_of[c[2]]) == FAMILY.get(lang, lang)]
         if not is_test(importer):
             cands = [c for c in cands if not is_test(c[2])] or cands
         same_dir = [c for c in cands if os.path.dirname(c[2]) == os.path.dirname(importer)]
@@ -751,7 +810,8 @@ def link(db):
             if rel == "links" or "/" in name or os.path.splitext(name)[1].lower() in (*CODE, *TEXT_DOCS):
                 path = name.split("::")[0].lstrip("./")
                 near = os.path.normpath(os.path.join(os.path.dirname(file), name.split("::")[0])).replace(os.sep, "/")
-                hits = [f for f in (near, path) if f in file_node] or [f for f in file_node if f.endswith("/" + path)]
+                hits = [f for f in (near, path) if f in file_node] or [
+                    f for f in stems.get(path.split("/")[-1], []) if f.endswith("/" + path)]
                 if len(hits) == 1 or (hits and hits[0] in (near, path)):
                     symbol = by_qual.get((hits[0], name.split("::")[1].rstrip("()"))) if "::" in name else None
                     add(source, symbol or file_node[hits[0]], "mentions", "EXTRACTED", line)
@@ -801,7 +861,7 @@ def link(db):
         if hit is not None:
             add(source, hit, rel, "EXTRACTED", line)
         else:
-            for dst, conf in guess(file, name, ("method", "function")):
+            for dst, conf in guess(file, name, ("method", "function"), recv):
                 add(source, dst, rel, conf, line)
     code_files = {i for f, i in file_node.items() if lang_of[f] != "doc"}
     about = {file_of[s] for (s, d, rel) in edges if rel == "mentions" and d in code_files}
@@ -913,6 +973,17 @@ def attempt(root: Path, rel: str, kind: str):
         return e
 
 
+def attempts(root: Path, todo):
+    """`attempt` on each (path, stat, kind) of `todo`, in order; more than READ_ALONE files are shared among READ_JOBS
+    processes."""
+    tasks = [[root] * len(todo), [t[0] for t in todo], [t[2] for t in todo]]
+    if len(todo) <= READ_ALONE or READ_JOBS < 2:
+        return list(map(attempt, *tasks))
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(READ_JOBS) as pool:
+        return list(pool.map(attempt, *tasks, chunksize=20))
+
+
 def stamp(db, root, **values):
     for key, value in {"root": root, "indexed_at": int(time.time()), **values}.items():
         db.execute("insert or replace into meta values(?,?)", (key, str(value)))
@@ -956,7 +1027,8 @@ def read_text(root: Path, full: bool):
         pending = str(sum(1 for w in waiting if not w[2]))
         told = db.execute("select value from meta where key='pending'").fetchone() or ("0",)
         if todo or gone:
-            read = [(rel, stat, kind, attempt(root, rel, kind)) for rel, stat, kind in sorted(todo)]
+            todo.sort()
+            read = [(*t, result) for t, result in zip(todo, attempts(root, todo))]
             for rel in gone:
                 drop_file(db, rel)
             skipped = 0

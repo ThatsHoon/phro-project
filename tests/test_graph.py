@@ -66,6 +66,60 @@ def test_find_puts_the_definition_first():
     assert out.splitlines()[0].startswith("pkg/core.py:1  function price"), out
 
 
+def test_a_python_call_that_cannot_be_the_projects_own_is_no_caller():
+    root, env = checkout()
+    (root / "pkg/tools.py").write_text("def sorted_rows():\n    pass\n\n\ndef round(x):\n    return x\n\n\ndef sleep():\n    pass\n\n\n"
+                                       "class Shelf:\n    def items(self):\n        return []\n\n    def restock(self):\n        return 1\n",
+                                       encoding="utf-8")
+    (root / "pkg/user.py").write_text("import time\nfrom os.path import join as sorted_rows\n\n\ndef go(d, s):\n    round(1)\n"
+                                      "    time.sleep(1)\n    sorted_rows()\n    d.items()\n    s.restock()\n", encoding="utf-8")
+    (root / "pkg/star.py").write_text("from pkg.tools import *\n\n\ndef all_of():\n    return round(2)\n", encoding="utf-8")
+    for name in ("sleep", "sorted_rows", "Shelf.items"):
+        code, out = run(root, env, "impact", name)
+        assert code == 0 and "direct callers: 0 in code" in out, (name, out)
+    code, out = run(root, env, "impact", "round")
+    assert "pkg/user.py" not in out.split("indirect")[0] and "pkg/star.py:5  all_of" in out, out
+    code, out = run(root, env, "impact", "Shelf.restock")
+    assert "pkg/user.py:10  go  (INFERRED" in out, out
+
+
+def test_a_name_a_package_passes_on_is_followed_to_its_definition():
+    root, env = checkout()
+    for name, text in {"lib/__init__.py": "from .http import fetch_page\nfrom .extra import *\n",
+                       "lib/http.py": "from .low import fetch_page, loop_a\n", "lib/low.py": "from .http import loop_a\n\n\ndef fetch_page():\n    return 1\n",
+                       "lib/extra.py": "def extra_page():\n    return 2\n", "other/web.py": "def fetch_page():\n    return 3\n",
+                       "pkg/far.py": "from lib import extra_page, fetch_page, loop_a\n\n\ndef far():\n    loop_a()\n    extra_page()\n    return fetch_page()\n"}.items():
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    for name in ("lib/low.py::fetch_page", "extra_page"):
+        code, out = run(root, env, "impact", name)
+        assert "  far" in out and "INFERRED" not in out.split("tests that")[0], (name, out)
+    code, out = run(root, env, "impact", "other/web.py::fetch_page")
+    assert "direct callers: 0 in code" in out, out
+
+
+def test_a_javascript_method_every_value_has_is_no_caller():
+    files = {"web/row.js": "class Row {\n  filter() { return 1 }\n  reprice() { return 2 }\n}\n",
+             "web/use.js": "function use(xs, r) {\n  xs.filter(Boolean)\n  return r.reprice()\n}\n"}
+    ask = with_grammars(files)
+    if ask is None:
+        return
+    code, out = ask("impact", "Row.filter")
+    assert "direct callers: 0 in code" in out, out
+    code, out = ask("impact", "Row.reprice")
+    assert "web/use.js:3  use  (INFERRED" in out, out
+
+
+def test_a_variable_of_a_known_class_is_a_stated_caller():
+    root, env = checkout()
+    (root / "pkg/known.py").write_text("from pkg.core import Cart\n\n\ndef made():\n    c = Cart()\n    return c.total()\n\n\n"
+                                       "def given(c: Cart):\n    return c.total()\n\n\n"
+                                       "def changed(other):\n    c = Cart()\n    c = other\n    return c.total()\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "Cart.total")
+    lines = {x.split()[1]: x for x in out.splitlines() if x.startswith("  pkg/known.py")}
+    assert "INFERRED" not in lines["made"] and "INFERRED" not in lines["given"] and "INFERRED" in lines["changed"], out
+
+
 def searched(root, env, *calls, session="g1"):
     event = {"hook_event_name": "PostToolBatch", "session_id": session, "cwd": str(root), "tool_calls": [
         {"tool_name": name, "tool_input": given, "tool_use_id": f"t{i}", "tool_response": said}
@@ -230,9 +284,20 @@ def test_a_minified_file_gives_no_symbols():
 def test_a_name_match_alone_does_not_put_two_files_in_one_subsystem():
     root, env = checkout()
     (root / "pkg/far.py").write_text("def go(x):\n    return x.load_far()\n", encoding="utf-8")
-    (root / "pkg/farlib.py").write_text("def load_far():\n    return 1\n", encoding="utf-8")
+    (root / "pkg/farlib.py").write_text("class Far:\n    def load_far(self):\n        return 1\n", encoding="utf-8")
     code, out = run(root, env, "impact", "load_far")
     assert code == 0 and "INFERRED" in out and "[subsystem:" not in out.splitlines()[0], (code, out)
+
+
+def test_many_files_read_by_several_processes_give_the_same_index():
+    root, env = checkout()
+    for k in range(260):
+        (root / f"pkg/many_{k}.py").write_text(f"from pkg.core import price\n\n\ndef use_{k}():\n    return price({k})\n", encoding="utf-8")
+    (root / "pkg/broken.py").write_text("def broken(:\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert code == 0 and "direct callers: 262 in code" in out, out
+    code, out = run(root, env, "find", "use_259")
+    assert out.startswith("pkg/many_259.py:4  function use_259"), out
 
 
 def test_a_plain_folder_with_more_files_than_a_project_is_refused():
