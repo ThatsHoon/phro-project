@@ -16,6 +16,7 @@ Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (c
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
 matches."""
 import ast
+import contextlib
 import hashlib
 import json
 import os
@@ -46,6 +47,7 @@ LOCK_STALE = 900
 LOCK_WAIT = 60
 INDEX_VERSION = 2
 SECTION_CHARS = 3000
+SENTENCE_CHARS = 160
 UNREAD_SHOWN = 10
 SPANS_SECONDS = 3
 HOOK_WAIT = 1
@@ -85,6 +87,7 @@ create index if not exists edges_src on edges(src);
 create table if not exists clusters(id integer primary key, label text, size integer);
 create table if not exists meta(key text primary key, value text);
 create table if not exists unread(path text primary key, why text, at integer);
+create table if not exists converted(path text primary key, text text);
 create table if not exists told(session text, symbol text, at integer, primary key(session, symbol));
 """
 FTS_KEEPS_TEXT = sqlite3.sqlite_version_info < (3, 43)
@@ -543,14 +546,14 @@ class Unread(Exception):
 
 
 def convert_doc(root: Path, rel: str):
-    """A document the reader converts, as Markdown text, kept in the reader's cache so a later Read finds it there."""
+    """The Markdown file the reader makes of a document, in the reader's cache, so a later Read finds it there."""
     try:
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / "read.py"), "convert", str(root / rel),
                             "--seconds", str(CONVERT_SECONDS - 10)], capture_output=True, timeout=CONVERT_SECONDS,
                            creationflags=NO_WINDOW)
         said = (r.stdout.decode("utf-8", "replace").strip().splitlines() or [""])[-1]
         if r.returncode == 0:
-            return Path(said).read_text(encoding="utf-8", errors="replace")
+            return Path(said)
     except subprocess.TimeoutExpired:
         raise Unread("timeout") from None
     except OSError as e:
@@ -563,7 +566,10 @@ def extract(root: Path, rel: str, kind: str):
     that cannot be read raises Unread."""
     try:
         if kind == "bin":
-            return doc_extract(convert_doc(root, rel), rel)
+            text = convert_doc(root, rel)
+            defs, imports, uses = doc_extract(text.read_text(encoding="utf-8", errors="replace"), rel)
+            defs[0]["text"] = str(text)
+            return defs, imports, uses
         if os.path.getsize(root / rel) > MAX_BYTES:
             if kind == "doc":
                 raise Unread(f"over {MAX_BYTES / 1e6} MB")
@@ -583,7 +589,7 @@ def extract(root: Path, rel: str, kind: str):
             return py_extract(src, rel)
         return ts_extract(src, rel, lang) or "skip"
     except (OSError, SyntaxError, ValueError, RecursionError) as e:
-        if kind == "doc":
+        if kind != "code":
             raise Unread(f"does not parse: {type(e).__name__}") from None
         return None
 
@@ -592,7 +598,7 @@ def drop_file(db, rel):
     ids = [r[0] for r in db.execute("select id from nodes where file=?", (rel,))]
     db.executemany("delete from fts where rowid=?", [(i,) for i in ids])
     for table, column in (("nodes", "file"), ("imports", "file"), ("uses", "file"), ("files", "path"),
-                          ("unread", "path")):
+                          ("unread", "path"), ("converted", "path")):
         db.execute(f"delete from {table} where {column}=?", (rel,))
 
 
@@ -604,6 +610,8 @@ def store(db, rel, stat, kind, result):
     if not isinstance(result, tuple):
         return
     defs, imports, uses = result
+    if "text" in defs[0]:
+        db.execute("insert into converted values(?,?)", (rel, defs[0]["text"]))
     for d in defs:
         cur = db.execute("insert into nodes(kind, name, qual, file, line, end, doc) values(?,?,?,?,?,?,?)",
                          (d["kind"], d["name"], d["qual"], rel, d["line"], d["end"], d["doc"]))
@@ -995,10 +1003,10 @@ def search(db, query, limit):
     token = query.strip()
     rows = exact(db, token) if re.fullmatch(r"[\w./:\\-]*[A-Za-z_]\w*(\(\))?", token) else []
     seen = {r[0] for r in rows}
-    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+    terms = asked(query)
     extra = []
     for t in list(terms):
-        extra += [w.lower() for w in words(t).split() if w.lower() != t]
+        extra += [w.lower() for w in words(t).split() if w.lower() != t and len(w) > 1 and not w.isdigit()]
     terms = list(dict.fromkeys(terms + extra))
     if terms and len(rows) < limit:
         match = " OR ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
@@ -1024,7 +1032,7 @@ def search(db, query, limit):
 
 def area(db, query):
     """The section of the project's core documents that holds every word asked for, with the code it names."""
-    terms = [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+    terms = asked(query)
     if not terms:
         return []
     match = " AND ".join(f'"{t}"' if t.isascii() else f'"{t}"*' for t in terms)
@@ -1049,6 +1057,41 @@ def area(db, query):
         if name and name not in names:
             names.append(name)
     return [f"area: {heading(qual)}  ({file}:{line})" + (f"  names {', '.join(names[:AREA_NAMES])}" if names else "")]
+
+
+def asked(query):
+    return [t for t in re.findall(r"\w+", query.lower()) if t not in STOP and len(t) > 1]
+
+
+def sentence(db, root, row, terms):
+    """The sentence of a document section that holds the rarest of the words asked for, cut around them; "" when its
+    text is not at hand (a notebook, a converted file the reader's cache dropped) or holds none of them."""
+    i, _, _, _, file, _ = row[:6]
+    made = db.execute("select text from converted where path=?", (file,)).fetchone()
+    if not made and os.path.splitext(file)[1].lower() not in TEXT_DOCS - {".ipynb"}:
+        return ""
+    first, last = db.execute("select line, end from nodes where id=?", (i,)).fetchone()
+    try:
+        text = Path(made[0] if made else Path(root) / file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if made:
+        with contextlib.suppress(OSError):
+            os.utime(Path(made[0]).with_name("meta.json"))
+    said = [s.strip() for line in text.split("\n")[first - 1:last] if not HEADING.match(line)
+            for s in re.split(r"(?<=[.!?])\s+", line) if s.strip()]
+    stems = [t[:-2] if t.isascii() and len(t) > 5 else t for t in terms]
+    holds = {t: sum(1 for s in said if t in s.lower()) for t in stems}
+    worth = lambda s: sum(1 / holds[t] for t in holds if t in s.lower())
+    best = max(said, key=worth, default="")
+    if not best or not worth(best):
+        return ""
+    best = re.sub(r"\s+", " ", best)
+    if len(best) > SENTENCE_CHARS:
+        rare = min((t for t in holds if t in best.lower()), key=holds.get)
+        start = max(0, min(best.lower().index(rare) - SENTENCE_CHARS // 3, len(best) - SENTENCE_CHARS))
+        best = ("..." if start else "") + best[start:start + SENTENCE_CHARS] + ("..." if start + SENTENCE_CHARS < len(best) else "")
+    return best
 
 
 def clip(lines, budget=BUDGET_CHARS):
@@ -1092,8 +1135,9 @@ def find(root, query, limit):
         print("\n".join([f"Nothing matches {query!r}.", *note(db, state), *more]))
         return 4
     lines = area(db, query)
+    terms = asked(query)
     for r in rows:
-        doc = re.sub(r"\s+", " ", r[6] or "")[:90]
+        doc = (sentence(db, root, r, terms) if r[1] in ("file", "section", "part") else "") or re.sub(r"\s+", " ", r[6] or "")[:90]
         lines.append(where(db, r) + (f"  - {doc}" if doc else ""))
     print(clip(lines + note(db, state)))
     return 0

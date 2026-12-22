@@ -505,6 +505,50 @@ def test_words_deep_in_a_long_section_are_found_at_their_own_line():
     assert "document, 2 sections" in out, out
 
 
+def test_find_shows_the_sentence_that_matched_in_a_document():
+    root, env = checkout()
+    env["PHRO_READER_CACHE"] = str(Path(env["PHRO_GRAPH_DIR"]).parent / "reader")
+    filler = [f"담당자는 매주 점검 결과를 {n}번 기록한다. 책임자는 일정을 공유한다." for n in range(60)]
+    fact = "연속 48시간 넘게 멈춘 고객은 위약금을 면제받는다."
+    docx(root / "docs/terms.docx", *filler, "앞 문장이다. " + fact + " 뒤 문장이다.", *filler)
+    (root / "docs/terms.md").write_text("# 약관\n\n" + "\n".join(filler) + "\n\n" + fact + "\n", encoding="utf-8")
+    run(root, env, "index")
+    code, out = run(root, env, "find", "위약금 면제 고객")
+    rows = {l.split(":")[0]: l for l in out.splitlines()}
+    assert rows["docs/terms.docx"].endswith("  - " + fact) and rows["docs/terms.md"].endswith("  - " + fact), out
+    for made in Path(env["PHRO_READER_CACHE"]).glob("??/*/out.md"):
+        made.unlink()
+    code, out = run(root, env, "find", "위약금 면제 고객")
+    assert code == 0 and "docs/terms.docx:" in out, "a pruned cache still gives the place"
+
+
+def test_digits_inside_a_word_asked_for_do_not_bring_in_code():
+    root, env = checkout()
+    (root / "docs/ops.md").write_text("# 운영\n\n심각도 2등급 장애는 25분 안에 1차 대응을 시작한다.\n", encoding="utf-8")
+    for n in range(20):
+        (root / f"docs/other{n}.md").write_text("# 기록\n\n담당자가 대응 결과를 적는다.\n", encoding="utf-8")
+    (root / "pkg/pins.py").write_text('def pin_2_1():\n    """Version 2 or 1."""\n    return 2 - 1\n', encoding="utf-8")
+    code, out = run(root, env, "find", "심각도 2등급 1차 대응")
+    assert code == 0 and out.startswith("docs/ops.md:1  section 운영"), out
+
+
+def test_the_sentence_shown_is_cut_around_the_match():
+    root, env = checkout()
+    (root / "docs/wide.md").write_text("# Wide\n\n" + "filler words here " * 300 + "the quokkaflux limit " + "more text again " * 300 + "\n",
+                                       encoding="utf-8")
+    code, out = run(root, env, "find", "quokkaflux limit")
+    shown = out.splitlines()[0].split("  - ", 1)[1]
+    assert "quokkaflux limit" in shown and len(shown) <= 170, (len(shown), shown)
+
+
+def test_a_notebook_is_found_without_its_raw_json():
+    root, env = checkout()
+    (root / "docs/try.ipynb").write_text(json.dumps({"cells": [
+        {"cell_type": "markdown", "source": ["# Trial\n", "The wombat rule holds."]}]}, indent=1), encoding="utf-8")
+    code, out = run(root, env, "find", "wombat rule")
+    assert out.splitlines()[0].endswith("  - The wombat rule holds."), out
+
+
 def test_the_parts_of_a_long_section_are_neither_symbols_nor_link_sources():
     root, env = checkout()
     filler = "\n".join(f"Ordinary sentence number {n} about nothing in particular." for n in range(400))
@@ -612,7 +656,9 @@ def test_queries_and_edits_go_on_while_documents_are_converted():
             {"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "w",
              "tool_input": {"file_path": str(root / "pkg/core.py"), "old_string": "return x * 2"}}))
         seen["seconds"] = time.monotonic() - started
-        return "# Slow\n\nSlow.\n"
+        made = Path(env["PHRO_GRAPH_DIR"]) / "slow.md"
+        made.write_text("# Slow\n\nSlow.\n", encoding="utf-8")
+        return made
 
     graph.convert_doc = convert
     os.environ["PHRO_GRAPH_DIR"] = env["PHRO_GRAPH_DIR"]
