@@ -130,16 +130,17 @@ reconstruction -> freeze -> unit ledger and agent baseline, your yes -> target, 
 
 Say what does not work or what you wish were possible: "nothing opens this file format, take it apart", "find what keeps blocking our sessions and fix it for good", or, for the plugin itself, "make this method a skill and call it after every design draft".
 
-creator checks that the problem is real, recent and not already solved, has the `refuter` agent try to overturn the conclusion from the raw data, and asks you one round: build, join or stop, how large, and in what form. For a build it writes three designs on different principles, takes apart what it does not know, makes the grader before the work, and has the refuter try again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
+When you ask for something to be made, that is an order: only you stop it, and the amount of work is no reason to make less. creator finds the strongest tool on each axis the job needs, takes apart how each does it, joins those into one design, and follows every problem the join brings in until none breaks the real case, building its own engine where an outside tool's limit would become yours. The `refuter` agent looks for where the design breaks. When you have not ordered it, creator first checks that the problem is real, recent and not already solved, has the refuter try to overturn that, and asks you one round: build, join or stop. Either way the grader is made before the work, and the refuter tries again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
 
-`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes two claims from no one:
+`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes three claims from no one:
 
 | Command | What it does |
 |---|---|
-| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you already decided it is built |
+| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you asked for it to exist |
+| `attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>` | Runs one attempt that did not get there and keeps what it printed. What a source says cannot be done has no command, so it is not an attempt |
 | `changed <root> <name> --before -- <command>`, then `changed <root> <name>` | Runs the same command before and after a fix; exits 1 when the output is the same, and refuses a command whose output varies by itself |
 | `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED |
-| `done <root> <name> --not-built "<reason>" --again-when "<fact>"` | Closes it without building, after the first refutation. Either way of closing refuses while a dead end lacks its month or its `again when:` |
+| `done <root> <name> --not-built "<reason>" --why solved\|faded\|blocked\|stopped --again-when "<fact>"` | Closes it without building, after the first refutation. `blocked` needs three attempts on different approaches. What you ordered closes only as `stopped`, with your words. Either way of closing refuses while a dead end lacks its month or its `again when:` |
 
 It cannot stop a session that never calls it, and the refuter's file is trusted as written.
 

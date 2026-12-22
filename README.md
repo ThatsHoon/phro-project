@@ -32,7 +32,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 | Skill | Does |
 | :--- | :--- |
 | **compass** | Keeps `docs/core`: the final goal in your words, one document per area, what was ruled out. Every session and fork starts from it |
-| **creator** | Builds what a smarter model still would not have: refutes the idea first, takes apart what it cannot do, grades against the original program. Also places rules, skills, hooks and MCP servers and measures that they fire |
+| **creator** | Builds what a smarter model still would not have: joins the strongest tool on each axis into one design, takes apart what it cannot do, follows each new problem until none is left in the way, grades against the original program. What you order, only you stop. Also places rules, skills, hooks and MCP servers and measures that they fire |
 | **grill** | Interviews you about a plan, one round at a time, each question with a recommended answer |
 | **search** | Research: digs to the originals, writes checked reports, scans GitHub, reads recent reactions and docs, picks models |
 | **reconstruction** | Rebuilds a project into self-contained modules with a test baseline and checked, phased moves |
