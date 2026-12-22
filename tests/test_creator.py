@@ -44,7 +44,7 @@ def test_open_shows_earlier_dead_ends():
     with (folder / "notes.md").open("a", encoding="utf-8") as f:
         f.write("- rowspan 을 풀어도 그대로 잘린다\n")
     refuted(folder)
-    closing = ("done", root, "table-check", "--not-built", "이미 줄고 있다", "--again-when", "표가 다시 늘 때")
+    closing = ("done", root, "table-check", "--not-built", "이미 줄고 있다", "--why", "faded", "--again-when", "표가 다시 늘 때")
     code, said = run(*closing)
     assert code == 1 and "BARE DEAD END\t- rowspan" in said and status(folder) == "open", said
     code, out = run("open", root, "table-split", "--kind", "ability", "--problem", "긴 표를 나누면 머리글이 없다")
@@ -121,20 +121,65 @@ def test_not_built_is_a_result_and_is_shown_next_time():
     assert code == 1 and "NO CONDITION" in out and status(folder) == "open", out
     with (folder / "notes.md").open("a", encoding="utf-8") as f:
         f.write("- rowspan 을 풀었다: 그대로 잘린다\n  Sonnet 4.6, 2026-03, 재검토 조건: 파서가 바뀔 때\n")
-    code, out = run("done", root, "table-check", "--not-built", "이미 줄고 있다", "--again-when", "표가 다시 늘 때")
+    closing = ("done", root, "table-check", "--not-built", "이미 줄고 있다", "--again-when", "표가 다시 늘 때")
+    code, out = run(*closing)
+    assert code == 1 and "NO KIND" in out and status(folder) == "open", out
+    code, out = run(*closing, "--why", "faded")
     assert code == 0 and status(folder) == "not built", out
     code, out = run("open", root, "table-board", "--kind", "structure", "--problem", "표 현황판")
     assert "NOT BUILT\ttable-check" in out and "이미 줄고 있다 (again when: 표가 다시 늘 때)" in out and "파서가 바뀔 때" in out, out
 
 
-def test_an_order_from_the_owner_replaces_only_the_first_refutation():
+def ordered():
     root = Path(tempfile.mkdtemp())
     run("open", root, "reader-gap", "--kind", "fact", "--problem", "읽기 결함", "--ordered", "reader를 고도화해")
-    folder = root / ".phro-project/creator/reader-gap"
+    return root, root / ".phro-project/creator/reader-gap"
+
+
+def tried(root, name, approach, text="아직 안 됨", again="새 버전"):
+    return run("attempt", root, name, "--approach", approach, "--by", "python 3.12", "--again-when", again, "--", *PY, "-c", f"print({text!r})")
+
+
+def test_an_order_from_the_owner_still_has_its_design_refuted():
+    root, folder = ordered()
     inputs(root)
     args = ["done", root, "reader-gap", "--good", "good.txt", "--bad", "bad.txt", "--", *PY, "-c", GRADER, "{input}"]
     code, out = run(*args)
-    assert code == 1 and "refute-2.md" in out, out
-    (folder / "refute-2.md").write_text("VERDICT: HOLDS", encoding="utf-8")
+    assert code == 1 and "refute-1.md" in out, out
+    refuted(folder)
     code, out = run(*args)
     assert code == 0 and "reader를 고도화해" in out, out
+
+
+def test_only_the_owner_stops_what_they_ordered():
+    root, folder = ordered()
+    refuted(folder, second=None)
+    for n in range(3):
+        assert tried(root, "reader-gap", f"principle{n}", f"out {n}")[0] == 0
+    closing = ("done", root, "reader-gap", "--not-built", "어렵다", "--again-when", "새 규격")
+    for why in ("solved", "faded", "blocked"):
+        code, out = run(*closing, "--why", why)
+        assert code == 1 and out.startswith("ORDERED") and status(folder) == "open", (why, out)
+    code, out = run(*closing, "--why", "stopped")
+    assert code == 0 and status(folder) == "not built", out
+
+
+def test_blocked_needs_three_different_attempts_that_ran():
+    root, folder = fresh()
+    refuted(folder, second=None)
+    closing = ("done", root, "table-check", "--not-built", "못 푼다", "--why", "blocked", "--again-when", "새 규격")
+    code, out = run(*closing)
+    assert code == 1 and "NOT YET\t0 of 3" in out, out
+    code, out = run("attempt", root, "table-check", "--approach", "문서에 안 된다고 나온다", "--by", "조사", "--again-when", "새 규격")
+    assert code == 1 and out.startswith("NO COMMAND"), out
+    assert "SILENT" in run("attempt", root, "table-check", "--approach", "x", "--by", "y", "--again-when", "z", "--", *PY, "-c", "pass")[1]
+    assert "MISSING\t--again-when" in tried(root, "table-check", "공개 소스", again=" ")[1]
+    for approach, text in (("공개 소스", "a"), ("공개 소스", "b"), ("소스 공개", "c"), ("규격 문서대로", "a")):
+        assert tried(root, "table-check", approach, text)[0] == 0
+    code, out = run(*closing)
+    assert code == 1 and "NOT YET\t2 of 3" in out and status(folder) == "open", out
+    assert "3 different of 3" in tried(root, "table-check", "원본 출력 비교", "d")[1]
+    code, out = run(*closing)
+    assert code == 0 and status(folder) == "not built", out
+    code, out = run("open", root, "table-again", "--kind", "fact", "--problem", "표가 잘린다")
+    assert "python 3.12: 원본 출력 비교 -> exit 0, d (again when: 새 버전)" in out, out

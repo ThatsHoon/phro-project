@@ -14,7 +14,7 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- Four skill descriptions in the listing, `creator`, `grill`, `show` and `update`, about 1,590 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
+- Five skill descriptions in the listing, `creator`, `grill`, `search`, `show` and `update`, about 2,310 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
 - What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the live goals by id and title (up to 25, about 300 bytes of instructions plus a line each), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear, compaction and fork. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's conversation but not its id, and its start event names neither the parent nor what the parent was shown, so a fork gets the current index and the queue rule with its own id, and none of the lean, graph and fetch texts it already holds. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - A script that a hook starts runs on whatever Python is on the PATH, where no package can be counted on, so it imports none; work that needs one runs in a venv of its own, as the graph and the pdf engine do. This says what is installed, not what is preferred: a library is chosen on what the task is judged on.
@@ -29,7 +29,9 @@ phro-project/
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
   agents/refuter.md            tries to overturn a conclusion from the raw data, for creator
-  hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
+  agents/web-gatherer.md, verifier.md, local-reader.md, repo-reader.md   the search skill's readers: web tools or local files, never both
+  hooks/hooks.json             session start, subagent start, every prompt, and before Read, Edit and web calls
+  hooks/egress.sh, egress.py   blocks a web search or fetch that holds a private term; no list, no Python
   skills/
     creator/SKILL.md            building what a smarter model would not have: refute, take apart, grade, connect
       references/place.md      where a skill, rule, hook or MCP server goes, its joins, and making it fire
@@ -43,6 +45,7 @@ phro-project/
       references/mcp.md        building an MCP server and its tests
       references/quality.md    writing a skill's contract and quality cases
     grill/SKILL.md             a design interview, one round of the decision tree at a time
+    search/SKILL.md            research: intake, then one of seven modes; references/ holds each mode and the style rules
     lean/SKILL.md              the always-on working style the hooks inject, typed only
     init/SKILL.md              the project's copy, its decision queue and the queue panel, once per project
     inbox/SKILL.md             the owner's waiting decisions, one at a time
@@ -74,6 +77,7 @@ phro-project/
     lean.py                    injects the lean rules; stats with and without them
     agents.py                  the tools a subagent type may call, so subagent hooks inject only what it can use
     once.py                    what a hook already said to a session, so a resume does not repeat it
+    search/                    the search skill's eleven scripts: fetch, indexes, chain, report, locate, prose, watch, repos, pulse, models, check
     read.py, reader/           the document reader: a Read hook converts office, pdf and hwp files to Markdown; fetch for the web
   docs/
     reference.md               this file
@@ -96,6 +100,7 @@ phro-project/
     test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hooks
     test_restructure.py        a small real project moved end to end, then compass and the reconstruction rules together
     test_outside.py            a move carried to a made-up plugin copy, memory and task, and every limit judged
+    test_search_*.py           the search skill's scripts, texts, agents and guard; search_fix.py loads them
     route_cases.json           this plugin's own routing cases, written by its author. `check` counts them as evals
   evals/quality/diagnose-tools/   its contract's cases on a made-up config and web app; fixture.py also runs tools.py, since an eval on Windows gets no Bash. Run with --scaffold --allow-tools Edit Write
 ```
@@ -129,16 +134,17 @@ reconstruction -> freeze -> unit ledger and agent baseline, your yes -> limits a
 
 Say what does not work or what you wish were possible: "nothing opens this file format, take it apart", "find what keeps blocking our sessions and fix it for good", or, for the plugin itself, "make this method a skill and call it after every design draft".
 
-creator checks that the problem is real, recent and not already solved, has the `refuter` agent try to overturn the conclusion from the raw data, and asks you one round: build, join or stop, how large, and in what form. For a build it writes three designs on different principles, takes apart what it does not know, makes the grader before the work, and has the refuter try again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
+When you ask for something to be made, that is an order: only you stop it, and the amount of work is no reason to make less. creator finds the strongest tool on each axis the job needs, takes apart how each does it, joins those into one design, and follows every problem the join brings in until none breaks the real case, building its own engine where an outside tool's limit would become yours. The `refuter` agent looks for where the design breaks. When you have not ordered it, creator first checks that the problem is real, recent and not already solved, has the refuter try to overturn that, and asks you one round: build, join or stop. Either way the grader is made before the work, and the refuter tries again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
 
-`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes two claims from no one:
+`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes three claims from no one:
 
 | Command | What it does |
 |---|---|
-| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you already decided it is built |
+| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you asked for it to exist |
+| `attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>` | Runs one attempt that did not get there and keeps what it printed. What a source says cannot be done has no command, so it is not an attempt |
 | `changed <root> <name> --before -- <command>`, then `changed <root> <name>` | Runs the same command before and after a fix; exits 1 when the output is the same, and refuses a command whose output varies by itself |
 | `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED |
-| `done <root> <name> --not-built "<reason>" --again-when "<fact>"` | Closes it without building, after the first refutation. Either way of closing refuses while a dead end lacks its month or its `again when:` |
+| `done <root> <name> --not-built "<reason>" --why solved\|faded\|blocked\|stopped --again-when "<fact>"` | Closes it without building, after the first refutation. `blocked` needs three attempts on different approaches. What you ordered closes only as `stopped`, with your words. Either way of closing refuses while a dead end lacks its month or its `again when:` |
 
 It cannot stop a session that never calls it, and the refuter's file is trusted as written.
 

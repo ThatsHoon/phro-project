@@ -110,6 +110,16 @@
             "command": "python -I -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/graph.py\" hook"
           }
         ]
+      },
+      {
+        "matcher": "^(WebSearch|WebFetch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/egress.sh\"",
+            "timeout": 30
+          }
+        ]
       }
     ]
   }

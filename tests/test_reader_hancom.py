@@ -129,9 +129,9 @@ def test_tex_time_is_linear():
     for s in ("not " * 600 + "a", "bigg " * 600 + "a", "a " + "sup b " * 3_000, "left(" * 3_000, "sqrt " * 3_000 + "a"):
         hancom.tex(s)  # nested past the limit it is left as written, and the document is still read
     for s in ("x^" * 20_000, "alphabeta" * 20_000, "a" + " over a" * 8_000, "a" + "~" * 30_000 + "x", "a_b`" * 5_000, "( " * 20_000, "a over " * 3_000, "rmbar" * 5_000, "{a}" * 20_000, "_" * 20_000):
-        start = time.perf_counter()
+        start = time.process_time()
         hancom.tex(s)
-        assert time.perf_counter() - start < 3, s[:10]
+        assert time.process_time() - start < 3, s[:10]
 
 
 def test_equation_inline():

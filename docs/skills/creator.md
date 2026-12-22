@@ -1,8 +1,9 @@
 # creator: build what a smarter model still would not have
 
 **In one minute.**
-- You name something that does not work, or that you wish were possible. creator checks that the problem is real and still happens, and that nothing here already does it, then has an independent agent try to overturn that conclusion before anything is built.
-- What it cannot do, it takes apart: public source, specification, package, the original program's own output, and last the binary. "Impossible" needs three attempts on different principles.
+- You ask for something, and that is an order: only you stop it, and the amount of work is no reason to make less. A problem creator finds by itself is checked first, and not building it is a fair result.
+- It finds the strongest tool on each axis of the job, joins how they work into one design, and follows the problems the join brings in, up to building its own engine where an outside tool's limit would become yours.
+- What it cannot do, it takes apart: public source, specification, package, the original program's own output, and last the binary. "Impossible" needs three attempts on different principles, which a script runs and keeps.
 - It builds against a grader made first, best from what the original program itself produced, and a script closes the work only after running that grader on inputs that must pass and inputs that must fail.
 - It still decides where a rule, script, skill, hook or MCP server belongs and measures whether skills fire; that part is one reference file, read only when the result is one of those.
 
@@ -15,7 +16,8 @@ creator is one skill of the phro-project plugin. Source: [SKILL.md](../../skills
 | Term | Meaning |
 |---|---|
 | Wall | A place where this project's sessions keep failing or repeating work, found in their transcripts by [`walls.py`](../../scripts/walls.py) |
-| Refuter | An agent ([`refuter.md`](../../agents/refuter.md)) that gets a conclusion and the raw data, never the reasoning, and tries to overturn it |
+| Refuter | An agent ([`refuter.md`](../../agents/refuter.md)) that gets a conclusion and the raw data, never the reasoning, and tries to overturn it. For something you ordered, it attacks the design, not the need |
+| Axis | One thing the job needs that some tool is best at, such as reading code or reading documents |
 | Grader | A check with known answers and a pass mark. It must fail on something broken, or it proves nothing |
 | Original | The program whose behaviour is being matched. Its own output is the best source of answers |
 | Record | `.phro-project/creator/<name>/`, ignored by git: the problem, the facts, the dead ends, the refuter's files and the grading |
@@ -55,41 +57,46 @@ Needs Claude Code and Python 3. Then ask in plain words:
 
 ```mermaid
 flowchart TD
-    P["1 Problem: a real, recent case<br/>(walls.py)"] --> E["2 Try what exists on it"]
+    P["1 Problem: a real case"] --> E["2 Try what exists on it"]
     E --> K["3 Kind: ability, fact, structure"]
-    K --> R1["4 Refuter, then ask the user:<br/>build, join or stop; size; form"]
+    K -- not ordered --> R1["4 Refute the need, then ask the user"]
     R1 -- stop --> N["Recorded as not built"]
-    R1 --> W["5 Three designs on different principles"]
-    W --> T["6 Take apart"]
-    T --> G["7 Grader first, then the user's yes"]
-    G --> B["8 Build and connect"]
-    B --> R2["9 Refuter again, then creator.py done"]
-    B -. "I don't know / it can't / the tool is wrong" .-> T
+    R1 -- build --> T
+    K -- ordered --> T["5 Take apart the strongest on each axis"]
+    T --> W["6 Design: join them, and two other principles"]
+    W --> F["7 Follow what the design brings"]
+    F -- "a new problem" --> T
+    F --> G["8 Grader first, then the user's yes"]
+    G --> B["9 Build and connect"]
+    B -- "a new problem" --> F
+    B --> R2["10 Refuter again, then creator.py done"]
 ```
 
-A small change (no new file) takes steps 1, 2 and 8 only. The user sets the size.
+A small change (no new file) takes steps 1, 2 and 9 only. The user sets the size.
 
 ---
 
 ## 5. Step by step
 
-**1. Problem.** One real case with its date, and proof that it still happens. The first trial's top-ranked problem turned out to be fading on its own.
+**1. Problem.** One real case with its date. For a problem nobody ordered solved, also proof that it still happens: the first trial's top-ranked one was fading on its own.
 
 **2. What exists.** Tried on that case, not read about. When an engine here already handles this kind of thing, the ability goes into that engine.
 
-**3. Kind.** An *ability* is proven missing by a grader and plain Claude Code on a small and a large model, 3 runs each; if the larger one closes the gap, nothing is built. A *fact* is proven by the original's own output. *Structure* (state between sessions, enforcing) is proven by trying the platform. Sign-ins, terms and copy protection go to the user at once.
+**3. Kind.** An *ability* is proven missing by a grader and plain Claude Code on a small and a large model, 3 runs each. A *fact* is proven by the original's own output. *Structure* (state between sessions, enforcing) is proven by trying the platform. When the proof goes against something you ordered, you are told in one line and the work goes on. Sign-ins, terms and copy protection go to the user at once.
 
-**4. Refute, then ask.** The refuter gets the conclusion and the data. Then one round of questions with a recommendation each. When the owner has already ordered it built, `creator.py open --ordered "<their words>"` stands in for this refutation.
+**4. Refute the need, then ask.** Only for what nobody ordered. The refuter gets the conclusion and the data, then you get one round of questions with a recommendation each.
 
-**5. Widen.** Three designs that work on different principles, one from another field, one from what was taken apart.
+**5. Take apart the strongest.** A table: each axis, the tool that is best at it, how it does it from its source or output, what it drags in, and its limit, marked as seen or only read. A limit in a paper or an issue says where to look and never ends the search. Taking apart goes from public source down to the binary (with rea, when installed), stopping where the answer is found.
 
-**6. Take apart.** From public source down to the binary (with rea, when installed), stopping where the answer is found. A fact seen only in a stand-in is written down as that. Dead ends go into the record, and the next record on a similar problem prints them.
+**6. Design.** Three designs that work on different principles. One joins the strongest mechanism of every axis into a single thing; one is borrowed from another field.
 
-**7. Grader first.** Answers from the original program where possible, half of them kept closed until scoring.
+**7. Follow what the design brings.** A process that must stay up, an install, state that goes stale, a core function inside someone else's tool: each goes back to step 5 as a problem of its own. Where an outside tool's limit would become the result's, an engine of its own is designed and compared on the case. It ends when none of them breaks the case. For something ordered, the refuter now looks for where the design breaks.
 
-**8. Build and connect.** Where the model already passes: a hook, a command, a file it reads. Placement, joins, firing cases and their measurement are in [place.md](../../skills/creator/references/place.md).
+**8. Grader first.** Answers from the original program where possible, half of them kept closed until scoring. When you asked for better than a tool, the pass mark is beating it on its own strongest axis. You see the cost and the parts not yet known to work, and say yes.
 
-**9. Refute and close.** [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when the refuter's last word is REFUTED or missing. `changed` runs the same command before and after a fix and fails when nothing differs.
+**9. Build and connect.** The least certain part first, and where the model already passes: a hook, a command, a file it reads. Placement, joins, firing cases and their measurement are in [place.md](../../skills/creator/references/place.md).
+
+**10. Refute and close.** [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when either refutation is missing or ends in REFUTED. `changed` runs the same command before and after a fix and fails when nothing differs. Closing without building says why: `blocked` needs three attempts on different approaches that `attempt` ran, and what you ordered closes only on your word.
 
 ---
 
@@ -101,8 +108,9 @@ A small change (no new file) takes steps 1, 2 and 8 only. The user sets the size
 | 2026-12-22 | Renamed from design; `walls.py` | The owner: build only what smarter models cannot replace |
 | 2026-12-22 | Rebuilt around refuting, taking apart and a grader; the old steps moved to `place.md` | Two trials by hand, and an independent refutation of the new design itself |
 | 2026-12-22 | First run: the document reader on hwpx | 953 documents with Hancom's own PDFs as answers; four defects found and fixed ([history](../history.md#reader-document-reader-scriptsreadpy-scriptsreader)) |
+| 2026-12-22 | An order is stopped only by the owner; strongest on each axis joined; each new problem followed; attempts run by the script | The owner's correction. On one design task, 3 runs each, scored blind: 11, 10, 12 before and 15, 15, 14 after ([history](../history.md#creator)) |
 
-What the first run changed in the skill: extend the engine that exists instead of adding one beside it (the owner's correction), look for published input and output pairs, keep half of them closed, and let the owner's order replace the first refutation.
+What the first run changed in the skill: extend the engine that exists instead of adding one beside it (the owner's correction), look for published input and output pairs, and keep half of them closed.
 
 ---
 

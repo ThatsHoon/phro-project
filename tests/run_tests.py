@@ -2,7 +2,7 @@
 
 Run: python -I -X utf8 tests/run_tests.py [-k part ...] [-j jobs] [-v] [--list]
 
-Each test file runs in its own process: each `test_` function, or the file as a script when it has none. A failing
+Each test file runs in its own process: each `test_` function and unittest method, or the file as a script when it has none. A failing
 test prints as `FAIL tests/<file>::<test>` with its error, a file that does not load prints as `FAIL tests/<file>` with
 the end of its output, and the run exits 1 when anything failed. A file whose module sets `SKIP` to a reason runs
 nothing and prints as `SKIP tests/<file>: <reason>`. Timing tests compare CPU time with ceilings measured on a
@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 import traceback
+import unittest
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -74,6 +75,14 @@ def venv_env() -> dict:
     return {pyenv._ENV[k]: str(pyenv.venv_dir(k)) for k in pyenv.KINDS if pyenv._ENV[k] not in os.environ}
 
 
+def run_case(case, method) -> None:
+    """One method of a unittest class, setUp and cleanups included; its first failure is raised."""
+    result = unittest.TestResult()
+    case(method).run(result)
+    for _, text in result.errors + result.failures:
+        raise AssertionError(text.strip().splitlines()[-1])
+
+
 def run_file(path: Path, verbose: bool) -> int:
     """Run each test function of one file in name order; print a FAIL line for each that raises. Returns the count."""
     sys.path.insert(0, str(path.parent))
@@ -86,6 +95,9 @@ def run_file(path: Path, verbose: bool) -> int:
         print("RAN 0 0", flush=True)
         return 0
     names = sorted(n for n in vars(mod) if n.startswith("test_") and callable(getattr(mod, n)))
+    cases = {f"{k}.{m}": (c, m) for k, c in sorted(vars(mod).items()) if isinstance(c, type) and issubclass(c, unittest.TestCase)
+             and c.__module__ == mod.__name__ for m in unittest.TestLoader().getTestCaseNames(c)}
+    names += cases
     if not names:
         names = ["__main__"]
     bad = 0
@@ -95,6 +107,8 @@ def run_file(path: Path, verbose: bool) -> int:
         try:
             if name == "__main__":
                 runpy.run_path(str(path), run_name="__main__")
+            elif name in cases:
+                run_case(*cases[name])
             else:
                 getattr(mod, name)()
         except SystemExit as e:
@@ -114,7 +128,8 @@ def listing(files: list[Path]) -> None:
     for f in files:
         tree = ast.parse(f.read_text(encoding="utf-8"))
         doc = (ast.get_docstring(tree) or "").strip().split("\n")[0]
-        n = sum(isinstance(x, ast.FunctionDef) and x.name.startswith("test_") for x in tree.body)
+        n = sum(isinstance(x, ast.FunctionDef) and x.name.startswith("test_") for top in tree.body
+                for x in (top.body if isinstance(top, ast.ClassDef) else [top]))
         print(f"{f.name:40} {n or 'main':>4}  {doc}")
 
 
