@@ -86,7 +86,7 @@ A small change (no new file) takes steps 1, 2 and 9 only. The user sets the size
 
 **4. Refute the need, then ask.** Only for what nobody ordered. The refuter gets the conclusion and the data, then you get one round of questions with a recommendation each.
 
-**5. Take apart the strongest.** A table: each axis, the tool that is best at it, how it does it from its source or output, what it drags in, and its limit, marked as seen or only read. A limit in a paper or an issue says where to look and never ends the search. Taking apart goes from public source down to the binary (with rea, when installed), stopping where the answer is found.
+**5. Take apart the strongest.** One `search` call holds every axis and hands back who is strongest on each and where its inside can be read, with no questions and no report. Then a table: each axis, the tool that is best at it, how it does it from its source or output, what it drags in, and its limit, marked as seen or only read. A limit in a paper or an issue says where to look and never ends the search. Taking apart goes from public source down to the binary (with rea, when installed), stopping where the answer is found.
 
 **6. Design.** Three designs that work on different principles. One joins the strongest mechanism of every axis into a single thing; one is borrowed from another field.
 

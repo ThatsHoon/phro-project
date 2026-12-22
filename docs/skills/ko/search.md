@@ -21,6 +21,8 @@
 3. **확인.** 모든 주장은 보관한 원문의 줄이나 URL을 가리킨다. `report.py`가 인용문을 그 줄과 대조하고, `check.py`가 답의 형식을 본다.
 4. **마무리.** 결과가 맞았는지 묻고 답을 기록한다.
 
+creator처럼 다른 스킬이 brief를 넘기며 부르면 질문도 보고서도 없이 표를 돌려준다. 축마다 가장 강한 것, 작동 방식, 안을 볼 수 있는 곳, 사람들이 부딪힌 한계가 들어간다. 읽는 사람을 위한 부분을 빼서 scan의 agent 호출이 최대 13번에서 9번으로, 작은 조사는 3번으로 준다([called.md](../../../skills/search/references/called.md)).
+
 ## 필요한 것
 
 Python 3.10 이상이 필요하고, Windows에서는 Git Bash도 필요하다(차단 hook이 `sh`로 돈다). 한글과 Office 문서(hwp, hwpx, docx, xlsx, pptx 등)는 이 플러그인의 reader가 읽으므로 따로 설치할 것이 없고, 원본과 Markdown을 함께 보관한다. PDF는 poppler, 스캔한 PDF는 tesseract, 영상 자막은 yt-dlp, scan 모드는 GitHub token이 있으면 더 잘 된다. 없으면 설치 명령을 알려 주고 계속한다. 자세한 표는 [영문 안내](../search.md#requirements)에 있다.

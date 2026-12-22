@@ -21,6 +21,8 @@ One research skill, `phro-project:search`. It first works out what you need, the
 3. **Check.** Every claim points at a line of an archived original or a URL. `report.py` checks each quote against its line, and `check.py` the reply's form.
 4. **Close.** It asks whether the result fit and logs the answer.
 
+When another skill calls it with a brief, as creator does, it asks nothing, writes no report, and hands back a table: the strongest on each axis, how it works, where its inside can be read, and what limits people met. Leaving out the parts written for a reader takes a scan from at most 13 agent calls to 9, or 3 for a small one ([called.md](../../skills/search/references/called.md)).
+
 The scripts are in `scripts/search/`, the texts in `skills/search/references/`, and the four agents (`web-gatherer`, `verifier`, `local-reader`, `repo-reader`) in `agents/`.
 
 ## Requirements

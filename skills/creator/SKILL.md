@@ -26,7 +26,7 @@ Propose the size at step 4's question, or at step 8's when ordered; the user set
 ## Steps
 
 1. **Problem.** One real case of it, with its date: from the user, from what they wish were possible, or from `walls.py scan <root>`, which ranks where this project's sessions keep hitting a wall. Not ordered: check that it still happens, and without a case do not build. Ordered: the case is a real job the user would give the finished thing. For medium and large, `creator.py open`, and read what it prints about earlier attempts.
-2. **What exists.** Try the platform's own feature, the installed tools and the project's code on that case, by place.md steps 2 and 3. Reading that a tool could do it is not trying it, and reading that something cannot be done is not finding it out. Joining what exists is a full answer when it does the whole case. When an engine here already handles this kind of thing, such as the document reader for any file format, the new ability goes into it, never into a second engine beside it.
+2. **What exists.** Try the platform's own feature, the installed tools and the project's code on that case, by place.md steps 2 and 3. Reading that a tool could do it is not trying it, and reading that something cannot be done is not finding it out. When nothing at hand does the case, look outside by Searching below before calling it missing; for a large build that is step 5's search, run now. Joining what exists is a full answer when it does the whole case. When an engine here already handles this kind of thing, such as the document reader for any file format, the new ability goes into it, never into a second engine beside it.
 3. **Kind.** It decides how the need is proven, and for an ordered build how the result is:
 
 | Kind | Example | Proof that it is needed |
@@ -37,24 +37,50 @@ Propose the size at step 4's question, or at step 8's when ordered; the user set
 
    When it is ordered and the proof comes out against it, tell the user in one line and go on. Signing in, terms, payment and copy protection are the user's: hand them over at once. A skill that only instructs is built when the user asks for it or it holds this project's own facts; when its steps must run in order, a script runs them.
 4. **Refute the need, then ask.** Skipped when ordered. Spawn `<this plugin>:refuter`, stage 1, with the conclusion, where the raw data is and `refute-1.md` in the record's folder; no reasoning of yours. Check its strongest attack yourself in the raw data, and change the conclusion where it holds. Then ask the user one round, grill style, each with your recommendation: build, only join, or stop; the size; and whether a script or skill is enough or it needs a plugin of its own.
-5. **Take apart the strongest.** List the axes the case needs, such as reading code, reading documents, speed, staying current. For each axis find who is best at it (`phro-project:search`) and learn how from the inside, by Taking apart below. Different axes usually have different winners. Write it as a table in `notes.md`:
+5. **Take apart the strongest.** List the axes the case needs, such as reading code, reading documents, speed, staying current. Search once for all of them, by Searching below. Then learn how the first place on each axis works from the inside, by Taking apart below; when its evidence is only its author's word, run it against the second on the case first. Different axes usually have different winners. Write it as a table in `notes.md`, with the path of the handback above it:
 
 | Axis | Strongest | How it does it, from its source or output | What it drags in | Its limit, and whether you saw it or read it |
 |---|---|---|---|---|
 
-6. **Design.** At least three that work on different principles, variations counting as one. One joins the strongest mechanism of every axis into a single thing and leaves behind what each drags in. One is borrowed from another field. Something that exists nowhere yet is a normal result here. Judge them on the real case by what they make possible.
-7. **Follow what the design brings.** Joining makes new problems. List them: a process that must stay up, an install, state that goes stale, a format it cannot read, a core function that lives in someone else's tool. Each one goes back to step 5 as its own small problem, and the design changes until none of them breaks the case. When a core function hangs on an outside tool whose limits would become yours, design your own engine for it too, built from what the best engines do inside, and compare the two on the case; keep the outside tool only where it wins. Write each round in `notes.md`: the problem, what was tried, what changed. For an ordered build, now spawn the refuter, stage 1, with the design as the conclusion: it looks for where the design breaks, and what breaks goes round again.
+6. **Design.** At least three that work on different principles, variations counting as one. One joins the strongest mechanism of every axis into a single thing and leaves behind what each drags in. One is borrowed from another field: the handback's other principles, or a `dig` that asks who solves the same principle elsewhere, not who works in this field. Something that exists nowhere yet is a normal result here. Judge them on the real case by what they make possible.
+7. **Follow what the design brings.** Joining makes new problems. List them: a process that must stay up, an install, state that goes stale, a format it cannot read, a core function that lives in someone else's tool. Each one goes back to step 5 as its own small problem, searched only when the handback does not answer it, and the design changes until none of them breaks the case. When a core function hangs on an outside tool whose limits would become yours, design your own engine for it too, built from what the best engines do inside, and compare the two on the case; keep the outside tool only where it wins. Write each round in `notes.md`: the problem, what was tried, what changed. For an ordered build, now spawn the refuter, stage 1, with the design as the conclusion: it looks for where the design breaks, and what breaks goes round again.
 8. **Grader before the build.** Inputs with known answers and a pass mark, which includes beating the strongest tool on each axis when the user asked for better. The best answers are the original program's own output: look for published pairs of an input and what it made from it. Split them by a hash of the name, build on one half, and open the other only to score. It prints `PASS` or `FAIL` last and must fail on broken input. Tell the user what will be built, the axis table with what was taken from each tool and what was left behind and why, the cost, the pass mark and which parts are not yet known to work, and wait for a yes.
 9. **Build and connect.** Start with the part least known to work. Put it where the model already passes: a hook, a command it runs anyway, a file it reads. If it only works when someone remembers it, it is not connected. Follow place.md steps 4 to 8, and 9 to 12 for a skill; anything with several steps or a side effect also follows `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/build.md`. What no engine here covers and several projects need gets its own repository. A problem that appears while building goes to step 7, never into a smaller goal.
 10. **Refute and close.** Spawn the refuter, stage 2, with the grader, the facts with their evidence, the output before and after, and `refute-2.md`. Fix what holds, then `creator.py done`, which runs the grader itself. `--not-built` closes the other way, with `--why` and `--again-when`: `blocked` needs three recorded attempts, and an ordered one closes only as `stopped`, on the user's words.
 
 At each step ask yourself: is this the best way or only the first; am I claiming more than I saw; which limit here did I only read about? The refuter tests your answers.
 
+## Searching
+
+Call `phro-project:search` with this brief, so that it asks the user nothing and hands back a table instead of a report:
+
+```
+mode: <scan | dig | docs | models>
+object: <what is being built, in generic terms>
+axes: <axis>: <what best means on it, and how it could be measured>; ...
+done: <what must be known when this ends>
+size: <small | full>
+topic: <topic name>, root <topic root>
+tried: <what already ran here, and what it showed>
+```
+
+| To find out | Mode |
+|---|---|
+| Who does this best, and how they built it | scan: `full` for a large build, `small` for a medium one or a problem from step 7 |
+| A principle, a method or a measured result, down to the paper | dig |
+| How a library, an API or a file format behaves | docs |
+| Which model does one part | models |
+
+- One call holds every axis; a second call only for what the first left open. Tell the user what it cost in step 8.
+- The brief leaves this machine as searches: no project name, private data, path or code name in it.
+- What comes back is where to look. A place in the table is not a result until the thing ran on the case, and a limit in it is something to try, by the rules below. An axis with "none found" is where something new is built.
+- A single fact, or one page already known, is looked up directly.
+
 ## Taking apart
 
 "I don't know", "it can't" and "the tool is wrong" start this, at any size and any step. Go down only until the answer is found:
 
-1. Public source. 2. The official specification. 3. The package, unpacked. 4. The original, run on inputs you vary one at a time. 5. The binary, with `rea:reverse-engineer-anything` if installed.
+1. Public source, at the place the handback names. 2. The official specification, with `docs` when it is long or its version matters. 3. The package, unpacked. 4. The original, run on inputs you vary one at a time. 5. The binary, with `rea:reverse-engineer-anything` if installed.
 
 - A fact counts when the original program's own output shows it. Seen only in a stand-in, it is written down as that.
 - A limit in a paper, a document or an issue is what someone met with their method on that date. It says where to look, and what to try differently; it never ends the search.

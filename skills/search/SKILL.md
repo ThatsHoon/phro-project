@@ -21,6 +21,8 @@ One entry for research. First work out what the user actually needs (intake), th
 
 Out of scope, answer directly instead: a single fact, a search of local files, a summary of a document already in hand.
 
+When another skill calls this one with a brief, read `references/called.md` first: it replaces the intake questions, the parts of the mode written for a reader, and the closing.
+
 ## Intake (every run, before anything is spent)
 
 Users rarely know exactly what they are looking for or which context matters. Pin the need down before the first search beyond a probe.
@@ -35,7 +37,7 @@ Users rarely know exactly what they are looking for or which context matters. Pi
 | compromised | asks for a means ("papers on X") when the use is something else ("fix Y") | the use question, then candidate briefs including a restated one | at most 2 |
 | visceral | a situation or unease without an object | situation and use questions, then candidate briefs including "map the field first" | at most 3 |
 
-   The user's words override the table. Asked to be grilled to the end: no round cap and no round count; keep asking until no open slot would change the plan. Told to go ahead without questions: open slots take defaults recorded as assumptions in the brief. A brief passed by a caller, or a run with no user to answer, skips the questions the same way.
+   The user's words override the table. Asked to be grilled to the end: no round cap and no round count; keep asking until no open slot would change the plan. Told to go ahead without questions: open slots take defaults recorded as assumptions in the brief. A run with no user to answer skips the questions the same way.
 3. Need not formalized (a deliverable or done condition that is only inferred is not stated): read `references/intake.md` now; steps 3 to 6 follow it, and every question round uses its template. Probe when the need is conscious, a term is ambiguous, or the field is new to the user: 1 to 3 generic web searches (intake.md section 3). The probe names terms, sub-areas and works and never answers the request.
 4. Need not formalized: restate the real question in one sentence, show the 3 to 5 decision axes a practitioner would weigh with the values inferred from the request, then offer 2 or 3 candidate briefs (intake.md section 4), the recommended one first. The user picks, combines or corrects one. With no user to answer, the probe still runs and the recommended brief is taken as an assumption.
 5. Ask only what is still open, in rounds of at most 4 questions ordered by how much the answer changes the plan; the candidate pick is one of them, and so is any question elsewhere in the reply. Every question has lettered options, the recommended one first and marked with its reason, and a last "don't know" option that takes the default. Never ask for a fact the environment can give or the user or the repo already stated; look it up, or take it in its usual reading.
