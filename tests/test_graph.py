@@ -66,6 +66,37 @@ def test_find_puts_the_definition_first():
     assert out.splitlines()[0].startswith("pkg/core.py:1  function price"), out
 
 
+def searched(root, env, *calls, session="g1"):
+    event = {"hook_event_name": "PostToolBatch", "session_id": session, "cwd": str(root), "tool_calls": [
+        {"tool_name": name, "tool_input": given, "tool_use_id": f"t{i}", "tool_response": said}
+        for i, (name, given, said) in enumerate(calls)]}
+    r = subprocess.run([sys.executable, "-I", "-S", "-X", "utf8", str(HERE / "scripts/read.py"), "hook"],
+                       input=json.dumps(event).encode(), capture_output=True, env=env)
+    assert r.returncode == 0 and not r.stderr, r.stderr
+    return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
+
+
+def test_a_search_is_told_the_callers_it_did_not_show():
+    root, env = checkout()
+    (root / "pkg/tax.py").write_text("def base_tax(x):\n    return x\n\n\ndef load_all():\n    return 1\n", encoding="utf-8")
+    (root / "pkg/bill.py").write_text("from pkg.tax import base_tax\n\n\ndef bill():\n    return base_tax(1)\n", encoding="utf-8")
+    grep = ("Grep", {"pattern": "def base_tax", "path": "pkg/tax.py"}, "1:def base_tax(x):")
+    assert searched(root, env, grep) == "", "no index yet"
+    run(root, env, "find", "price")
+    said = searched(root, env, grep)
+    assert "pkg/tax.py:1" in said and "pkg/bill.py:5  bill" in said, said
+    assert searched(root, env, grep) == "", "told once a session"
+    shell = ("Bash", {"command": "cd x && grep -rn 'base_tax' pkg/bill.py"}, {"stdout": "pkg/bill.py:5: base_tax(1)"})
+    said = searched(root, env, shell, session="g2")
+    assert "pkg/tax.py:1" in said and "pkg/bill.py:5" not in said, said
+    whole = ("Grep", {"pattern": "base_tax"}, "pkg/tax.py\npkg/bill.py")
+    assert searched(root, env, whole, session="g3") == "", "the search showed every place"
+    for quiet in (("Grep", {"pattern": "load"}, ""), ("Grep", {"pattern": "price"}, "x"),
+                  ("Grep", {"pattern": "load_all"}, "pkg/tax.py:5"), ("Bash", {"command": "echo base_tax"}, ""),
+                  ("Bash", {"command": "cat log | grep base_tax"}, "")):
+        assert searched(root, env, quiet, session="g4") == "", quiet
+
+
 def test_find_by_words_reaches_the_docstring():
     root, env = checkout()
     code, out = run(root, env, "find", "tax of an item")

@@ -59,6 +59,10 @@ BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
 EDIT_CALLERS = 6
+SEARCH_NOTES = 2
+SEARCH_CALLERS = 4
+SEARCH_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{4,}")
+SEARCH_COMMAND = re.compile(r"(?:^|[;&\n])\s*(?:grep|rg)\s+(?:-\S+\s+)*(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
 DOC_VOTES = 2
 TOLD_SECONDS = 7 * 86400
 CORE_DOCS = "docs/core/"
@@ -1577,9 +1581,59 @@ def before_edit(root, event):
     say(out)
 
 
-def say(out):
+def after_search(raw):
+    """What the searches of a finished tool batch left out: for a function, class or method only one place defines, the
+    definition and callers in files the search's result does not name. Each name is told once a session; a failure
+    ends silently, as in `hook`."""
+    try:
+        event = json.loads(raw.decode("utf-8", "replace"))
+        root = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
+        if not root or not Path(root).is_dir() or os.environ.get(CHILD):
+            return
+        asked = []
+        for call in event.get("tool_calls") or []:
+            given = call.get("tool_input") or {}
+            if call.get("tool_name") == "Grep":
+                patterns = [str(given.get("pattern") or "")]
+            elif call.get("tool_name") in ("Bash", "PowerShell"):
+                patterns = ["".join(m) for m in SEARCH_COMMAND.findall(str(given.get("command") or ""))]
+            else:
+                continue
+            seen = json.dumps([given, call.get("tool_response")], ensure_ascii=False)
+            asked += [(name, seen) for p in patterns for name in SEARCH_NAME.findall(p) if CODE_SHAPED.search(name)]
+        db = connect(root, create=False, wait=HOOK_WAIT) if asked else None
+        if db is None:
+            return
+        session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+        for name, seen in dict(asked).items():
+            found = [r for r in exact(db, name) if not is_test(r[4])]
+            if len(found) != 1:
+                continue
+            node, _, _, qual, file, line = found[0][:6]
+            callers = [c for c in db.execute(
+                "select n.file, min(e.line), n.qual from edges e join nodes n on n.id=e.src where e.dst=? and n.file!=? "
+                "and e.rel in ('calls','uses','inherits') and e.conf='EXTRACTED' and n.kind!='section' "
+                "group by n.file, n.qual order by n.file, e.line", (node, file)) if Path(c[0]).name not in seen]
+            hidden = Path(file).name not in seen
+            if not (callers or hidden) or db.execute("insert or ignore into told values(?,?,?)",
+                                                     (session, f"search:{file}::{qual}", now)).rowcount == 0:
+                continue
+            out.append(f"Code graph: {qual} is defined at {file}:{line}" + (
+                "; also used where this search did not show:" if callers else ""))
+            out += [f"  {f}:{at}  {q or '<module>'}" for f, at, q in callers[:SEARCH_CALLERS]]
+            if len(callers) > SEARCH_CALLERS:
+                out.append(f"  (+{len(callers) - SEARCH_CALLERS} more: `impact {file}::{qual}`)")
+            if sum(not x.startswith(" ") for x in out) == SEARCH_NOTES:
+                break
+        db.commit()
+        say(out, "PostToolBatch")
+    except Exception:
+        return
+
+
+def say(out, event="PreToolUse"):
     if out:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(out)}},
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(out)}},
                          ensure_ascii=False))
 
 
