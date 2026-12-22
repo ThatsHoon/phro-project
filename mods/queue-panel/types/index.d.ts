@@ -28,7 +28,7 @@ export type Board = {
   inbox: string
   script: string
   root: string
-  attention: { gone: number; returned: number; stale_ready: number }
+  attention: { gone: number; returned: number; stale_ready: number; stale_doing?: number; ended_goal?: number; no_goal?: number }
   sessions: Record<string, Session>
   tickets: Ticket[]
 }

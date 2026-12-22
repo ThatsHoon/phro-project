@@ -36,7 +36,7 @@ When the user accepts a whole round with one word and a decision in it is costly
 
 Finding facts is your job, never the user's. When a question needs a fact from the files, tools or the web, look it up, or send a sub-agent, and do not ask the user for it. A question that a quick run or prototype can settle is a fact too: settle it that way and give the result in the round. A running lookup blocks only the questions downstream of it; ask the rest of the frontier now. Decisions belong to the user: put each to them and wait.
 
-In a project with this plugin, two sources come first. `docs/core` holds what was already decided: read the document for the area before a round, and never ask again what it settles. The code graph answers where code lives and what a change touches (`find` and `impact`, as the session's code graph rule names them), faster than reading folders.
+In a project with this plugin, two sources come first. `docs/core` holds what was already decided: read the document for the area before a round, and never ask again what the user settled there. An attempt that failed settles nothing: when its condition holds now, put it back in the round. The code graph answers where code lives and what a change touches (`find` and `impact`, as the session's code graph rule names them), faster than reading folders.
 
 ## The tree file
 
@@ -48,6 +48,6 @@ The interview is done when the frontier is empty: every branch visited, nothing 
 
 Once the user confirms, and before acting, put the result where a later session finds it. `<root>` is the folder the session was opened in.
 
-- If `<root>/docs/core/` exists, write each settled decision that outlasts this task into the core document for its area: a goal, a design, a principle, something ruled out. State it as true now, with no progress and no numbers. A decision only this task uses stays in the tree file.
+- If `<root>/docs/core/` exists, write each settled decision that outlasts this task into the core document for its area: a goal, a design, a principle, something the user ruled out (with their words, so it does not read as an attempt that failed). State it as true now, with no progress and no numbers. A decision only this task uses stays in the tree file.
 - If `<root>/queue/` exists, open one ticket for each question left unanswered or put off, the way the session's queue instructions say, with the recommended answer as its default.
 - With neither, the tree file is the only record: say so in one line with its path.

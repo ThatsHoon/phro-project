@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lean: inject the working-style rules from skills/lean/SKILL.md at session and subagent start. Standard library only.
+"""lean: inject the working-style rules from skills/lean/SKILL.md at session and subagent start.
 
   lean.py hook    read a Claude Code hook event on stdin, print what it should inject
   lean.py stats <transcripts_dir> [--days N]

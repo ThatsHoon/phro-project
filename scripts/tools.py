@@ -1,4 +1,4 @@
-"""Inventory every AI tool one project loads: what is on, what each costs every session, and what was used. Standard library only.
+"""Inventory every AI tool one project loads: what is on, what each costs every session, and what was used.
 
   tools.py <project root> [--days 30] [--budget-mb 2000] [--config DIR] [--out FILE]
 

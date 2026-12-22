@@ -108,6 +108,9 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const age = s => s >= 86400 ? `${Math.floor(s / 86400)}d` : s >= 3600 ? `${Math.floor(s / 3600)}h` : `${Math.max(1, Math.floor(s / 60))}m`;
 
+const goalOf = t => !t.goal ? null : el("span", { class: `chip${["dropped", "done"].includes(t.goal_state) ? " stop" : ""}` },
+  t.goal === "none" ? "no goal" : ["dropped", "done"].includes(t.goal_state) ? `${t.goal} ${t.goal_state}` : t.goal);
+
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Queue-Token": TOKEN }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
@@ -132,7 +135,7 @@ function waiting(v, t, full) {
   return el("div", { class: `card${t.priority === 1 ? " p1" : ""}` },
     el("div", { class: "row" },
       el("span", { class: `chip${t.priority === 1 ? " p1" : ""}` }, `P${t.priority}`),
-      el("span", { class: "title" }, t.title)),
+      el("span", { class: "title" }, t.title), goalOf(t)),
     el("p", { class: "q" }, full ? full.question : t.question),
     full && full.options.length ? el("div", { class: "row" }, full.options.map(o =>
       el("button", { onclick: () => act("/api/decide", { id: t.id, text: o }, note) }, o))) : null,
@@ -164,7 +167,7 @@ function render(v) {
   const trail = v.trail || [];
   const people = Object.entries(sessions);
   const at = v.attention || {};
-  const notes = [[at.gone, "with the asking session gone"], [at.returned, "returned 3 times"], [v.counts.blocked, "blocked"], [at.stale_paused, "paused over 3 days"]].filter(([n]) => n).map(([n, s]) => `${n} ${s}`);
+  const notes = [[at.gone, "with the asking session gone"], [at.returned, "returned 3 times"], [v.counts.blocked, "blocked"], [at.stale_paused, "paused over 3 days"], [at.stale_doing, "in progress with no change for 7 days"], [at.ended_goal, "for a goal that was dropped or is done"], [at.no_goal, "serving no listed goal"]].filter(([n]) => n).map(([n, s]) => `${n} ${s}`);
   const parts = [
     el("section", {}, el("h2", {}, `Needs your answer (${needs.length})`),
       needs.length ? needs.map(t => waiting(v, t, q[t.id])) : el("p", { class: "empty" }, "Nothing is waiting on you.")),
@@ -173,19 +176,19 @@ function render(v) {
       el("section", { style: "margin-top:10px" }, later.map(t => waiting(v, t, q[t.id])))) : null,
     decided.length ? el("section", {}, el("h2", {}, `Decided, not picked up (${decided.length})`),
       el("div", { class: "card" }, decided.map(t => el("div", { class: "line" },
-        el("span", { class: "title" }, t.title),
+        el("span", { class: "title" }, t.title), goalOf(t),
         el("span", { class: `meta${t.changed_s > 86400 ? " late" : ""}` }, `${who(t)} · ${t.dropped ? "dropped" : "decided"} ${age(t.changed_s)} ago`))))) : null,
     running.length ? el("section", {}, el("h2", {}, `In progress (${running.length})`),
       el("div", { class: "card" }, running.map(t => el("div", { class: "line" },
-        el("span", { class: "title" }, t.title), el("span", { class: "meta" }, `${t.status} · ${who(t)}`),
+        el("span", { class: "title" }, t.title), goalOf(t), el("span", { class: `meta${t.changed_s > 7 * 86400 ? " late" : ""}` }, `${t.status} · ${who(t)} · changed ${age(t.changed_s)} ago`),
         t.last_line ? el("span", { class: "meta" }, t.last_line) : null)))) : null,
     paused.length ? el("section", {}, el("h2", {}, `Paused, for a later session (${paused.length})`),
       el("div", { class: "card" }, paused.map(t => el("div", { class: "line" },
-        el("span", { class: "title" }, t.title),
+        el("span", { class: "title" }, t.title), goalOf(t),
         el("span", { class: `meta${t.changed_s > 3 * 86400 ? " late" : ""}` }, `${who(t)} · paused ${age(t.changed_s)} ago`))))) : null,
     trail.length ? el("section", {}, el("h2", {}, `Decided by sessions (${v.trail_7d} in 7 days)`),
       el("div", { class: "card" }, trail.map(r => el("div", { class: "line" },
-        el("span", { class: "title" }, r.decision),
+        el("span", { class: "title" }, r.decision), goalOf(r),
         el("span", { class: "meta" }, `${r.result} · ${r.phase} · ${r.who} · ${r.ts.slice(0, 16).replace("T", " ")} UTC`))))) : null,
     people.length ? el("section", {}, el("h2", {}, `Sessions (${people.length})`),
       el("div", { class: "card" }, people.map(([sid, s]) => {
@@ -200,6 +203,11 @@ function render(v) {
         v.core.goals.map(g => el("div", {},
           g.label ? el("div", { class: "meta" }, g.label) : null,
           g.quotes.map(q => el("blockquote", { class: "goal" }, q))))) : null,
+      v.core.current && v.core.current.length ? el("div", { class: "card" }, el("b", {}, `Goals now (${v.core.current.length})`),
+        v.core.current.map(g => {
+          const n = v.tickets.filter(t => t.goal === g.id && t.status !== "done").length;
+          return el("div", { class: "line" }, el("span", { class: "chip" }, g.id), el("span", { class: "title" }, g.title), n ? el("span", { class: "meta" }, `${n} open`) : null);
+        })) : null,
       v.core.drift ? el("p", { style: "margin:0" }, el("b", {}, "Drift "), v.core.drift) : null,
       v.core.docs.map(d => el("div", { class: "card doc" },
         el("div", { class: "row" }, el("span", { class: "file" }, d.file), el("span", { class: "meta" }, d.brief)),

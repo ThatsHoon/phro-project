@@ -121,6 +121,9 @@ export const register: Register = on => {
     const notes = [
       at.gone ? `${at.gone} with the asking session gone` : '',
       at.returned ? `${at.returned} returned 3 times` : '',
+      at.stale_doing ? `${at.stale_doing} in progress with no change for 7 days` : '',
+      at.ended_goal ? `${at.ended_goal} for a goal that was dropped or is done` : '',
+      at.no_goal ? `${at.no_goal} serving no listed goal` : '',
       b.counts?.blocked ? `${b.counts.blocked} blocked` : '',
     ].filter(Boolean)
     const armed = await read($, confirmDrop)
@@ -181,7 +184,7 @@ export const register: Register = on => {
           <Box flexDirection="column">
             <Text bold>In progress ({running.length})</Text>
             {running.map(t => (
-              <Text key={`run-${t.id}`}>
+              <Text key={`run-${t.id}`} color={t.changed_s > 7 * 86400 ? 'warning' : undefined}>
                 {t.title} <Text dimColor>· {t.status} · {who(t)} · {t.last_line || 'no record line'}</Text>
               </Text>
             ))}

@@ -9,7 +9,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 START = ["compass", "lean", "queue", "graph", "read"]
-PROMPT = ["lean", "queue"]
+FORK = ["compass", "queue"]
+PROMPT = ["lean", "compass", "queue"]
 
 
 def python(script, *args, event, env, flags=("-I", "-X", "utf8")):
@@ -66,8 +67,23 @@ def test_one_module_failing_does_not_stop_the_rest():
 
 def test_the_plugin_starts_one_process_for_a_session_and_one_for_a_prompt():
     hooks = json.loads((HERE / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
-    for event, modules, timeout in (("SessionStart", START, 30), ("UserPromptSubmit", PROMPT, 15)):
-        commands = [h for group in hooks[event] for h in group["hooks"]]
-        wanted = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py" ' + " ".join(modules)
-        assert commands == [{"type": "command", "command": wanted, "timeout": timeout}], commands
-    assert hooks["SessionStart"][0]["matcher"] == "startup|resume|clear|compact"
+    run = 'python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py" '
+    for event, matcher, modules, timeout in (("SessionStart", "startup|resume|clear|compact", START, 30), ("SessionStart", "fork", FORK, 30),
+                                             ("UserPromptSubmit", None, PROMPT, 15)):
+        groups = [g for g in hooks[event] if g.get("matcher") == matcher]
+        assert [g["hooks"] for g in groups] == [[{"type": "command", "command": run + " ".join(modules), "timeout": timeout}]], (event, matcher, groups)
+
+
+def test_every_way_a_session_starts_runs_one_group():
+    groups = json.loads((HERE / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    for source in ("startup", "resume", "clear", "compact", "fork"):
+        assert sum(source in g["matcher"].split("|") for g in groups) == 1, source
+
+
+def test_a_fork_gets_the_index_and_its_own_id_and_not_what_it_inherited():
+    base, project, env = world()
+    sid = "44444444-4444-4444-8444-444444444444"
+    event = {"hook_event_name": "SessionStart", "source": "fork", "session_id": sid, "cwd": str(project)}
+    out = python("hook.py", *FORK, event=event, env=env).stdout
+    assert b"Ship it." in out and f"--session {sid}".encode() in out and b"This session is a fork" in out, out
+    assert b"PHRO-LEAN ON" not in out and b"document graph" not in out, "the parent's conversation already holds these"

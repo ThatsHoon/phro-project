@@ -19,8 +19,7 @@ lean은 plugin에 포함되어 있고 다음 세션부터 켜진다. 따로 설�
 
 - **Hook**: Claude Code가 이벤트가 생길 때 실행하는 스크립트. lean은 이벤트 세 개를 쓴다. `SessionStart`(세션 시작, 재개, clear, compaction), `SubagentStart`(subagent 생성), `UserPromptSubmit`(사용자가 prompt를 보냄)이다.
 - **Section**: lean의 rule 파일은 section 네 개로 되어 있다. **Build**는 코딩 규칙, **Answer**는 메인 세션 응답의 형태, **Report**는 subagent 응답의 형태, **Switch**는 켜고 끄는 명령을 설명한다.
-- **ladder**: 변경을 어떻게 만들지 정하는 질문 일곱 개로, 순서대로 묻는다. 처음으로 성립하는 질문이 결정한다.
-- **ponytail**과 **i-have-adhd**: 외부 Claude Code plugin. lean은 이 둘에서 fork했다(ladder는 ponytail에서, 행동 우선 응답은 i-have-adhd에서 왔다).
+- **ponytail**과 **i-have-adhd**: 외부 Claude Code plugin. lean은 이 둘에서 fork했다(처음의 Build 규칙은 ponytail에서, 행동 우선 응답은 i-have-adhd에서 왔다).
 - **karpathy-guidelines**와 **caveman**: 비교 arm으로 쓴 외부 ruleset.
 - **pstack**: 외부 agent plugin 묶음으로, agent가 실패하는 방식을 연구하려고 살펴봤다.
 
@@ -63,17 +62,9 @@ flowchart TD
 ```mermaid
 flowchart TD
     P["우선순위: 사용자와 CLAUDE.md, 다음 harness,<br/>다음 사용 중인 skill, 다음 lean"] --> R[작업과 변경이 닿는<br/>모든 파일을 읽음]
-    R --> L1{"1 애초에 필요한가?"}
-    L1 -->|아니오| Z[멈추고 그렇다고 말함]
-    L1 -->|예| L2{"2 이 codebase에 이미 있나?"}
-    L2 -->|아니오| L3{"3 표준 라이브러리?"}
-    L3 -->|아니오| L4{"4 플랫폼 기본 기능?"}
-    L4 -->|아니오| L5{"5 설치된 의존성?"}
-    L5 -->|아니오| L6{"6 한 줄로?"}
-    L6 -->|아니오| L7[7 동작하는 최소 코드]
-    L2 & L3 & L4 & L5 & L6 -->|예| U[그것을 씀]
+    R --> B["과제를 판정하는 기준으로 고름:<br/>사용자의 기준, 없으면 정확도, 속도, token, 유지보수"]
+    B --> U[codebase에 이미 있는 것은 다시 씀]
     U --> T[로직이 깨지면 실패하는<br/>check를 하나 남김]
-    L7 --> T
 ```
 
 이 부분은 코드가 아니라 지시문이다. 모델이 따르거나 따르지 않거나다. 따르는지는 benchmark가 잰다.
@@ -86,7 +77,7 @@ flowchart TD
 
 **2. 우선순위.** 사용자의 말과 CLAUDE.md가 먼저다. 다음은 harness와 system prompt다. 다음은 사용 중인 skill이다(test-first skill이나 planning skill은 자기 형식을 유지한다). lean은 마지막이다. subagent에서는 brief가 사용자의 말로 친다. 그래서 주석이나 추상화를 원하는 project CLAUDE.md가 이긴다. lean은 기본값이지 사용자와 다투는 장치가 아니다.
 
-**3. ladder.** 먼저 읽는다("최소는 해법에 적용하며, 읽기에는 절대 적용하지 않는다"). 그다음 다이어그램에 나온 순서대로 처음으로 성립하는 단계를 택한다. 예를 들어 기존 retry decorator 옆에 retry 루프를 하나 더 만드는 일을 막는다.
+**3. 해법 고르기.** 먼저 읽는다. 그다음 과제를 판정하는 기준으로 고른다. 사용자의 기준이 먼저고, 없으면 정확도, 속도, token, 유지보수다. 코드 양, 새 의존성, 드는 노력은 더 나은 결과를 버릴 이유가 아니며, codebase에 이미 있는 것은 다시 쓴다. "할 수 없다"도 주장이다. 다른 접근을 해 본 뒤, 무엇을 시도했고 무엇이 바뀌면 되는지를 함께 말한다.
 
 **4. Build** (메인 세션과 수정하는 subagent).
 - 근본 원인: 함수를 수정하기 전에 호출자를 읽고, 공유되는 곳을 한 번 고친다. 증상을 가리는 guard나 retry는 수정이 아니다. 같은 전제로 수정이 두 번 실패하면 전제 자체를 테스트한다.
@@ -144,7 +135,7 @@ benchmark도 lean을 바꿨다. 문구를 바꾼 answer-first 규칙이 grader�
 **숫자가 보여 주는 것.** 측정된 이득은 남긴 테스트 하나다. root-cause 케이스에서 lean은 3회 중 3회 빈 줄 테스트를 남겼고, ponytail은 3회 중 1회, 나머지는 3회 중 0회였다. lean은 공통 점수에서 동률이므로, 작업에서 손해 보지 않고 테스트를 얻는다.
 
 **숫자가 보여 주지 않는 것.**
-- ladder는 이 모델에서 입증되지 않았다. 규칙 없음을 포함한 모든 arm이 모든 실행에서 기존 helper를 재사용했고 근본 원인을 고쳤다. 이 결과 뒤에 ladder를 유지하는 이유는 저장소에 없고, 더 약한 모델에 도움이 되는지는 시험하지 않았다.
+- 2026-12-22까지는 질문 일곱 개(필요한가, codebase에 있나, 표준 라이브러리, 플랫폼, 의존성, 한 줄, 최소 코드)를 순서대로 묻는 ladder가 있었다. 규칙 없음을 포함한 모든 arm이 모든 실행에서 기존 helper를 재사용했고 근본 원인을 고쳐서 이득이 보이지 않았고, 더 나은 답보다 작은 답을 앞에 두는 규칙이라 없앴다.
 - 네 arm이 공통 점수에서 최댓값 1.00을 받아서 이 점수로는 순위를 매길 수 없다. 더 어려운 케이스가 필요하다.
 - answer-first grader는 모든 arm에 0점을 줬다. 모두 답보다 "저장소에 이유를 기록한 곳이 없다"를 먼저 썼다. grader를 다시 써야 한다.
 - lean 아래의 응답은 규칙 없음보다 약 5~15% 짧았다. 길이는 맥락 정보이지 점수가 아니다.
@@ -157,7 +148,7 @@ benchmark도 lean을 바꿨다. 문구를 바꾼 answer-first 규칙이 grader�
 
 | 기능 | phro lean | ponytail | karpathy-guidelines | caveman |
 |---|---|---|---|---|
-| 재사용 ladder | 측정 | 측정 | 최소 코드만 | 없음 |
+| 재사용 ladder | 측정, 이후 제거 | 측정 | 최소 코드만 | 없음 |
 | 근본 원인, 호출자 읽기, 한 번 수정 | 측정 | 측정 | 재현 후 수정 | 없음 |
 | 실행 가능한 check 하나 남기기 | 측정 | 측정 | 테스트가 성공을 정의, 측정 | 없음 |
 | 국소적 diff(스타일 맞춤, 자기 잔여물 정리) | 부분 | 최소 파일 | 지시 | 없음 |
@@ -189,6 +180,6 @@ history.md의 세션 시작 1.08 s에서 0.37 s로의 개선은 plugin의 모든
 ## 출처
 
 - 전달, 보호 장치, 켜고 끄기: [`scripts/lean.py`](../../../scripts/lean.py) 28-29줄(역할별 section), 52-60줄(원본 plugin guard), 96-103줄(switch), 106-120줄(이벤트 처리), 178-181줄(조용한 실패); [`scripts/once.py`](../../../scripts/once.py)(재개 hash); [`scripts/agents.py`](../../../scripts/agents.py)(읽기 전용 감지); [`hooks/hooks.json`](../../../hooks/hooks.json); 상한은 [`tests/test_lean.py`](../../../tests/test_lean.py) 53줄과 63줄.
-- 규칙: [`skills/lean/SKILL.md`](../../../skills/lean/SKILL.md): 우선순위 13줄, ladder 15-16줄, Build 17-28줄, Answer 30-49줄, Report 51-61줄, Switch 63-65줄.
+- 규칙: [`skills/lean/SKILL.md`](../../../skills/lean/SKILL.md): 우선순위 13줄, 해법 고르기 15-17줄, Build 18-29줄, Answer 31-50줄, Report 52-62줄, Switch 64-66줄.
 - 설계: [history.md](../../history.md), "lean", "Always-on lean injection", "Lessons from pstack".
 - 숫자: [benchmark.md](../../benchmark.md)("Scoreboard", "lean", "Remeasure at 3 runs"), [benchmark-design.md](../../benchmark-design.md); 실행 이름 규칙은 [`bench/run.sh`](../../../bench/run.sh) 12줄.

@@ -139,6 +139,18 @@ test('the can-wait section opens on show and lists the default it will take', as
   await ui.unmount()
 })
 
+test('stale work and work outside the goals are counted, and a board without the counts draws none', async ($, on) => {
+  const { clock, write } = world(on, { ...BOARD, attention: { ...BOARD.attention, stale_doing: 2, ended_goal: 1, no_goal: 3 } })
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await textOf(ui)).toContain('2 in progress with no change for 7 days · 1 for a goal that was dropped or is done · 3 serving no listed goal')
+  write(BOARD)
+  await clock.advance(15000)
+  expect(await textOf(ui)).not.toContain('no change for 7 days')
+  expect(await textOf(ui)).not.toContain('goal')
+  await ui.unmount()
+})
+
 test('empty sections other than the first are hidden', async ($, on) => {
   world(on, { ...BOARD, closed_7d: 0, attention: { gone: 0, returned: 0, stale_ready: 0 }, sessions: {}, tickets: [] })
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })

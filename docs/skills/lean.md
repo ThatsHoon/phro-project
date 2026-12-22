@@ -19,8 +19,7 @@ lean comes with the plugin and is on from the next session. It has no separate i
 
 - **Hook**: a script Claude Code runs on an event. lean uses three events: `SessionStart` (a session starts, resumes, is cleared or compacted), `SubagentStart` (a subagent is spawned) and `UserPromptSubmit` (the user sends a prompt).
 - **Section**: lean's rule file has four sections. **Build** holds the coding rules, **Answer** shapes the main session's replies, **Report** shapes a subagent's reply, and **Switch** explains the on/off command.
-- **The ladder**: seven questions, asked in order, that settle how a change gets made. The first one that holds decides.
-- **ponytail** and **i-have-adhd**: outside Claude Code plugins. lean was forked from them (the ladder came from ponytail, action-first replies from i-have-adhd).
+- **ponytail** and **i-have-adhd**: outside Claude Code plugins. lean was forked from them (the first Build rules came from ponytail, action-first replies from i-have-adhd).
 - **karpathy-guidelines** and **caveman**: outside rulesets used as comparison arms.
 - **pstack**: an outside agent-plugin pack, studied for how agents fail.
 
@@ -63,17 +62,9 @@ This part is code (`scripts/lean.py`). It reads the sections from the rule file 
 ```mermaid
 flowchart TD
     P[Precedence: user and CLAUDE.md, then harness,<br/>then skills in use, then lean] --> R[Read the task and every file<br/>the change touches]
-    R --> L1{1 Needed at all?}
-    L1 -->|no| Z[Stop and say so]
-    L1 -->|yes| L2{2 Already in this codebase?}
-    L2 -->|no| L3{3 Standard library?}
-    L3 -->|no| L4{4 Native platform feature?}
-    L4 -->|no| L5{5 Installed dependency?}
-    L5 -->|no| L6{6 One line?}
-    L6 -->|no| L7[7 Minimum code that works]
-    L2 & L3 & L4 & L5 & L6 -->|yes| U[Use it]
+    R --> B[Choose by what the task is judged on:<br/>the user's bar, else correctness, speed, tokens, upkeep]
+    B --> U[Reuse what the codebase already has]
     U --> T[Leave one check that fails<br/>if the logic breaks]
-    L7 --> T
 ```
 
 This part is instruction text, not code: the model follows it or does not. The benchmark measures whether it does.
@@ -86,7 +77,7 @@ The parts follow the two diagrams in order. Line references are under Sources at
 
 **2. Precedence.** The user's words and CLAUDE.md come first. Then the harness and system prompt. Then any skill in use (a test-first skill or a planning skill keeps its own format). lean comes last. In a subagent, the brief counts as the user's words. So a project CLAUDE.md that wants comments or abstractions wins: lean is a default, not a fight with the user.
 
-**3. The ladder.** Read first ("minimal applies to the solution, never to the reading"). Then take the first rung that holds, in the order shown in the diagram. It prevents, for example, a second retry loop next to an existing retry decorator.
+**3. Choosing the solution.** Read first. Then choose by what the task is judged on: the user's bar, else correctness, speed, tokens and upkeep. The amount of code, a new dependency or the effort is not a reason against a better result, and what the codebase already has is reused. "Cannot be done" counts as a claim: it needs what was tried and what would change it, after a different approach.
 
 **4. Build** (main session and editing subagents).
 - Root cause: read a function's callers before editing it and fix the shared place once. A guard or retry that hides the symptom is not a fix. After two failed fixes on the same premise, test the premise itself.
@@ -144,7 +135,7 @@ Scores are mean pass rates, from 3 runs on 2026-12-18. Source: [benchmark-design
 **What the numbers show.** The one measured gain is the test left behind. In the root-cause case lean left a blank-line test in 3 of 3 runs, ponytail in 1 of 3, the others in 0 of 3. lean ties on the common score, so it gets the test without losing on the task.
 
 **What they do not show.**
-- The ladder is unproven on this model. Every arm, no rules included, reused the existing helper and fixed the root cause in every run. The repository gives no reason for keeping it after this result, and whether it helps a weaker model was not tested.
+- A ladder of seven questions (needed, in the codebase, standard library, platform, dependency, one line, minimum code) stood here until 2026-12-22. Every arm, no rules included, reused the existing helper and fixed the root cause in every run, so it showed no gain, and it ranked a small answer above a better one. It was removed.
 - Four arms score 1.00 on the common score, the maximum, so it cannot rank them. A harder case is needed.
 - The answer-first grader scored 0 for every arm. Each opened with "nothing in the repository records why" before the answer. The grader needs rewriting.
 - Replies under lean were about 5 to 15% shorter than under no rules. Length is context, not a score.
@@ -157,7 +148,7 @@ From the capability table in [benchmark-design.md](../benchmark-design.md) ("lea
 
 | Capability | phro lean | ponytail | karpathy-guidelines | caveman |
 |---|---|---|---|---|
-| Reuse ladder | measured | measured | minimum code only | no |
+| Reuse ladder | measured, removed since | measured | minimum code only | no |
 | Root cause, callers read, fixed once | measured | measured | reproduce, then fix | no |
 | One runnable check left behind | measured | measured | tests define success, measured | no |
 | Surgical diff (style matched, own leftovers cleaned) | partial | fewest files | instructed | no |
@@ -189,6 +180,6 @@ The 1.08 s to 0.37 s session-start gain in history.md came from running all the 
 ## Sources
 
 - Delivery, guards and switch: [`scripts/lean.py`](../../scripts/lean.py) lines 28-29 (sections per role), 52-60 (originals guard), 96-103 (switch), 106-120 (event handling), 178-181 (silent failure); [`scripts/once.py`](../../scripts/once.py) (resume hash); [`scripts/agents.py`](../../scripts/agents.py) (read-only detection); [`hooks/hooks.json`](../../hooks/hooks.json); caps in [`tests/test_lean.py`](../../tests/test_lean.py) lines 53 and 63.
-- Rules: [`skills/lean/SKILL.md`](../../skills/lean/SKILL.md): precedence line 13, ladder 15-16, Build 17-28, Answer 30-49, Report 51-61, Switch 63-65.
+- Rules: [`skills/lean/SKILL.md`](../../skills/lean/SKILL.md): precedence line 13, choosing the solution 15-17, Build 18-29, Answer 31-50, Report 52-62, Switch 64-66.
 - Design: [history.md](../history.md), "lean", "Always-on lean injection", "Lessons from pstack".
 - Numbers: [benchmark.md](../benchmark.md) ("Scoreboard", "lean", "Remeasure at 3 runs"), [benchmark-design.md](../benchmark-design.md); run naming in [`bench/run.sh`](../../bench/run.sh) line 12.

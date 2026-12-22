@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""The project's queue of owner decisions. Standard library only.
+"""The project's queue of owner decisions.
 
 Tickets are Markdown files in <root>/queue/, its own git repository. This script is the only writer: every write
 regenerates board.json and commits only its own paths, so sessions writing at once never commit
 each other's files. Output is paths and counts, never ticket bodies.
 
   queue.py init <root>
-  queue.py ask <root> --title T --question Q --option O [--option O ...] --priority N --reason R --session UUID [--default D] [--link P ...] [--ticket ID]
+  queue.py ask <root> --title T --question Q --option O [--option O ...] --priority N --reason R --session UUID [--goal G<n>|none] [--default D] [--link P ...] [--ticket ID]
   queue.py decide <root> <id> --text T [--priority N]
-  queue.py move <root> <id> <status> [--priority N] [--session UUID]
+  queue.py move <root> <id> <status> [--priority N] [--session UUID] [--goal G<n>|none]
   queue.py done <root> <id>
   queue.py drop <root> <id>        the owner removes a waiting question (closed with a record line)
-  queue.py log <root> --session UUID --phase P --decision D --why W --evidence E --result R [--supersedes TS]
+  queue.py log <root> --session UUID --phase P --decision D --why W --evidence E --result R [--goal G<n>|none] [--supersedes TS]
                                    one row of the decision trail, queue/trail.tsv, append-only
-  queue.py pause <root> --session UUID --note FILE (--title T | --ticket ID) [--priority N]
+  queue.py pause <root> --session UUID --note FILE (--title T | --ticket ID) [--goal G<n>|none] [--priority N]
                                    unfinished work any later session may pick up; the note needs ## Goal, ## Verified, ## Next, ## Files
   queue.py board <root>
   queue.py deliver <root> <id>     prints SEND<TAB>local_<UUID><TAB><message> for the asking session
@@ -32,13 +32,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import goals
 import once
+import project_root
 
 QUEUE = "queue"
 PLUGIN = Path(__file__).resolve().parents[1]
 STATES = ("new", "researching", "ready", "doing", "verify", "done", "needs-owner", "blocked", "paused")
 FIELDS = ("status", "waiting_on", "priority", "priority_reason", "session", "links", "returns")
-OPTIONAL = ("default",)
+OPTIONAL = ("default", "goal")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 TICKET_ID = re.compile(r"\b\d{8}-[a-z0-9-]+\b")
 SELF = "self:"
@@ -49,13 +51,15 @@ CLOSE_OR_SHRINK = "Close this ticket or shrink it to one step?"
 CLOSE_OPTIONS = ["A: close it", "B: shrink it to one step"]
 LINE_MAX = 120
 TRAIL = "trail.tsv"
-TRAIL_COLS = ("ts", "session", "phase", "decision", "why", "evidence", "result")
+TRAIL_COLS = ("ts", "session", "phase", "decision", "why", "evidence", "result", "goal")
+NO_GOAL = "none"
 TRAIL_SHOWN = 8
 CELL_MAX = 300
 PHASE_MAX = 40
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 NOTE_HEADS = ("Goal", "Verified", "Next", "Files")
 STALE_PAUSED_S = 3 * 86400
+STALE_DOING_S = 7 * 86400
 PICKUP_SHOWN = 3
 
 
@@ -116,7 +120,7 @@ def parse_ticket(text, tid):
     question = "\n".join(l for l in body[1:] if l.strip() and not l.startswith(("- ", "decision: "))).strip()
     return {"id": tid, "title": body[0][2:], "status": meta["status"], "waiting_on": meta["waiting_on"],
             "priority": int(meta["priority"]), "priority_reason": meta["priority_reason"], "session": meta["session"],
-            "links": links, "returns": int(meta["returns"]), "default": meta.get("default", ""), "question": question,
+            "links": links, "returns": int(meta["returns"]), "default": meta.get("default", ""), "goal": meta.get("goal", ""), "question": question,
             "options": options, "decisions": decisions}
 
 
@@ -212,7 +216,8 @@ def trail_rows(root):
         lines = (qdir(root) / TRAIL).read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    return [dict(zip(TRAIL_COLS, l.split("\t"))) for l in lines[1:] if l.count("\t") == len(TRAIL_COLS) - 1]
+    rows = [l.split("\t") for l in lines[1:]]
+    return [dict(zip(TRAIL_COLS, [*r, ""])) for r in rows if len(r) in (len(TRAIL_COLS) - 1, len(TRAIL_COLS))]
 
 
 def trail_time(row):
@@ -220,6 +225,23 @@ def trail_time(row):
         return datetime.strptime(row["ts"], TS_FORMAT).replace(tzinfo=timezone.utc).timestamp()
     except (KeyError, ValueError):
         return 0
+
+
+def goal_of(root, given, kept=""):
+    """The goal a write names. Required once goals.md has ids, so work that serves no listed goal says so."""
+    found = goals.read(root)
+    value = (given or kept).strip()
+    value = value.upper() if value.lower() != NO_GOAL else NO_GOAL
+    if not found and not given:
+        return kept
+    if value == NO_GOAL or value and (goals.state(found, value) == "live" or not given):
+        return value
+    why = f"{value} is {'dropped' if goals.state(found, value) == 'dropped' else 'not a goal'} in {goals.FILE.as_posix()}" if value else "--goal is missing"
+    raise Refused(f"{why}: give the goal this serves, or {NO_GOAL}. " + "; ".join(goals.live(found)))
+
+
+def goal_state(found, t):
+    return goals.state(found, t["goal"]) if found and t.get("goal") not in ("", None, NO_GOAL) else ""
 
 
 def plugin_name():
@@ -231,6 +253,7 @@ def plugin_name():
 
 def board(root):
     rows, counts, closed = [], {s: 0 for s in STATES}, 0
+    found = goals.read(root)
     now = time.time()
     week = now - 7 * 86400
     for path in sorted((qdir(root) / "tickets").glob("*.md")):
@@ -245,7 +268,7 @@ def board(root):
             closed += 1
         rows.append({"id": t["id"], "title": t["title"], "status": t["status"], "priority": t["priority"],
                      "session": t["session"], "age_s": age_of(root, path), "changed_s": int(now - changed), "returns": t["returns"],
-                     "can_wait": bool(t["default"]), "default": t["default"],
+                     "can_wait": bool(t["default"]), "default": t["default"], "goal": t["goal"], "goal_state": goal_state(found, t),
                      "dropped": t["status"] == "ready" and bool(t["decisions"]) and t["decisions"][-1].endswith(DROPPED),
                      "question": t["question"][:300] if t["status"] == "needs-owner" else "",
                      "last_line": last_line(root, t["links"]) if t["status"] in ("doing", "verify") else ""})
@@ -258,10 +281,13 @@ def board(root):
     attention = {"gone": sum(1 for r in open_rows if r["status"] != "paused" and sessions[r["session"]]["gone"]),
                  "returned": sum(1 for r in open_rows if r["returns"] >= 3),
                  "stale_ready": sum(1 for r in rows if r["status"] == "ready" and r["changed_s"] > 86400),
-                 "stale_paused": sum(1 for r in rows if r["status"] == "paused" and r["changed_s"] > STALE_PAUSED_S)}
+                 "stale_paused": sum(1 for r in rows if r["status"] == "paused" and r["changed_s"] > STALE_PAUSED_S),
+                 "stale_doing": sum(1 for r in rows if r["status"] in ("doing", "verify") and r["changed_s"] > STALE_DOING_S)}
     recent = [r for r in trail_rows(root) if trail_time(r) >= week]
+    attention["ended_goal"] = sum(1 for r in open_rows if r["goal_state"] in ("dropped", "done"))
+    attention["no_goal"] = sum(1 for r in open_rows + recent if r["goal"] == NO_GOAL)
     titles = {sid: session_info(root, sid)["title"] for sid in {r["session"] for r in recent[-TRAIL_SHOWN:]}}
-    trail = [{k: r[k] for k in ("ts", "phase", "decision", "result")} | {"who": titles[r["session"]]} for r in recent[-TRAIL_SHOWN:]][::-1]
+    trail = [{k: r[k] for k in ("ts", "phase", "decision", "result", "goal")} | {"who": titles[r["session"]]} for r in recent[-TRAIL_SHOWN:]][::-1]
     data = {"generated": int(now), "counts": counts, "closed_7d": closed, "inbox": f"/{plugin_name()}:inbox",
             "script": Path(__file__).resolve().as_posix(), "root": Path(root).resolve().as_posix(),
             "attention": attention, "sessions": sessions, "tickets": rows, "trail_7d": len(recent), "trail": trail}
@@ -281,8 +307,8 @@ def core_data(root):
         except OSError:
             return None
     lines_of = lambda text: [l.strip() for l in text.splitlines() if l.strip()]
-    goals = text_of("goals.md") or ""
-    first = goals.split("\n## ", 2)[1] if "\n## " in goals else ""
+    goal_file = text_of("goals.md") or ""
+    first = goal_file.split("\n## ", 2)[1] if "\n## " in goal_file else ""
     goal, label, quoting = [], "", False
     for l in lines_of(first)[1:]:
         if l.startswith(">"):
@@ -304,7 +330,8 @@ def core_data(root):
             row.update(lines=len(text.splitlines()), heads=[l[3:] for l in body if l.startswith("## ")][:8],
                        first=next((l for l in body if not l.startswith("#")), "")[:200])
         docs.append(row)
-    return {"goals": goal, "drift": str(manifest.get("drift") or ""), "docs": docs}
+    current = [{"id": gid, "title": goals.title(g)} for gid, g in goals.read(root).items() if g["state"] == "live"]
+    return {"goals": goal, "current": current, "drift": str(manifest.get("drift") or ""), "docs": docs}
 
 
 def view(root):
@@ -504,7 +531,7 @@ def cmd_ask(a):
         if a.title:
             t["title"] = a.title
         t.update(question=one_block(a.question), options=a.option, priority=a.priority, priority_reason=a.reason,
-                 session=norm_session(a.session), default=a.default or "")
+                 session=norm_session(a.session), default=a.default or "", goal=goal_of(a.root, a.goal, t["goal"]))
         t["links"] = t["links"] + [l for l in links_of(a) if l not in t["links"]]
         set_status(t, "needs-owner")
     else:
@@ -514,7 +541,7 @@ def cmd_ask(a):
         path = tickets / f"{slug(a.title, time.strftime('%Y%m%d'), tickets)}.md"
         t = {"title": a.title, "status": "needs-owner", "waiting_on": "owner", "priority": a.priority,
              "priority_reason": a.reason, "session": norm_session(a.session), "links": links_of(a), "returns": 0,
-             "default": a.default or "", "question": one_block(a.question), "options": a.option, "decisions": []}
+             "default": a.default or "", "goal": goal_of(a.root, a.goal), "question": one_block(a.question), "options": a.option, "decisions": []}
     return save(a.root, path, t, f"ask {path.stem}"), None
 
 
@@ -543,6 +570,8 @@ def cmd_move(a):
         t["priority"] = a.priority
     if a.session:
         t["session"] = norm_session(a.session)
+    if a.goal:
+        t["goal"] = goal_of(a.root, a.goal)
     if a.status != t["status"]:
         set_status(t, a.status)
     return save(a.root, path, t, f"move {path.stem} {t['status']}"), None
@@ -587,8 +616,15 @@ def cmd_log(a):
     if now.timestamp() <= last:
         now = datetime.fromtimestamp(last, timezone.utc) + timedelta(seconds=1)
     ts = now.strftime(TS_FORMAT)
-    row = [ts, sid, cell("phase", a.phase, PHASE_MAX), decision, cell("why", a.why), cell("evidence", a.evidence), cell("result", a.result)]
-    head = "" if path.exists() and path.stat().st_size else "\t".join(TRAIL_COLS) + "\n"
+    row = [ts, sid, cell("phase", a.phase, PHASE_MAX), decision, cell("why", a.why), cell("evidence", a.evidence), cell("result", a.result),
+           goal_of(a.root, a.goal)]
+    title = "\t".join(TRAIL_COLS) + "\n"
+    head = "" if path.exists() and path.stat().st_size else title
+    old = "\t".join(TRAIL_COLS[:-1]) + "\n"
+    if not head:
+        text = path.read_text(encoding="utf-8")
+        if text.startswith(old):
+            write_atomic(path, title + text[len(old):])
     with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(head + "\t".join(row) + "\n")
     commit(a.root, f"log {row[2]}", [TRAIL])
@@ -620,6 +656,7 @@ def cmd_pause(a):
         t = read_ticket(path)
         if t["status"] == "done":
             raise Refused(f"ticket {a.ticket} is done: pause new work with --title")
+        t["goal"] = goal_of(a.root, a.goal, t["goal"])
     else:
         if not a.title:
             raise Refused("--title or --ticket is needed")
@@ -627,7 +664,7 @@ def cmd_pause(a):
         path = tickets / f"{slug(a.title, time.strftime('%Y%m%d'), tickets)}.md"
         goal = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", next(l.strip() for l in found["Goal"].splitlines() if l.strip()))
         t = {"title": a.title, "status": "paused", "waiting_on": "agent", "priority": a.priority or 2,
-             "priority_reason": "paused by its session", "session": sid, "links": [], "returns": 0, "default": "",
+             "priority_reason": "paused by its session", "session": sid, "links": [], "returns": 0, "default": "", "goal": goal_of(a.root, a.goal),
              "question": clean(goal)[:LINE_MAX * 2], "options": [], "decisions": []}
     rel = f"notes/{path.stem}.md"
     link = f"{QUEUE}/{rel}"
@@ -645,6 +682,8 @@ def cmd_board(a):
     for t in data["tickets"]:
         if t["status"] == "needs-owner":
             print(f"WAITING\t{t['id']}\t{t['priority']}\t{clean(t['title'])[:80]}")
+        if t["status"] != "done" and t["goal_state"] in ("dropped", "done"):
+            print(f"ENDED-GOAL\t{t['id']}\t{t['goal']} {t['goal_state']}\t{clean(t['title'])[:80]}")
     counts = ", ".join(f"{n} {s}" for s, n in data["counts"].items() if n)
     return qdir(a.root) / "board.json", f"{len(data['tickets'])} tickets" + (f": {counts}" if counts else "")
 
@@ -696,9 +735,13 @@ RULE = ("Owner decisions go through the queue; Q below is `{queue}`. When you ne
         "Leave unfinished work for a later session only when the owner says so or this session must end, with `Q pause` (see its --help).")
 
 
+GOAL_RULE = " With `ask`, `log` and `pause` give --goal <id of the goal it serves>, or --goal none when it serves no listed goal."
+FORKED = ("This session is a fork and its own id is {sid}. An id in earlier queue instructions is the session it came from: tickets asked "
+          "before the fork stay with that session, and every command here takes this session's id.")
+
+
 def find_root(start):
-    here = Path(start).resolve()
-    return next((p for p in (here, *here.parents) if (qdir(p) / "board.json").is_file()), None)
+    return project_root.find(start, lambda p: (qdir(p) / "board.json").is_file(), cross_repositories=True)
 
 
 def hook_lines(event):
@@ -710,10 +753,13 @@ def hook_lines(event):
     rows = [t for t in data.get("tickets", []) if isinstance(t, dict) and "id" in t]
     queue, r = f'python -I -X utf8 "{Path(__file__).resolve().as_posix()}"', f'"{root.as_posix()}"'
     out, name = [], event.get("hook_event_name")
+    found = goals.read(root)
     if name == "SessionStart":
-        rule = RULE.format(queue=queue, root=r, sid=sid)
+        rule = RULE.format(queue=queue, root=r, sid=sid) + (GOAL_RULE if found else "")
         if once.needed(sid, "queue", rule, event.get("source")):
             out.append(rule)
+        if event.get("source") == "fork":
+            out.append(FORKED.format(sid=sid))
         mine = [t for t in rows if t.get("session") == sid and t.get("status") in ("needs-owner", "doing", "verify", "blocked", "paused")]
         if mine:
             out.append("Your open tickets: " + ", ".join(f"{t['id']} ({t.get('status')})" for t in mine[:8])
@@ -731,6 +777,13 @@ def hook_lines(event):
                 out.append(f"Ticket {t['id']} was dropped by the owner: stop waiting on it and do not do its work. Close it with {queue} done {r} {t['id']}.")
             else:
                 out.append(f"Ticket {t['id']} was decided for you: read {path}, then run {queue} move {r} {t['id']} doing.")
+    ended = [t for t in rows if t.get("session") == sid and t.get("status") != "done" and goal_state(found, t) in ("dropped", "done")]
+    if ended:
+        said = ("Your open tickets serve goals that ended: " + ", ".join(f"{t['id']} ({t['goal']} {goal_state(found, t)})" for t in ended[:8])
+                + f". Stop work that serves only them and ask the owner whether to close each ({queue} done {r} <id>) "
+                f"or move it to another goal ({queue} move {r} <id> <status> --goal G<n>).")
+        if once.needed(sid, "ended", said, "resume" if name == "UserPromptSubmit" else event.get("source")):
+            out.append(said)
     if name == "UserPromptSubmit":
         by_id = {t["id"]: t for t in rows}
         for tid in dict.fromkeys(TICKET_ID.findall(str(event.get("prompt") or ""))):
@@ -755,6 +808,9 @@ def hook():
     return 0
 
 
+GOAL_HELP = "id of the goal in docs/core/goals.md it serves, such as G12, or none; required once that file has ids"
+
+
 def main(argv=None):
     if (argv if argv is not None else sys.argv[1:])[:1] == ["hook"]:
         return hook()
@@ -767,12 +823,13 @@ def main(argv=None):
     s.add_argument("--priority", required=True, **prio); s.add_argument("--reason", required=True)
     s.add_argument("--session", required=True, help="this session's id, a UUID or local_<UUID>")
     s.add_argument("--default", help="what the session does without an answer; makes the ticket can-wait")
-    s.add_argument("--link", action="append"); s.add_argument("--ticket")
+    s.add_argument("--link", action="append"); s.add_argument("--ticket"); s.add_argument("--goal", help=GOAL_HELP)
     s = sub.add_parser("decide"); s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_decide)
     s.add_argument("--text", required=True, help='the answer; "self: ..." when the asking session went past it (closes the ticket)')
     s.add_argument("--priority", **prio)
     s = sub.add_parser("move"); s.add_argument("root"); s.add_argument("id"); s.add_argument("status", choices=STATES)
     s.add_argument("--priority", **prio); s.add_argument("--session", help="reassign to this session"); s.set_defaults(fn=cmd_move)
+    s.add_argument("--goal", help="the goal it now serves, or none")
     s = sub.add_parser("done"); s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_done)
     s = sub.add_parser("drop", help="the owner removes a waiting question; closes it with a record line")
     s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_drop)
@@ -782,10 +839,11 @@ def main(argv=None):
     s.add_argument("--session", required=True); s.add_argument("--phase", required=True); s.add_argument("--decision", required=True)
     s.add_argument("--why", required=True); s.add_argument("--evidence", required=True, help="a path, commit, URL or command, not prose")
     s.add_argument("--result", required=True); s.add_argument("--supersedes", help="the ts of the row this one corrects")
+    s.add_argument("--goal", help=GOAL_HELP)
     s = sub.add_parser("pause", help="leave unfinished work, with a resume note, for a later session; --ticket for a ticket you hold")
     s.add_argument("root"); s.set_defaults(fn=cmd_pause)
     s.add_argument("--session", required=True); s.add_argument("--note", required=True, help="a Markdown file with ## Goal, ## Verified, ## Next, ## Files")
-    s.add_argument("--title"); s.add_argument("--ticket"); s.add_argument("--priority", **prio)
+    s.add_argument("--title"); s.add_argument("--ticket"); s.add_argument("--priority", **prio); s.add_argument("--goal", help=GOAL_HELP)
     s = sub.add_parser("board"); s.add_argument("root"); s.set_defaults(fn=cmd_board)
     s = sub.add_parser("deliver"); s.add_argument("root"); s.add_argument("id"); s.set_defaults(fn=cmd_deliver)
     s = sub.add_parser("sessions"); s.add_argument("root"); s.set_defaults(fn=cmd_sessions)

@@ -3,8 +3,7 @@
 Rules live in one JSON file (default contracts/modules.json):
 {"features": {"control/hazard": ["shared", "control/geo"], "app/stt": ["shared"], "shared/message": []},
  "consumers": ["training", "examples", "tools"]}
-A feature may import itself and the paths listed for it. Nothing in a feature may import a consumer.
-Standard library only. Prints paths and counts, never file contents.
+A feature may import itself and the paths listed for it. Nothing in a feature may import a consumer. Prints paths and counts, never file contents.
 
   imports   <root> [--rules F]                       every forbidden import, exit 1 if any
   copytest  <root> <feature> [--rules F] [--venv]    copy the feature and what it may import to an empty dir, run its tests

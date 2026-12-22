@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Map a project's files and dependencies, check a move plan, apply it with reference rewrites, verify nothing was lost, undo it. Standard library only. Prints paths and counts, never file contents.
+"""Map a project's files and dependencies, check a move plan, apply it with reference rewrites, verify nothing was lost, undo it. Prints paths and counts, never file contents.
 
 Move plan, moves.json: {"moves": {"old/path": "new/path"}, "also": ["a folder outside the project whose mentions of project paths follow the move"]}
 """

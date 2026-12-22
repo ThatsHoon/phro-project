@@ -1,5 +1,4 @@
 """The tools a subagent type may call, read from its definition, so a SubagentStart hook injects only what it can use.
-Standard library only.
 
 tools_of(kind, cwd) is a set of tool names, or None when the agent has every tool or its definition is not found.
 """
