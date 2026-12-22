@@ -143,7 +143,7 @@ Held-out set on 2026-12-18: 10 code queries written from the docstrings of funct
 | grep (concept words) | 1 of 10 | 3 of 10 | 1 of 5 | 3 of 5 | 390 | 1.3 |
 | gortex | not measured | | | | | |
 
-gortex could not start here: its daemon's socket is refused in this environment. On the earlier 20 queries (2026-12-05) it found every file on exact names, like graph.py, and 7 of 10 paraphrases against graph.py's 8, at about twice the tokens on exact names and eight times on paraphrases.
+gortex was not run on this set. On the earlier 20 queries (2026-12-05) it found every file on exact names, like graph.py, and 7 of 10 paraphrases against graph.py's 8, at about twice the tokens on exact names and eight times on paraphrases.
 
 The earlier paraphrase score of 8 of 10 was fitted: the ranking weights were tuned on those queries. On unseen code queries it holds (8 of 10 first, 9 of 10 in five).
 
@@ -185,6 +185,26 @@ The November bench picked, per format, the best route among about eleven engines
 - The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
 - Two scorer faults were fixed in the bench copy before these numbers: tables written without outer pipes were not parsed, and the token counter priced them as prose.
 
+### Against other document tools (2026-12-22)
+
+105 Hangul documents and PDFs of a public test collection, picked by a hash of the name from the half never used for fixing the reader, and the 19 generated files. The answer for a Hangul document is Hancom's own PDF of it; for tables it is the hwpx's XML. Text is the share of the answer's text found, over documents with 50 or more characters, 0 when a tool cannot read the file. Tables is the share of neighbouring cell pairs kept. Docling 2.159.1, MarkItDown 0.1.10, kordoc 4.26.4, xberg 1.5.4, each with its own defaults, OCR off for xberg.
+
+| Tool | hwpx text (31) | hwpx tables (26) | hwp text (32) | pdf text (17) | pdf tables (14) | Generated files read |
+|---|---|---|---|---|---|---|
+| **phro reader** | 0.990 | 0.820 | 0.979 | 0.984 | 0.568 | **19 of 19** |
+| kordoc | **0.991** | 0.636 | **0.991** | 0.982 | **0.689** | 12 of 19 |
+| xberg | 0.947 | **0.824** | cannot read | **0.990** | 0.108 | 17 of 19 |
+| Docling | cannot read | | cannot read | 0.975 | 0.492 | 11 of 19 |
+| MarkItDown | cannot read | | cannot read | 0.986 | 0.239 | 10 of 19 |
+
+- **Range is where the reader is ahead.** It is the only one of the five that read every generated format, and its fidelity was the highest on 15 of the 19 files (0.83 to 0.94).
+- **Tables in a PDF are behind.** kordoc kept more on 9 of 14 documents and the reader on 2; one announcement kept 0.05 against Docling's 0.68.
+- **Old hwp is slightly behind kordoc**, by two documents (0.78 and 0.88, both 1.00 in kordoc).
+- **Spreadsheets score 0.94 against 1.00** for MarkItDown, kordoc and xberg: the table part is 0.81. The missing cells have not been traced yet.
+- **More text that the answer does not hold**: 0.07 to 0.09 of the reader's output against 0.01 to 0.04 for kordoc. Not looked into yet.
+- Docling reads doc, ppt and xls only with LibreOffice, which this run did not give it. Speed is not compared: the tools ran beside other work.
+- The table scorer first failed tables without outer pipes and cells without end tags; both forms are now accepted for every tool.
+
 ## graph and reader in the agent's hands: pilot (2026-12-22)
 
 The rules are in [benchmark-design.md](benchmark-design.md#graph-and-reader-does-the-agent-do-better). Three tasks on a private project, a Python and JavaScript service with about 4,750 lines of Python and its contract documents: (A) carry out a Word change request across code, map display, documents and tests, 14 requirements; (B) after a commit changed seven settings, list every document that still states the old value, 32 checks; (C) answer 13 questions from 13 Hangul policy documents. Opus, `claude -p`, two runs an arm, each in a fresh copy with its own temp folder. graphify 0.9.126 (its graph built without a model) and gortex 0.64.12, each set up by its own install command, hooks included.
@@ -203,6 +223,25 @@ The rules are in [benchmark-design.md](benchmark-design.md#graph-and-reader-does
 - **What the pilot found.** Claude Code refuses to Read a docx before the Read hook runs, so the automatic path had been dead for the common office formats (fixed through `PostToolBatch`). An answer key that missed six true entries and a grader that missed one right solution were corrected, and every arm graded again.
 - **Void runs.** A first round was thrown away: gortex's hooks sit in a settings file the runs did not load, and runs shared a temp folder. In all the pilot cost about $32 at API prices.
 
+## Search with an agent's own words (2026-12-22)
+
+Six long questions (267 to 351 characters, Korean) on a private project of about 5,700 files in Python, Kotlin, TypeScript and JavaScript, with its documents. Opus answered five of them once with no graph tool, meeting 48 of 58 facts for $8.59. The 82 searches those runs typed were then given to each tool, and the files that hold the answer were counted. No model ran in this part; token counts are estimates.
+
+| Search | Code files (21) | Document files (18) | All (39) | Output tokens |
+|---|---|---|---|---|
+| grep, as the runs used it | | | **32** | 131,700 |
+| **graph.py find** | **15** | **9** | 24 | **30,500** |
+| graphify query | 14 | 6 | 20 | 237,100 |
+| gortex symbol search | 13 | 4 | 17 | 324,000 |
+| gortex text search, as a regular expression | | | 12 | 970,700 |
+
+- **graph.py finds more than graphify and gortex for a fraction of the tokens, and less than grep.** On code the lead over graphify is one file.
+- **Most misses are rank, not absence.** `find` shows 8 places; by rank alone the evidence files are 22 in the first 8, 30 in the first 24 and 34 in the first 40.
+- **Long questions do not work as a query in any of the three**: sentence by sentence over all six questions, graph.py 4 of 48, gortex 4, graphify 2. Search with names and key words.
+- Cutting Korean particles from the query was tried and changed nothing (22 files before and after), so it was not kept.
+- The searches were written for grep, which may favour it. A file found is not an answer: whether the agent does better has not been measured on these questions.
+- Results thrown away: a graph.py index that missed its language parsers, gortex before its index was ready, and gortex text search given several words as one string.
+
 ## Remeasure at 3 runs (2026-12-18)
 
 Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
@@ -218,5 +257,5 @@ Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-
 - Rules drawn from a case are not tested on it: the merge rule and the `alone` gate (reconstruction) and the Consistency pass (upgrade-uiux) wait for cases they were not drawn from.
 - Small suites: 1 to 5 cases a skill, 2 or 3 runs a case. Near the ceiling a single grader decides the order; the hard cases have 2 or 3 runs an arm, and their run-to-run spread is as large as some gaps between arms.
 - The judge is a model (Sonnet, 3 votes). Graders were read against the evidence after each run, and three that rejected correct answers were fixed or dropped, as noted above.
-- gortex was not runnable here; its numbers are from the earlier run.
+- gortex was not run on the held-out graph queries; the pilot and the search replay hold its newer numbers.
 - Each outside skill ran as written, in one arm with no other plugin, which is how it ships but not how every user combines them.
