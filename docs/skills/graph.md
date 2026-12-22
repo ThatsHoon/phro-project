@@ -3,7 +3,7 @@
 **In one minute.**
 - A local index of one checkout: every function, class and method, who calls it, which tests reach it, and which document sections name it.
 - Two commands answer what the agent would otherwise grep for: `impact <name or path>` (what does this change touch) and `find "<words>"` (where is this done or decided). Each answer is capped at about 600 tokens.
-- It reaches the agent through Claude Code hooks: one short rule at session start, and a note before an edit that lands inside a symbol with callers.
+- It reaches the agent through Claude Code hooks: one short rule at session start, a note before an edit that lands inside a symbol with callers, and a note after a grep that missed files the symbol it looked for is defined or used in.
 - Measured on retrieval only: on 10 unseen code queries it put the right file first 8 times, against 3 for graphify and 1 for grep. Whether agents break fewer callers with it has not been measured.
 
 **Terms used below.**
@@ -40,7 +40,7 @@ python -I -X utf8 <plugin>/scripts/graph.py status                       # what 
 ```text
 $ graph.py impact dangling
 scripts/graph.py:1086  function dangling  [subsystem: scripts/reader (__init__), 34 files]
-direct callers: 2 in code, 0 test files
+direct callers: 2 in code, 0 in tests, all listed
   scripts/graph.py:1164  file_impact
   scripts/graph.py:1364  before_doc_edit
 indirect (up to 2 calls away): 2 symbols in 1 files: scripts/graph.py
@@ -93,22 +93,24 @@ flowchart TD
     S6 --> OUT
 ```
 
-Apart from the rule and the edit note, nothing from the graph enters the context until the agent asks.
+Apart from the rule, the edit note and the search note, nothing from the graph enters the context until the agent asks.
 
 ## 4. Part by part
 
 Source: [`scripts/graph.py`](../../scripts/graph.py) (function names given below), hooks in [`hooks/hooks.json`](../../hooks/hooks.json).
 
-**1. Index** (`refresh`, `listing`). Lists files through git, so `.gitignore` decides what is skipped, and stores symbols, imports, uses, edges and a full-text table in one SQLite file in the user's cache folder, keyed by a hash of the checkout path. Nothing is written in the repository and no daemon runs. Every query first re-reads only files whose size or modification time changed, and drops files that left, so a renamed file is a delete plus a new file. *Prevents* answers about code that was already deleted. Files over 1.5 MB and minified files are skipped. A folder that is not a git checkout is read as if it were one, plus each checkout inside it; such a folder with more than 20,000 code and document files is refused as "not one project". A git checkout has no such cap.
+**1. Index** (`refresh`, `listing`). Lists files through git, so `.gitignore` decides what is skipped, and stores symbols, imports, uses, edges and a full-text table in one SQLite file in the user's cache folder, keyed by a hash of the checkout path. Nothing is written in the repository and no daemon runs. A first index of more than 200 files is read by four processes; the text of 4,300 files took 20 to 32 s against 68 s before. Every query first re-reads only files whose size or modification time changed, and drops files that left, so a renamed file is a delete plus a new file. *Prevents* answers about code that was already deleted. Files over 1.5 MB and minified files are skipped. A folder that is not a git checkout is read as if it were one, plus each checkout inside it; such a folder with more than 20,000 code and document files is refused as "not one project". A git checkout has no such cap.
 
-**2. Edges and subsystems** (`link`, `cluster`). Edges are `calls`, `uses`, `inherits`, `imports` and `mentions`, each marked EXTRACTED or INFERRED. A call through a receiver of unknown type falls back to a name match and is marked INFERRED; a name with more than three candidates gets no edge at all. *Prevents* a common name like `run` linking to every `run` in the repository and burying the real callers. Subsystems come from Louvain clustering (a standard community-detection method that groups nodes with dense links between them) over EXTRACTED edges between code files; each is labelled by its most common folder and its most connected file.
+**2. Edges and subsystems** (`link`, `cluster`). Edges are `calls`, `uses`, `inherits`, `imports` and `mentions`, each marked EXTRACTED or INFERRED. A variable whose class the text states (`c = Cart()`, `c: Cart`) and a name a package's `__init__.py` passes on are followed to the definition. A call through any other receiver of unknown type falls back to a name match within the same language family and is marked INFERRED; a name with more than three candidates gets no edge at all, and neither does a call that cannot be the project's own: a Python builtin, a function of a library from outside, a method every string, list or map has. On a repository of 1,587 code files this took the guessed calls from 21,193 to 7,751, with no stated one lost. Upper-case constants of Python modules and classes are symbols too, with their users. *Prevents* a common name like `run` linking to every `run` in the repository and burying the real callers. Subsystems come from Louvain clustering (a standard community-detection method that groups nodes with dense links between them) over EXTRACTED edges between code files; each is labelled by its most common folder and its most connected file.
 
 **3. Document links** (`doc_extract`). Each Markdown heading becomes a section; each backticked name or relative link in it becomes a link to the symbol or file it names. In plain text, which is all a Word or pdf file has, a code file's name links too, and in a document that names one, so does an identifier only one symbol has. No model reads the documents. reStructuredText, AsciiDoc, notebooks and prose `.txt` are read too. Office, pdf and Hangul files go through the plugin's document reader, only in the background index, four at a time, 90 s a file and 180 s a run; the rest wait for the next run and an answer says how many wait. The converted text stays in the reader's cache for a later Read. A section longer than 3,000 characters is stored in parts, each with its own line, so its whole text is searched. `status` lists documents that could not be read, with the reason. A document joins the subsystem whose code it names at least twice. *Prevents* code changing while the note that names it silently goes stale.
+
+**Search note** (`after_search`). After a tool batch with a `Grep` or a shell `grep`/`rg` for a name one function, class or constant has, the note gives the definition and the callers in files the search's result does not name; it says nothing when the search showed them all, and each name once a session. Agents grep and do not call the graph: in 108 sessions that had the standing rule there were 1,211 greps and 4 graph queries. Replayed on 360 names grepped in 9 real sessions, the note would have named a missed file for 182, and the agent opened one of those within its next 15 steps for 76 (42%), against 2% for random files. It runs in the hook that already follows each batch, so a batch without a search costs nothing more.
 
 **4. Standing rule** (`hook`, `for_subagent`). At session start one process runs the plugin's hooks (it never fails the session), starts the background index and prints the rule, about 115 tokens (about 460 bytes). For scale, the same session start also injects a core-document index of up to 2,500 characters and coding rules of up to 6,000 bytes ([`../reference.md`](../reference.md)). A subagent gets the rule only if it can run a shell and an index exists.
 
 **5. Queries** (`impact`, `file_impact`, `find`).
-- `impact <name | path::name>`: definition and subsystem, direct callers split into code and tests, callers up to two calls away, tests that reach it, documents naming it. A name several symbols share exits with the candidates.
+- `impact <name | path::name>`: definition and subsystem, every direct caller in code and tests (a line a file past 14, up to 80; `--all` for the rest), callers up to two calls away, tests that reach it, documents naming it. A name several symbols share exits with the candidates.
 - `impact <document | path::heading | code file>`: what a document names, what links to it, its gone paths; for a code file, who imports it.
 - `find "<words>"`: an exact symbol match first, then full-text ranking (SQLite FTS5 with BM25, weighted toward names, then docstrings, then body words and paths). Tests and documents rank below code, two hits per file at most. Non-ASCII words match by prefix, so a Korean word with a particle attached still hits. A document's line shows the sentence that matched (`sentence`), at most 160 characters.
 - Every answer is cut at 2,400 characters.

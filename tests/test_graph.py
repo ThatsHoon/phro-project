@@ -66,6 +66,122 @@ def test_find_puts_the_definition_first():
     assert out.splitlines()[0].startswith("pkg/core.py:1  function price"), out
 
 
+def test_a_python_call_that_cannot_be_the_projects_own_is_no_caller():
+    root, env = checkout()
+    (root / "pkg/tools.py").write_text("def sorted_rows():\n    pass\n\n\ndef round(x):\n    return x\n\n\ndef sleep():\n    pass\n\n\n"
+                                       "class Shelf:\n    def items(self):\n        return []\n\n    def restock(self):\n        return 1\n",
+                                       encoding="utf-8")
+    (root / "pkg/user.py").write_text("import time\nfrom os.path import join as sorted_rows\n\n\ndef go(d, s):\n    round(1)\n"
+                                      "    time.sleep(1)\n    sorted_rows()\n    d.items()\n    s.restock()\n", encoding="utf-8")
+    (root / "pkg/star.py").write_text("from pkg.tools import *\n\n\ndef all_of():\n    return round(2)\n", encoding="utf-8")
+    for name in ("sleep", "sorted_rows", "Shelf.items"):
+        code, out = run(root, env, "impact", name)
+        assert code == 0 and "direct callers: 0 in code" in out, (name, out)
+    code, out = run(root, env, "impact", "round")
+    assert "pkg/user.py" not in out.split("indirect")[0] and "pkg/star.py:5  all_of" in out, out
+    code, out = run(root, env, "impact", "Shelf.restock")
+    assert "pkg/user.py:10  go  (INFERRED" in out, out
+
+
+def test_a_name_a_package_passes_on_is_followed_to_its_definition():
+    root, env = checkout()
+    for name, text in {"lib/__init__.py": "from .http import fetch_page\nfrom .extra import *\n",
+                       "lib/http.py": "from .low import fetch_page, loop_a\n", "lib/low.py": "from .http import loop_a\n\n\ndef fetch_page():\n    return 1\n",
+                       "lib/extra.py": "def extra_page():\n    return 2\n", "other/web.py": "def fetch_page():\n    return 3\n",
+                       "pkg/far.py": "from lib import extra_page, fetch_page, loop_a\n\n\ndef far():\n    loop_a()\n    extra_page()\n    return fetch_page()\n"}.items():
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    for name in ("lib/low.py::fetch_page", "extra_page"):
+        code, out = run(root, env, "impact", name)
+        assert "  far" in out and "INFERRED" not in out.split("tests that")[0], (name, out)
+    code, out = run(root, env, "impact", "other/web.py::fetch_page")
+    assert "direct callers: 0 in code" in out, out
+
+
+def test_a_javascript_method_every_value_has_is_no_caller():
+    files = {"web/row.js": "class Row {\n  filter() { return 1 }\n  reprice() { return 2 }\n}\n",
+             "web/use.js": "function use(xs, r) {\n  xs.filter(Boolean)\n  return r.reprice()\n}\n"}
+    ask = with_grammars(files)
+    if ask is None:
+        return
+    code, out = ask("impact", "Row.filter")
+    assert "direct callers: 0 in code" in out, out
+    code, out = ask("impact", "Row.reprice")
+    assert "web/use.js:3  use  (INFERRED" in out, out
+
+
+def test_a_constant_has_users_documents_and_an_edit_note():
+    root, env = checkout()
+    (root / "pkg/limits.py").write_text("MAX_CART = 5\nlower = 1\nMAX_CART = 6\n\n\ndef f():\n    INNER_ONE = 1\n    return INNER_ONE\n", encoding="utf-8")
+    (root / "pkg/uses.py").write_text("from pkg import limits\nfrom pkg.limits import MAX_CART\n\n\ndef full(n):\n    return n > MAX_CART\n\n\n"
+                                      "def left(n):\n    return limits.MAX_CART - n\n", encoding="utf-8")
+    (root / "docs/spec.txt").write_text("The cart in pkg/limits.py holds at most MAX_CART items, which the shop agreed on last year.\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "MAX_CART")
+    assert code == 0 and out.startswith("pkg/limits.py:1  constant MAX_CART"), out
+    assert "pkg/uses.py:6  full" in out and "pkg/uses.py:10  left" in out and "docs/spec.txt:1" in out, out
+    assert run(root, env, "impact", "INNER_ONE")[0] == 4 and run(root, env, "impact", "lower")[0] == 4
+    code, out = hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "c", "cwd": str(root),
+                                            "tool_input": {"file_path": str(root / "pkg/limits.py"), "old_string": "MAX_CART = 5", "new_string": "MAX_CART = 9"}}))
+    assert "pkg/limits.py::MAX_CART is used in 2 places" in out, out
+
+
+def test_a_variable_of_a_known_class_is_a_stated_caller():
+    root, env = checkout()
+    (root / "pkg/known.py").write_text("from pkg.core import Cart\n\n\ndef made():\n    c = Cart()\n    return c.total()\n\n\n"
+                                       "def given(c: Cart):\n    return c.total()\n\n\n"
+                                       "def changed(other):\n    c = Cart()\n    c = other\n    return c.total()\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "Cart.total")
+    lines = {x.split()[1]: x for x in out.splitlines() if x.startswith("  pkg/known.py")}
+    assert "INFERRED" not in lines["made"] and "INFERRED" not in lines["given"] and "INFERRED" in lines["changed"], out
+
+
+def searched(root, env, *calls, session="g1"):
+    event = {"hook_event_name": "PostToolBatch", "session_id": session, "cwd": str(root), "tool_calls": [
+        {"tool_name": name, "tool_input": given, "tool_use_id": f"t{i}", "tool_response": said}
+        for i, (name, given, said) in enumerate(calls)]}
+    r = subprocess.run([sys.executable, "-I", "-S", "-X", "utf8", str(HERE / "scripts/read.py"), "hook"],
+                       input=json.dumps(event).encode(), capture_output=True, env=env)
+    assert r.returncode == 0 and not r.stderr, r.stderr
+    return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
+
+
+def test_a_search_is_told_the_callers_it_did_not_show():
+    root, env = checkout()
+    (root / "pkg/tax.py").write_text("def base_tax(x):\n    return x\n\n\ndef load_all():\n    return 1\n", encoding="utf-8")
+    (root / "pkg/bill.py").write_text("from pkg.tax import base_tax\n\n\ndef bill():\n    return base_tax(1)\n", encoding="utf-8")
+    grep = ("Grep", {"pattern": "def base_tax", "path": "pkg/tax.py"}, "1:def base_tax(x):")
+    assert searched(root, env, grep) == "", "no index yet"
+    run(root, env, "find", "price")
+    said = searched(root, env, grep)
+    assert "pkg/tax.py:1" in said and "pkg/bill.py:5  bill" in said, said
+    assert searched(root, env, grep) == "", "told once a session"
+    shell = ("Bash", {"command": "cd x && grep -rn 'base_tax' pkg/bill.py"}, {"stdout": "pkg/bill.py:5: base_tax(1)"})
+    said = searched(root, env, shell, session="g2")
+    assert "pkg/tax.py:1" in said and "pkg/bill.py:5" not in said, said
+    whole = ("Grep", {"pattern": "base_tax"}, "pkg/tax.py\npkg/bill.py")
+    assert searched(root, env, whole, session="g3") == "", "the search showed every place"
+    for quiet in (("Grep", {"pattern": "load"}, ""), ("Grep", {"pattern": "price"}, "x"),
+                  ("Grep", {"pattern": "load_all"}, "pkg/tax.py:5"), ("Bash", {"command": "echo base_tax"}, ""),
+                  ("Bash", {"command": "cat log | grep base_tax"}, "")):
+        assert searched(root, env, quiet, session="g4") == "", quiet
+
+
+def test_many_callers_are_all_named_by_file():
+    root, env = checkout()
+    for k in range(6):
+        (root / f"pkg/user_{k}.py").write_text("from pkg.core import price\n\n\n" + "".join(f"def f{k}_{n}():\n    return price({n})\n\n\n" for n in range(5)), encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert code == 0 and "direct callers: 32 in code, 1 in tests, all listed" in out, out
+    assert "  pkg/user_3.py  f3_0:5, f3_1:9, f3_2:13, f3_3:17, f3_4:21" in out and "more" not in out, out
+    assert "  tests/test_core.py  test_price:5" in out, out
+    for k in range(6, 60):
+        (root / f"pkg/user_{k}.py").write_text("from pkg.core import price\n\n\n" + "".join(f"def f{k}_{n}():\n    return price({n})\n\n\n" for n in range(5)), encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert "all listed" not in out and "add --all" in out and len(out) < 6000, out[:900]
+    code, out = run(root, env, "impact", "price", "--all")
+    assert "302 in code, 1 in tests, all listed" in out and "f59_4:21" in out, out[-900:]
+
+
 def test_find_by_words_reaches_the_docstring():
     root, env = checkout()
     code, out = run(root, env, "find", "tax of an item")
@@ -199,9 +315,20 @@ def test_a_minified_file_gives_no_symbols():
 def test_a_name_match_alone_does_not_put_two_files_in_one_subsystem():
     root, env = checkout()
     (root / "pkg/far.py").write_text("def go(x):\n    return x.load_far()\n", encoding="utf-8")
-    (root / "pkg/farlib.py").write_text("def load_far():\n    return 1\n", encoding="utf-8")
+    (root / "pkg/farlib.py").write_text("class Far:\n    def load_far(self):\n        return 1\n", encoding="utf-8")
     code, out = run(root, env, "impact", "load_far")
     assert code == 0 and "INFERRED" in out and "[subsystem:" not in out.splitlines()[0], (code, out)
+
+
+def test_many_files_read_by_several_processes_give_the_same_index():
+    root, env = checkout()
+    for k in range(260):
+        (root / f"pkg/many_{k}.py").write_text(f"from pkg.core import price\n\n\ndef use_{k}():\n    return price({k})\n", encoding="utf-8")
+    (root / "pkg/broken.py").write_text("def broken(:\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert code == 0 and "direct callers: 262 in code" in out, out
+    code, out = run(root, env, "find", "use_259")
+    assert out.startswith("pkg/many_259.py:4  function use_259"), out
 
 
 def test_a_plain_folder_with_more_files_than_a_project_is_refused():

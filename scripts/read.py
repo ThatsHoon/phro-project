@@ -129,6 +129,9 @@ if __name__ == "__main__" and sys.argv[1:] == ["hook"]:
         sys.exit(0)
     if b'"PostToolBatch"' in _HOOK_INPUT:
         if b"cannot read binary files" not in _HOOK_INPUT:
+            if b'"Grep"' in _HOOK_INPUT or b"grep " in _HOOK_INPUT or b"rg " in _HOOK_INPUT:
+                import graph
+                graph.after_search(_HOOK_INPUT)
             sys.exit(0)
     elif _not_a_document(_HOOK_INPUT) and not _opens_in_a_shell(_HOOK_INPUT):
         sys.exit(0)
