@@ -1,14 +1,12 @@
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 SCRIPT = HERE / "scripts/restructure.py"
@@ -104,7 +102,7 @@ def demo():
             (Path(other) / "api").mkdir()
             (Path(other) / "api/app.py").write_text("x = 1\n", encoding="utf-8")
             (Path(other) / "api/README.md").write_text("Run `api/app.py` with `fixtures/gone.json`, not a path: `a/b c.d`.\n", encoding="utf-8")
-            gone = restructure.smells(restructure.Scan(Path(other), []))["dangling"]
+            gone = restructure.smells(restructure.Scan(Path(other)))["dangling"]
             assert gone == ["api/README.md:1\tfixtures/gone.json"], gone
         assert {"sys-path", "parents", "file-dir"} <= {row[1] for row in scan.fragile}
 
@@ -229,49 +227,26 @@ def demo():
         nested.write_text("import sys\nsys.path.insert(0, '.')\n", encoding="utf-8")
         assert check().returncode == 0, "dot folders (.worktrees, .claude, ...) are not the project's code: " + check().stderr[-300:]
 
-    with tempfile.TemporaryDirectory() as d, mock.patch.object(restructure.Path, "home", return_value=Path(d)):
-        home = Path(d).resolve()
-        projects = home / ".claude/projects"
-        tasks = home / ".claude/scheduled-tasks"
-        root = home / "work/b"
-        mine = projects / re.sub(r"[^A-Za-z0-9]", "-", str(root)) / "memory"
-        for shared in (tasks, projects, projects / "C--work-a/memory", home):
-            try:
-                restructure.check_also(root, [shared])
-            except SystemExit as stop:
-                assert "shared with other projects" in str(stop)
-            else:
-                raise AssertionError(shared)
-        restructure.check_also(root, [mine, tasks / "b-refresh", home / "elsewhere"])
-
-    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as outside:
-        folder, outer = Path(d), Path(outside)
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d)
         root = folder / "proj"
         for rel, text in {"src/a.py": "X = 1\n", "docs/n.md": "n\n"}.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(text, encoding="utf-8")
-        note = outer / "note.md"
-        note.write_text("see `src/a.py`\n", encoding="utf-8")
         moves = folder / "moves.json"
-        moves.write_text(json.dumps({"moves": {"src": "app"}, "also": [str(outer)]}), encoding="utf-8")
+        moves.write_text(json.dumps({"moves": {"src": "app"}, "also": ["elsewhere"]}), encoding="utf-8")
+        refused = tool(root, "apply", str(root), str(moves))
+        assert refused.returncode == 1 and "outside.py" in refused.stderr and (root / "src").exists(), refused.stderr
         assert tool(root, "map", str(root)).returncode == 0 and not (root / ".phro-project").exists(), "map writes nothing unless asked"
         out = tool(root, "map", str(root), "--out", str(folder / "map.json"))
         assert out.returncode == 0 and (folder / "map.json").exists(), out.stdout + out.stderr
-
-        out = tool(root, "apply", str(root), str(moves))
+        out = tool(root, "apply", str(root), plan_file(folder, {"src": "app"}))
         assert out.returncode == 0, out.stdout + out.stderr
-        stamp = out.stdout.split("\n")[0].split("\t")[1]
         if shutil.which("git"):
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             listed = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, check=True).stdout
             assert ".phro-project" not in listed, "undo data stays out of git"
             shutil.rmtree(root / ".git", onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
-        kept = note.read_text(encoding="utf-8") + "a memory written after the move\n"
-        note.write_text(kept, encoding="utf-8")
-        held = tool(root, "undo", str(root), stamp)
-        assert held.returncode == 1 and "note.md" in held.stdout and note.read_text(encoding="utf-8") == kept, "undo must not drop a later edit outside the project"
-        assert tool(root, "undo", str(root), stamp, "--force").returncode == 0
-        assert note.read_text(encoding="utf-8") == "see `src/a.py`\n"
 
     compass = lambda root, *args: subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / "scripts/compass.py"), *args, str(root)], capture_output=True, text=True, encoding="utf-8")
     with tempfile.TemporaryDirectory() as d:
