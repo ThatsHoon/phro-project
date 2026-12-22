@@ -1,4 +1,4 @@
-# Building a hook (design row "Hook")
+# Building a hook (creator row "Hook")
 
 Facts from code.claude.com/docs/en/hooks, read 2026-11-11. When a run disagrees with one, trust the run and fix this file.
 

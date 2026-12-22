@@ -1,6 +1,6 @@
 # Hard cases (2026-12-18)
 
-The first suites were small: on design, reconstruction and upgrade-uiux every arm reached 0.94 to 1.00, so they did not separate the skills, and the parts that set these skills apart (running scripts, moving files, firing checks, a browser walk) never ran. These cases are built so that a model alone cannot finish them in a few turns, and every score comes from running something, not from reading the reply. Results are in [`docs/benchmark.md`](../../docs/benchmark.md); run outputs stay outside the repository.
+The first suites were small: on creator, reconstruction and upgrade-uiux every arm reached 0.94 to 1.00, so they did not separate the skills, and the parts that set these skills apart (running scripts, moving files, firing checks, a browser walk) never ran. These cases are built so that a model alone cannot finish them in a few turns, and every score comes from running something, not from reading the reply. Results are in [`docs/benchmark.md`](../../docs/benchmark.md); run outputs stay outside the repository.
 
 ## Where they run
 
@@ -40,7 +40,7 @@ Graders (scripts unless marked):
 
 Arms: phro reconstruction, mattpocock improve-codebase-architecture, no skill. 3 runs each. A judge comparing the final layout with the arm's own plan was designed and dropped: every arm wrote its plan after the move.
 
-## design: the skill must fire
+## creator: the skill must fire
 
 Fixture: a plugin project with 24 skills whose descriptions overlap (weekly-report, release, changelog, standup, retro and others), a log of 40 real-looking typed requests, and a repeated-mistake note.
 
@@ -55,7 +55,7 @@ Graders (`heldout.json`, none taken from the log):
 
 Haiku's choice varies between calls, so after the runs every request was sent four more times to every result and to the fixture (`fire5.json` in the output folder) and the firing graders were scored over the five calls.
 
-Arms: phro design, anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill. 2 runs each.
+Arms: phro creator, anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill. 2 runs each.
 
 ## upgrade-uiux: an app with states
 

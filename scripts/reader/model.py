@@ -165,6 +165,7 @@ class Doc:
     meta: dict = field(default_factory=dict)
     blocks: list = field(default_factory=list)
     notes: dict = field(default_factory=dict)
+    marks: dict = field(default_factory=dict)  # note id -> the number the document prints, when it is more than digits
     headers: list = field(default_factory=list)
     footers: list = field(default_factory=list)
     warnings: list = field(default_factory=list)

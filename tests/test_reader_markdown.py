@@ -297,6 +297,24 @@ def test_nested_table_in_cell():
     assert R(Doc(blocks=[Table([[Cell([P("k"), empty]), c("z")]])])) == "k|z\n-|-\n"
 
 
+def test_nested_table_keeps_the_column_of_every_cell():
+    def inside(*rows):
+        return R(Doc(blocks=[Table([[Cell([Table(list(rows))]), c("z")]])])).split("|z")[0].removeprefix("|")
+    # a mark under the second of two choices must not read as the first
+    assert inside([c("item"), c("yes"), c("no")], [c("5.1"), c(""), c("O")]) == (
+        "<table><tr><td>item<td>yes<td>no<tr><td>5.1<td><td>O</table>")
+    assert inside([Cell([P("year")], rowspan=2), Cell([P("cost")], colspan=2)], [c("A"), c("B")]) == (
+        "<table><tr><td rowspan=2>year<td colspan=2>cost<tr><td>A<td>B</table>")
+    # cells that all stand in the first columns stay short, a title row over them too
+    assert inside([Cell([P("title")], colspan=2)], [c("a"), c("b")], [c("c"), c("")]) == "title ; a / b ; c"
+    # a blank cell merged down holds its place for the rows below, and one lone cell keeps its column
+    assert inside([c("a"), Cell([P("")], rowspan=2)], [c("b")], [c(""), c("d")]) == (
+        "<table><tr><td>a<td rowspan=2><tr><td>b<tr><td><td>d</table>")
+    assert inside([c("a"), c("b"), c("c")], [c(""), c(""), c("90%")]) == (
+        "<table><tr><td>a<td>b<td>c<tr><td><td><td>90%</table>")
+    assert inside([c("rate (A / B)"), c("2")]) == "<table><tr><td>rate (A / B)<td>2</table>"
+
+
 def test_slide_and_notes():
     doc = Doc(blocks=[Section("slide", "Intro", number=3, blocks=[P("x")], notes=[P("n1"), P("n2")])])
     assert R(doc) == "## Slide 3: Intro\n\nx\n\n> Notes: n1\n> n2\n"

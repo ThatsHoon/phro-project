@@ -4,24 +4,24 @@ How each part of this plugin was built: its goal, which ideas came from where an
 
 Condensed from the design specs, implementation plans and handoff notes written from November to December 2026; the working notes are kept outside the repository. A section marked "from commit history" had no spec and is rebuilt from its SKILL.md, README section and commit messages. Dates are commit dates. Plugin versions are quoted only where a commit message names one.
 
-What the design skill builds inside a project's own copy is recorded in that copy's [design-history.md](design-history.md), not here.
+What the creator skill builds inside a project's own copy is recorded in that copy's [design-history.md](design-history.md), not here.
 
 ---
 
 # Main skills
 
-## design
+## creator
 
 **Goal**
 Take a request for a capability, or a mistake that keeps repeating, from start to finish: find what already exists, decide where it belongs, build it when told to, add the rule that makes later sessions use it, and measure that it fires.
 
 **Idea lineage**
 
-| Idea | Where it came from | How it entered design | What measuring changed |
+| Idea | Where it came from | How it entered creator | What measuring changed |
 |---|---|---|---|
 | A map of a plugin's parts and a deterministic `check` | Own, the first plugin designer (2026-11-05) | `project.py summary` and `check`, run first on every call | `check` grew to flag unknown skill keys, unknown hook events, hooks with no timeout and unpinned MCP servers (2026-11-11) |
 | Measure firing on prompts people really type, with a confusion table | Own measurement: author-written prompts fired 14 of 16, typed prompts 1 of 16 | `route.md`: real prompts first, a resumed mid-task history as a second condition, a held-out split scored apart | Adding the users' own verbs to one description moved it from 1 of 7 to 6 of 7, so step 9 writes the description last, from those prompts |
-| Measure the output with and without the skill, against a contract agreed first | skill-creator's with-and-without runs and graders that critique the evals; the `claude plugin eval` grader types and ablation; public eval projects that define evals before building | The quality-test skill (2026-11-11), folded into design as `quality-run.md` and step 8b (2026-12-18) | A pilot found two grader faults and a deliberate-defect run showed the graders can fail (1.00 to 0.00) |
+| Measure the output with and without the skill, against a contract agreed first | skill-creator's with-and-without runs and graders that critique the evals; the `claude plugin eval` grader types and ablation; public eval projects that define evals before building | The quality-test skill (2026-11-11), folded into creator as `quality-run.md` and step 8b (2026-12-18) | A pilot found two grader faults and a deliberate-defect run showed the graders can fail (1.00 to 0.00) |
 | Hook and MCP build steps that run what they build | plugin-dev's hook validation and test scripts and mcp-builder's Inspector step, read in the authoring-toolkits report (2026-11-20) | `references/build.md` and the `check` flags | |
 | Placement before building, ordered by upkeep and listing cost | Own: every skill is listed in every session and competes with every other skill | The fixed placement table of step 5, whose first row is "don't build" | |
 | A repeated mistake is placed by what enforces the fix | pstack's law that a rule is ranked by what enforces it (2026-11-18) | Step 5b and `references/mistake.md`: architecture, permission or hook, type or lint or test, written rule last | |
@@ -29,9 +29,9 @@ Take a request for a capability, or a mistake that keeps repeating, from start t
 | Read an outside repository before installing it | The repo-brief skill (2026-11-19) | `references/outside.md` when repo-brief left the plugin (2026-12-18) | |
 | Join a new skill to the project's other skills | The owner's restatement of the purpose (2026-12-18): a skill builder that lives inside the project | Step 7b lists every touched part with the kind of join and lets the user pick at most 5; a join counts as verified only when the next skill fires after the earlier step | |
 | Report Verified, Stand-in and Not verified apart | Own lesson: measurements through stub bodies flattered the result | The report format | |
-| Record every build | The owner (2026-12-18): each copy keeps the history of what design built there | Step 12 writes `docs/design-history.md` in the copy | |
+| Record every build | The owner (2026-12-18): each copy keeps the history of what creator built there | Step 12 writes `docs/design-history.md` in the copy | |
 
-What sets the combination apart from the general skill builders: skill-creator and writing-skills assume the answer is a skill and then improve and test that skill; plugin-dev covers every component type with validators. design first decides whether anything should be built and where (often a check or a hook, not a skill), measures firing on real prompts rather than written ones, and joins the result to the project's other skills. The benchmark compares the four on one placement case.
+What sets the combination apart from the general skill builders: skill-creator and writing-skills assume the answer is a skill and then improve and test that skill; plugin-dev covers every component type with validators. creator first decides whether anything should be built and where (often a check or a hook, not a skill), measures firing on real prompts rather than written ones, and joins the result to the project's other skills. The benchmark compares the four on one placement case.
 
 **How it was designed**
 - Started 2026-11-05 as a plugin designer: an in-memory structure graph of a plugin's files, a deterministic `check`, and routing measurement. The graph answers structure questions such as what breaks if a part is removed. It is not used for choosing a skill, because published results showed little gain from a graph for that, and no source measured it for structure questions, so its placement is a stated judgment.
@@ -39,8 +39,8 @@ What sets the combination apart from the general skill builders: skill-creator a
 - On 2026-11-05 the plugin gained per-project copies, so a capability built on request lands in that project's copy and never in the original (see clone.py).
 - 2026-11-11 round: hook and MCP build references written from the official documentation; `check` flags unknown skill keys, unknown hook events, command hooks with no timeout and unpinned MCP servers; practices from three public skill and eval toolkits were read and the useful ones taken. Step 8b and `quality-test` came from the output-evals spec (see quality-test).
 - 2026-11-18, from the pstack study: step 5b places a repeated mistake by what enforces the fix (architecture, permission or hook, type or lint or test, written rule last), and a "scheduled run or loop" row with `references/runs.md` covers runs nobody watches (see Lessons from pstack).
-- 2026-12-05: design reads outside repositories by the repo-brief procedure before recommending an install.
-- 2026-12-18: the owner restated the purpose. design is a skill builder like the general skill-creator tools, and it lives inside the project so that a project-specific skill is designed together with its joins to the project's other skills. Step 7b now lists every part the new capability touches with the kind of join (feeds, fed, sequence, same moment, shared state), the point in real work and how often it comes up, proposes one join each (a handoff line, a standing rule naming the next skill, a shared script, an output format, a merge), and lets the user pick at most 5; each picked join gets firing cases with a control and a push to skip, and counts as verified only when the next skill fires after the earlier step in 2 of 3 runs without breaking the cases of a skill it edited. The same day the repo-brief steps it reads moved into `references/outside.md` when repo-brief left the plugin.
+- 2026-12-05: creator reads outside repositories by the repo-brief procedure before recommending an install.
+- 2026-12-18: the owner restated the purpose. creator is a skill builder like the general skill-creator tools, and it lives inside the project so that a project-specific skill is designed together with its joins to the project's other skills. Step 7b now lists every part the new capability touches with the kind of join (feeds, fed, sequence, same moment, shared state), the point in real work and how often it comes up, proposes one join each (a handoff line, a standing rule naming the next skill, a shared script, an output format, a merge), and lets the user pick at most 5; each picked join gets firing cases with a control and a push to skip, and counts as verified only when the next skill fires after the earlier step in 2 of 3 runs without breaking the cases of a skill it edited. The same day the repo-brief steps it reads moved into `references/outside.md` when repo-brief left the plugin.
 
 **Key decisions**
 - Build only what the user asked for. If no one can name the real problem, recommend not building.
@@ -51,8 +51,12 @@ What sets the combination apart from the general skill builders: skill-creator a
 
 **Added / changed**
 Added 2026-11-05. Output evals and references 2026-11-11. Enforcement ladder and runs reference 2026-11-18. External repositories 2026-12-05. Joins with the project's other skills 2026-12-18. The same day step 3 looks in the project's code through the code graph, step 7b names this plugin's own parts as the usual partners, and steps 5b and 10's script rules moved to `references/mistake.md` and `references/build.md`, read only when they apply.
-- 2026-12-18, hard benchmark case (a release-notes skill added to a plugin of 24 overlapping skills, 36 held-out requests sent five times each to Haiku, `bench/hard/README.md`). Tied with no skill: the new skill fired on 0.78 of its requests against 0.79, no arm let a neighbour request fall to it, and every arm, phro included, grew the listing past 15% by adding boundary lines to neighbours. One call per request had shown phro alone sparing every neighbour; five calls showed that was noise. design's own firing check ran and reported 22 of 22 on the log's requests and 6 of 6 held back (Sonnet, stub bodies); unseen requests on Haiku gave 0.78, the same as no skill's 0.79.
+- 2026-12-18, hard benchmark case (a release-notes skill added to a plugin of 24 overlapping skills, 36 held-out requests sent five times each to Haiku, `bench/hard/README.md`). Tied with no skill: the new skill fired on 0.78 of its requests against 0.79, no arm let a neighbour request fall to it, and every arm, phro included, grew the listing past 15% by adding boundary lines to neighbours. One call per request had shown phro alone sparing every neighbour; five calls showed that was noise. creator's own firing check ran and reported 22 of 22 on the log's requests and 6 of 6 held back (Sonnet, stub bodies); unseen requests on Haiku gave 0.78, the same as no skill's 0.79.
 - 2026-12-18, 3-run remeasure. The route table's "miss, no skill" row now names the summary or question shape in the user's verb, and step 9's description covers the shapes users ask in (write, summarize, 정리, list what changed). A Haiku probe moved "what changed for customers since v2.3.0" from 0 of 3 to 3 of 3 with no neighbour taken. On the hard case firing stays level with no skill (0.81 against 0.83, within a run's swing), and the other outcome checks lead, 0.75 against 0.50 to 0.58.
+- 2026-12-22: renamed from design to creator on the owner's word, with its benchmark suites and guides. Behaviour and description are unchanged. Benchmark runs made before this date keep `design` in their run ids.
+- 2026-12-22: `scripts/walls.py` added as the first part of the rebuild. The owner's finding, which the benchmark agrees with, is that skills made of instructions add little over the model alone (grill 1.00 against 0.97, creator 0.81 against 0.83), while engines do (reader on pdf 0.92 against 0.68 at 41% of the tokens). creator is to start from measured walls and build what stays useful as models improve. The skill's steps do not call the script yet. First pilot the same day, by hand on one wall: the evidence and an independent refutation changed the answer, from a new status board to one narrow gap (a detached remote job that ends or dies unseen), while outside research and reverse engineering added little there. So refutation comes before research, and the size of the problem sets how deep both go.
+- 2026-12-22: rebuilt. The body now runs from a real, recent problem to a graded result: try what exists, name the kind (ability, fact, structure), have an independent agent refute the conclusion, ask the owner once, design on three different principles, take apart what is not known, make the grader first, refute again. The earlier steps, for placing a skill and making it fire, moved to `references/place.md`, read only for such a result; the body went from 13.8 KB to 7 KB. `agents/refuter.md` and `scripts/creator.py` (`open`, `changed`, `done`) are new. The code holds only what an agent cannot be trusted to say of its own work: that an output changed, and that a grader passes good input and fails bad. The design was itself refuted before it was built, which cut five planned commands to three. Two pilots had shown the filtering half; nothing had yet been built through it.
+- 2026-12-22, first run, on the document reader's hwpx (see reader). It was planned as a separate hwpx checker until the owner stopped it: one engine reads documents, so an ability goes into it. What helped most was the original program's own output as the answers: a public repository held 953 documents with the PDF Hancom made from each, and the first scores showed faults no one had reported, such as an exponent cut short. Reading how another engine had measured the same program gave the rules, and in one place Hancom's print showed that engine's note wrong. A reader broken on purpose, its exponents cut to one letter, first passed the grader because the share of right scripts stayed at 0.998; counting the scripts Hancom never printed caught it. Nothing was gained from a binary. The comparison of creator with plain Opus on the same problems has not run.
 
 ---
 
@@ -245,7 +249,7 @@ Answer two questions cheaply when continuing project work: what depends on this 
 | Exact symbol search with short answers | gortex | `find` on names | On 10 exact queries both found every file; graph.py used a median 132 tokens, gortex 282 |
 | No daemon, document links, community clustering, EXTRACTED and INFERRED edges | graphify | One SQLite file per checkout, headings as sections, Louvain subsystems, edge marks | |
 | Concept search ranked without a model | Own | Ranking over names, docstrings and sections | The weights were fitted on the 10 paraphrases they were scored on; the 2026-12-18 held-out set re-measures them |
-| Pay only when asked | Own: nothing enters the context in advance | One standing rule (about 115 tokens) and an Edit hook that names up to 6 users of a function about to change | In 13 days no session but its builder ran `find` or `impact`, so design, grill and reconstruction now call it |
+| Pay only when asked | Own: nothing enters the context in advance | One standing rule (about 115 tokens) and an Edit hook that names up to 6 users of a function about to change | In 13 days no session but its builder ran `find` or `impact`, so creator, grill and reconstruction now call it |
 | Documents as first-class | The owner's question (2026-12-18) | `impact` on a document or section, dangling paths on a document edit, documents in subsystems | |
 
 **How it was designed** (handoff and README)
@@ -273,7 +277,7 @@ Answer two questions cheaply when continuing project work: what depends on this 
 - Fixes go to the original and reach copies through `update`; the copy is not edited.
 
 **Added / changed**
-Added 2026-12-05. Non-git folders, Korean search, Kotlin, edit hook, area line 2026-12-05. Board Code map 2026-12-17. Subagents with a shell get the rule, and design, grill and reconstruction call it, 2026-12-18: in 13 days no session but its builder ran `find` or `impact`, although the rule reached every session.
+Added 2026-12-05. Non-git folders, Korean search, Kotlin, edit hook, area line 2026-12-05. Board Code map 2026-12-17. Subagents with a shell get the rule, and creator, grill and reconstruction call it, 2026-12-18: in 13 days no session but its builder ran `find` or `impact`, although the rule reached every session.
 Documents as first-class, 2026-12-18 (0.38.0). The owner asked whether the graph catches documents as well as code; on a large project it held 2,201 documents and 41,108 sections, but `impact` on a document path failed (`goals.md` was read as a symbol named `md`), the edit hook ignored documents, subsystems held code only, the rule spoke of code only and a folder of documents alone never got it, and plain text and notebooks were not read. Added: `impact` on a document, a section or a code file; the edit hook names up to 3 document sections of the symbol and, on a document edit, the paths the new text names that are gone; documents join the subsystem whose code they name at least twice; the rule covers documents and reaches any indexed folder; `.txt` (prose only) and `.ipynb` are read. The rule grew from 87 to about 115 tokens. Gone paths count only names that look like paths, so `on/off` or a bare `SKILL.md` is never reported. Document retrieval re-measured the same day on 40 new queries from randomly sampled sections (20 to tune, 20 held out): on the held-out 20 the right document came first 10 times (grep 8) and in the first five 18 times (grep 15), with the ranking unchanged; the earlier "no better than grep" rested on 5 queries, so no document ranking change was made.
 Subsystem names and a missing docstring, 2026-12-21. Writing the skill guide showed `graph.py` in a group named `tests (test_reader_gate)`: test files outnumbered code in the group and gave it their folder. The name now comes from the group's non-test files. The same run showed `find` missing `doc_extract` on a plain description of what it does, because the function had no docstring and ranking weighs names, then docstrings; it has one now.
 
@@ -308,6 +312,7 @@ A `PreToolUse` hook on `Read` notices that Claude is about to read a document it
 - Audit and corpus rounds (2026-11-22 to 2026-12-05): six audit reports drove nine parallel streams (delivery, charts, sheets, Hangul formats, Word, slides, diagrams, pdf, OCR and e-books). Decisions included pipe tables without outer pipes (13.6% fewer sheet tokens), merged cells as a pipe table plus a `Merged:` line or a compact HTML table, one stable partial result when a time limit cuts a conversion, and VBA source kept out of the main text as an asset. A run over about 13,000 real documents from a private corpus classified failures and moved 55 files from unsupported to ok and 32 from damaged to ok.
 - Lessons recorded: delegating fix rounds to a model subagent circled the same spot, so implementation was done directly and only review delegated; mutation checks must run the full tests of the mutated tree; a first guess of 3 bytes per token for the Read size limit was wrong (a numeric grid is about 1 byte per token) and was recalibrated on 30 samples; a ruling made without a sample file was re-read when the real file appeared.
 - 2026-12-15: `read.py fetch <url>` downloads and converts a document on the web (and a zip of them), because an agent with only a web fetch tool wrote such documents off as unreadable.
+- 2026-12-22, hwpx against Hancom's own print: 953 documents of the rhwp repository come with the PDF Hancom 2020 to 2024 made from them, so the reader was scored on what was printed, built on one half and scored on the other. The text was nearly complete already; four things were wrong or silent. Equations: a script takes everything written without a space (`4^n-1` is 4^(n-1), read before as 4^n - 1), and a command may touch what follows it (`root10`, `rmP`); scripts left as written fell from 2,649 to 16 of about 12,000, and what stands in each script now matches the print. A note lost the letter of its number, a master page's text was not read, and a nested table dropped blank cells, which moved values to other columns in 67 of 487 rows, now none. The output is 1% shorter. The equation glyphs in Hancom's PDF carry their size and place, which made the check possible without looking at pages.
 
 **Key decisions**
 - A document never reaches Claude as raw binary: the gate swaps in the Markdown or denies the Read with a reason. Failure for pdf passes through to Claude's own Read.
@@ -538,7 +543,7 @@ Measure what a skill produces, with and without it, against its contract and gra
 - Every case needs the firing indicator grader, or a miss cannot be told from a bad output.
 
 **Added / changed**
-Added 2026-11-11, with abnormal-end handling the same day. Folded into design on 2026-12-18 as `skills/design/references/quality-run.md`: its only caller was design, and it measures what design builds.
+Added 2026-11-11, with abnormal-end handling the same day. Folded into creator on 2026-12-18 as `skills/creator/references/quality-run.md`: its only caller was creator, and it measures what creator builds.
 
 ---
 
@@ -552,14 +557,14 @@ Read one public repository so the user can decide at once whether to use it and 
 - Install and setup scripts (an install script, a post-install hook, a piped installer) must be read before the brief is written, and if one cannot be read the risk is stated.
 - Risk signals are listed in the skill: stars used as a gate, bypassed quotas, remote notices or auto-update, where credentials and prompts go, self-run benchmarks without a way to reproduce them, fake or re-uploaded packages, dual-use tools.
 - Alternatives come from one or two web searches and only what results confirm.
-- 2026-12-05: `design` reads outside repositories by this skill's first two sections before recommending an install, and writes no brief file.
+- 2026-12-05: `creator` reads outside repositories by this skill's first two sections before recommending an install, and writes no brief file.
 
 **Key decisions**
 - No HTML page and no published page; local Markdown plus chat tables.
 - Numbers a project reports about itself are marked as self-reported.
 
 **Added / changed**
-Added 2026-11-19. Reused by design 2026-12-05. Moved out to its own plugin, phro-repo-brief, on 2026-12-18 at the owner's word; design keeps the reading and risk-signal steps in `skills/design/references/outside.md`.
+Added 2026-11-19. Reused by creator 2026-12-05. Moved out to its own plugin, phro-repo-brief, on 2026-12-18 at the owner's word; creator keeps the reading and risk-signal steps in `skills/creator/references/outside.md`.
 
 ---
 
@@ -604,7 +609,7 @@ Measure whether a plugin's skills get called on real prompts, and which skill ta
 - If everything passes, stop and add nothing.
 
 **Added / changed**
-Added 2026-11-05. Evidence and held-out split 2026-11-11. Folded into design on 2026-12-18 as `skills/design/references/route.md`, which design's join check runs; design also runs it alone when asked.
+Added 2026-11-05. Evidence and held-out split 2026-11-11. Folded into creator on 2026-12-18 as `skills/creator/references/route.md`, which creator's join check runs; creator also runs it alone when asked.
 
 ---
 
@@ -686,10 +691,10 @@ The owner asked, 2026-12-18, that every skill be judged on two things, without s
 
 **How it was designed**
 - Read every skill body and its references, measured each hook's injection per event on a real project, and counted from that project's transcripts which skills, scripts and subcommands were really called.
-- Findings: no skill named the code graph, and nobody but its builder had run it; the queue rule repeated the script path six times and described delivery the prompt hook already gives; plugin agents that only read got the code rules; inbox and show read the whole board file to count; design loaded two conditional steps on every call; lean was listed every session for a question nobody asked.
+- Findings: no skill named the code graph, and nobody but its builder had run it; the queue rule repeated the script path six times and described delivery the prompt hook already gives; plugin agents that only read got the code rules; inbox and show read the whole board file to count; creator loaded two conditional steps on every call; lean was listed every session for a question nobody asked.
 
 **Key decisions**
-- Joins go where real work passes: design and grill read the code graph and `docs/core` before building or asking, reconstruction uses the graph's subsystems as a second map, and design's join step names the graph, the queue, `docs/core`, the reader and grill as the usual partners.
+- Joins go where real work passes: creator and grill read the code graph and `docs/core` before building or asking, reconstruction uses the graph's subsystems as a second map, and creator's join step names the graph, the queue, `docs/core`, the reader and grill as the usual partners.
 - What a hook injects follows what the receiving agent can use, read from its tool list; an agent whose definition is not found keeps everything.
 - Nothing was cut from what a session can do: options moved behind `--help` and conditional steps behind references the body names.
 

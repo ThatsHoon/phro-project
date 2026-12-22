@@ -249,7 +249,7 @@ FIX = {
     "hook-config": "use a known event and give every command a timeout",
     "leaky-case": "rewrite the prompt as a user would type it, without measurement words",
     "unknown-frontmatter": "remove the key, or spell it as Claude Code reads it",
-    "no-eval": "add cases to tests/route_cases.json as the design skill describes",
+    "no-eval": "add cases to tests/route_cases.json as the creator skill describes",
     "no-description": "write one: what it does in a clause, then the words users type",
     "long-description": "cut it below the limit",
     "long-body": "move detail into a references file the body points to",

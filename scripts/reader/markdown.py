@@ -580,7 +580,8 @@ class _Render:
         self.depth = 0
         self.too_deep = 0  # subtrees left out for nesting past MAX_DEPTH
         self.quoted = 0  # quotes open around the block being written, each a "> " before its lines
-        self.note_no: dict[str, int] = {}
+        self.note_no: dict[str, int | str] = {}
+        self.note_uses: dict[str, int] = {}  # a printed number -> the notes that have it
         self.note_order: list[str] = []  # the ids of note_no in numbering order
         self.assets = Assets(assets_dir)
         self.unviewable: list[str] = []
@@ -612,7 +613,7 @@ class _Render:
 
     # ---- inlines
     def inlines(self, items, m=BLOCK) -> str:
-        parts = []  # str, list-of-inlines for a bold run, or an Inserted run of one author
+        parts = []  # str, list-of-inlines for a bold run, an Inserted run of one author, or equations side by side
         for it in items:
             if isinstance(it, Hidden) or it.hidden:
                 if not self.show:
@@ -633,10 +634,15 @@ class _Render:
                     parts[-1].extend(it.inlines)
                 else:
                     parts.append(list(it.inlines))
+            elif isinstance(it, Math):  # written apart, `$a$$b$` would hold a display mark
+                if parts and isinstance(parts[-1], Math):
+                    parts[-1] = Math(f"{parts[-1].tex} {it.tex}")
+                else:
+                    parts.append(it)
             else:
                 parts.append(self._one(it, m))
         return "".join(self._bold(p, m) if isinstance(p, list) else self._inserted(p, m) if isinstance(p, Inserted)
-                       else p for p in parts)  # joined once: linear
+                       else self._one(p, m) if isinstance(p, Math) else p for p in parts)  # joined once: linear
 
     def _inserted(self, it, m):
         inner = self.inlines(it.inlines, m)
@@ -701,7 +707,11 @@ class _Render:
 
     def _note_number(self, nid):
         if nid not in self.note_no:
-            self.note_no[nid] = len(self.note_no) + 1
+            mark = self.doc.marks.get(nid)
+            if mark:  # an exam numbers each elective from the same question on: the second 문23 is 문23(2)
+                self.note_uses[mark] = n = self.note_uses.get(mark, 0) + 1
+                mark = mark if n == 1 else f"{mark}({n})"
+            self.note_no[nid] = mark or len(self.note_no) + 1
             self.note_order.append(nid)
         return self.note_no[nid]
 
@@ -1081,9 +1091,15 @@ class _Render:
                                     if k in kept and (kept[k][1] * kept[k][2] > 1 or kept[k][0].lead != (0, 0))}
 
     def _nested(self, t: Table, m) -> str:
+        """A table inside a cell: `a / b ; c / d` when every row's cells stand in the first columns and hold neither
+        mark, else a table on one line, since a blank or merged cell before another would move it to a column it is
+        not in."""
         origins, nrows, _, _ = self._grid(t)
         hcs, marked = (t.hidden_cols if self.show else ()), set()
-        rows, used = [], 0
+        rows, used, moved = [], 0, False
+        by_row = {}
+        for r, c in sorted(origins):
+            by_row.setdefault(r, []).append(c)
         for r in range(nrows):
             if self.size + used > limits.MAX_OUTPUT:
                 break
@@ -1092,20 +1108,30 @@ class _Render:
                 self._hidden_row_marks(t, r)
                 continue
             cells = []
-            for k in sorted(origins):
-                if k[0] == r:
-                    x = self._cell_text(origins[k][0], m)
-                    if x and k[1] in hcs and k[1] not in marked:
-                        marked.add(k[1])
-                        x = "(hidden) " + x
-                    cells.append(x)
-            cells = [x for x in cells if x]
-            used += sum(len(x) + 3 for x in cells)
-            if r in t.hidden_rows and cells and not cells[0].startswith("(hidden) "):
-                cells[0] = "(hidden) " + cells[0]
-            if cells:
-                rows.append(" / ".join(cells))
-        return " ; ".join(rows)
+            for c in by_row.get(r, ()):
+                x = self._cell_text(origins[(r, c)][0], m)
+                if x and c in hcs and c not in marked:
+                    marked.add(c)
+                    x = "(hidden) " + x
+                cells.append((c, x))
+            full = [k for k, (_, x) in enumerate(cells) if x]
+            used += sum(len(x) + 3 for _, x in cells)
+            if r in t.hidden_rows and full and not cells[full[0]][1].startswith("(hidden) "):
+                cells[full[0]] = (cells[full[0]][0], "(hidden) " + cells[full[0]][1])
+            moved = moved or nrows > 1 and [cells[k][0] for k in full] != list(range(len(full)))
+            moved = moved or any(" / " in x or " ; " in x for _, x in cells)
+            while cells and not cells[-1][1] and origins[(r, cells[-1][0])][1] == 1:
+                cells.pop()  # a blank cell merged down stays: the rows below start beside it
+            rows.append((r, cells))
+        if not moved:
+            return " ; ".join(" / ".join(x for _, x in cells if x) for _, cells in rows if any(x for _, x in cells))
+        out = []
+        for r, cells in rows:
+            out.append("<tr>")
+            for c, x in cells:
+                _, rs, cs = origins[(r, c)]
+                out.append("<td" + (f" rowspan={rs}" if rs > 1 else "") + (f" colspan={cs}" if cs > 1 else "") + ">" + x)
+        return "<table>" + "".join(out) + "</table>"
 
     def _table(self, t: Table) -> list:
         origins, nrows, ncols, whole = self._grid(t)

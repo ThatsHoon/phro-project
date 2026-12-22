@@ -1,6 +1,6 @@
 # Reading an outside repository before an install
 
-Used by `design` step 4. Write no brief file; tell the user what you found.
+Used by `place.md` step 3. Write no brief file; tell the user what you found.
 
 ## Read
 

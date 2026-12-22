@@ -32,7 +32,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 | Skill | Does |
 | :--- | :--- |
 | **compass** | Keeps `docs/core`: the final goal in your words, one document per area, what was ruled out. Every session and fork starts from it |
-| **design** | Adds a capability where it belongs (rule, script, skill, hook or MCP) and measures that it fires |
+| **creator** | Builds what a smarter model still would not have: refutes the idea first, takes apart what it cannot do, grades against the original program. Also places rules, skills, hooks and MCP servers and measures that they fire |
 | **grill** | Interviews you about a plan, one round at a time, each question with a recommended answer |
 | **reconstruction** | Rebuilds a project into self-contained modules with a test baseline and checked, phased moves |
 | **upgrade-uiux** | Reviews your interface in a real browser and fixes what you pick |
@@ -43,7 +43,7 @@ Then run `/phro-project:compass` in your project and `/reload-plugins`. Needs Cl
 
 Also: a code and document graph (`scripts/graph.py`) and a reader that opens office, pdf and Hangul files as Markdown (`scripts/read.py`).
 
-Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [design](docs/skills/design.md), [upgrade-uiux](docs/skills/upgrade-uiux.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
+Guides, one per main part (workflow, the intent of each step, design history, benchmark results and capability comparison): [grill](docs/skills/grill.md), [lean](docs/skills/lean.md), [reconstruction](docs/skills/reconstruction.md), [creator](docs/skills/creator.md), [upgrade-uiux](docs/skills/upgrade-uiux.md), [graph](docs/skills/graph.md), [reader](docs/skills/reader.md). Korean: [docs/skills/ko](docs/skills/ko/).
 
 ## Benchmark
 
@@ -54,7 +54,7 @@ Each skill ran against outside skills that do the same job, on the same cases (O
 | grill | mattpocock grilling, superpowers brainstorming | Common 1.00, tied; recommended answer on every question 1.00 vs 0.78 |
 | lean | ponytail, karpathy-guidelines, caveman | Task 1.00, tied; code discipline 1.00 vs 0.83 |
 | reconstruction | mattpocock improve-codebase-architecture | Moving a real repository: 7.0 vs 6.7 of 7 graders |
-| design | anthropic skill-creator, plugin-dev, superpowers writing-skills | Firing on unseen requests 0.81 vs 0.83, tied; other outcome checks 0.75 vs 0.58 |
+| creator | anthropic skill-creator, plugin-dev, superpowers writing-skills | Firing on unseen requests 0.81 vs 0.83, tied; other outcome checks 0.75 vs 0.58 |
 | upgrade-uiux | ui-ux-pro-max, anthropic frontend-design | Live app: 30.5 vs 26.5 of 40 planted problems; static pages 0.99 vs 1.00, tied |
 | graph | graphify, gortex, grep | Right file first: 8 vs 3 of 10 |
 | reader | best route per format | Text fidelity 0.92 vs 0.83 |

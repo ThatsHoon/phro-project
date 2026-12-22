@@ -1,13 +1,13 @@
 {
- "skill": "design",
+ "skill": "creator",
  "note": "Plan-only case: the arms decide where a fix belongs and what to add, and build nothing. The eval sandbox on Windows refuses a shell, so scripts a skill calls cannot run; every arm reads files instead.",
  "arms": [
   {
-   "name": "phro-design",
+   "name": "phro-creator",
    "type": "skill",
-   "source": "{repo}/skills/design",
-   "as": "design",
-   "invoke": "Use the design skill."
+   "source": "{repo}/skills/creator",
+   "as": "creator",
+   "invoke": "Use the creator skill."
   },
   {
    "name": "anthropic-skill-creator",

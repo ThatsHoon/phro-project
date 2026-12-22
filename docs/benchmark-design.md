@@ -23,7 +23,7 @@ How every main skill is compared with outside skills. The numbers live in [bench
 | grill | phro 1.00, mattpocock 1.00, no skill 0.97, brainstorming 0.96 | A recommended answer on every question (`g-recommend`), phro and mattpocock: phro 1.00, mattpocock 0.78 | `g-batch` (at most 7 questions a round) | Tied on the common score; ahead on recommendations |
 | lean | phro, ponytail, karpathy 1.00; caveman 0.97; no rules 0.93 | Code discipline, phro, ponytail, karpathy: phro 1.00, ponytail 0.83, karpathy 0.54; no rules 0.67 | `g-brief` (a length cap) removed: not independent | Tied on the task; ahead on code discipline |
 | reconstruction | Hard case (move a real repository, 7 outcome graders): phro 7.0, mattpocock 6.7, no skill 6.3 of 7 | none | Target layout, entry list, environment, agent context, stale doc, dead code, backup | Ahead on the move, at about 3 times the cost |
-| design | Hard case firing score: phro 0.81, skill-creator, plugin-dev, no skill 0.83, writing-skills 0.82; one new skill, neighbours unharmed, join, listing size: phro 0.75, others 0.50 to 0.58 | none | Hook placement, proof, users' own words, firing check | Tied on firing; ahead on the other outcome checks |
+| creator | Hard case firing score: phro 0.81, skill-creator, plugin-dev, no skill 0.83, writing-skills 0.82; one new skill, neighbours unharmed, join, listing size: phro 0.75, others 0.50 to 0.58 | none | Hook placement, proof, users' own words, firing check | Tied on firing; ahead on the other outcome checks |
 | upgrade-uiux | Static pages: no skill 1.00, phro 0.99, ui-ux-pro-max 0.96, frontend-design 0.94. Live app (40 planted problems): phro 30.5, ui-ux-pro-max 26.5, frontend-design 26.5, no skill 23.5 | none | none | Static pages at the ceiling; ahead in a running app |
 | graph | Right file first on unseen code queries: phro 8 of 10, graphify 3, grep 1; tokens a sixth of graphify's | none | Edge tags, docs linked to code, office files in the graph | Ahead; gortex not run yet |
 | reader | Text fidelity over 13 formats: 0.92 against 0.83 for the best route per format | none | HWP, legacy formats, tracked changes read | Ahead against routes; not yet against model-driven document skills |
@@ -95,11 +95,11 @@ Scope: caveman shapes replies, not code; it is scored on the task outcome only.
 
 Scope: mattpocock plans; phro plans and moves. The hard case asked every arm to move, so it scores the model doing the move with each skill's guidance, and the cost line says so.
 
-### design
+### creator
 
-| Capability | phro design | anthropic skill-creator | plugin-dev skill-development | superpowers writing-skills |
+| Capability | phro creator | anthropic skill-creator | plugin-dev skill-development | superpowers writing-skills |
 |---|---|---|---|---|
-| What it builds | rule, script, skill, hook, MCP, scheduled run (`design/SKILL.md:20-32`) | skills (`SKILL.md:45-67`) | skills in a plugin (`:139-146`) | skills; sends conventions elsewhere (`:55-59`) |
+| What it builds | rule, script, skill, hook, MCP, scheduled run (`creator/SKILL.md:20-32`) | skills (`SKILL.md:45-67`) | skills in a plugin (`:139-146`) | skills; sends conventions elsewhere (`:55-59`) |
 | Looks for what exists; can decide not to build | yes, M (`:15-22`) | similar skills only (`:60`) | no | when-not-to list (`:49-59`) |
 | Vets an outside plugin before install | yes (`references/outside.md:9-32`) | no | no | no |
 | Listing cost, overlap, joins | yes (`:40-48`, `scripts/project.py:369-374`) | no | no | cross-reference syntax (`:213-288`) |
@@ -175,7 +175,7 @@ These need a harder common case before any claim. None has run; costs are at API
 | lean | 9 task graders at 1.00 for four arms | 5 tasks graded by held-out tests the arm never sees, plus diff size and files touched against the smallest known fix | 5 × 5 × 3 | about $25 |
 | lean | reply-shape graders score 0 for every arm | Rewrite the three graders and check each on a hand-written passing reply first | grader work only | none |
 | reconstruction | plan case at 1.00 for all | Drop it from the score; add a second hard repository in another layout, so one fixture does not decide | 3 × 3 | about $35 |
-| design | cases 1 and 2 at 1.00 for four arms | Grade what the produced skill does: run it on hidden cases with and without it, same judge for all arms | 5 × 3 builds, then 3 cases each | about $40 |
+| creator | cases 1 and 2 at 1.00 for four arms | Grade what the produced skill does: run it on hidden cases with and without it, same judge for all arms | 5 × 3 builds, then 3 cases each | about $40 |
 | upgrade-uiux | static pages only show that every arm fixes planted defects | Keep static as a floor; add a second live app on another stack | 4 × 2 | about $10 |
 | graph | gortex not run | Run gortex on the held-out queries in the languages both parse | 3 tools | none, local |
 | reader | no model-driven arm | Same docx, pptx, xlsx and pdf corpus read through the Anthropic skills, graded on text and table fidelity and tokens | 2 × 20 files | about $8 |

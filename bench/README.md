@@ -15,7 +15,7 @@ bench/
     fixture/            copied into the run's working folder
 ```
 
-Suites: grill, lean, reconstruction, design, upgrade-uiux. graph and reader are measured by their own benches (retrieval on a copy of this repository; fidelity and tokens on a document corpus), which live outside the repository because they hold real documents.
+Suites: grill, lean, reconstruction, creator, upgrade-uiux. graph and reader are measured by their own benches (retrieval on a copy of this repository; fidelity and tokens on a document corpus), which live outside the repository because they hold real documents.
 
 ## Arms
 
@@ -35,8 +35,8 @@ Outside sources used on 2026-12-18:
 | lean | ponytail | ponytail 4.10.0 (marketplace) |
 | lean | karpathy-guidelines, caveman | forrestchang/andrej-karpathy-skills, JuliusBrussee/caveman |
 | reconstruction | mattpocock improve-codebase-architecture | mattpocock-skills 1.3.1 (marketplace) |
-| design | skill-creator, plugin-dev skill-development | anthropics/skills, anthropics/claude-plugins-official |
-| design | superpowers writing-skills | superpowers 6.4.2 (marketplace) |
+| creator | skill-creator, plugin-dev skill-development | anthropics/skills, anthropics/claude-plugins-official |
+| creator | superpowers writing-skills | superpowers 6.4.2 (marketplace) |
 | upgrade-uiux | ui-ux-pro-max, frontend-design | nextlevelbuilder/ui-ux-pro-max-skill, anthropics/skills |
 
 ## Run

@@ -182,6 +182,7 @@ class _Reader(Scopes):
         self.numbers = {}
         self.outline = None
         self.cache = {}
+        self.masters = {}  # a master page part -> (the pages it is for, its text until a section prints it)
         self.charts = {}  # a chart part's name -> (its table or None, the table's cells)
         self.opened = 0  # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
@@ -309,6 +310,37 @@ class _Reader(Scopes):
         finally:
             self.collect = outer
         return out
+
+    def margin(self, el, d, into):
+        """A header, footer or master page as one line of text: pictures and charts are skipped unread."""
+        outer, self.margins = self.margins, True
+        try:
+            text = flat(self.sub(el, d))
+        finally:
+            self.margins = outer
+        if text:
+            into.append(text)
+
+    def master(self, refs, d):
+        """A section's master pages, printed behind its pages: their text joins the headers, each part once. One for
+        both sides is not printed where the section has one for the odd and one for the even pages."""
+        found = {}
+        for name in [self.find(self.images.get(ref)) for ref in refs]:
+            if name is None:
+                self.ctx.skipped["master_page"] += 1
+            elif name not in self.masters:
+                self.masters[name] = ("", None)
+                with self.ctx.guard("master_page"):
+                    root, text = self.pkg.xml(name), []
+                    self.margin(root, d, text)
+                    self.masters[name] = ((attr(root, "type") or "").upper(), text)
+            if name is not None:
+                found[name] = self.masters[name]
+        kinds = {kind for kind, _ in found.values()}
+        for name, (kind, text) in found.items():
+            if text and not (kind == "BOTH" and {"ODD", "EVEN"} <= kinds):
+                self.doc.headers += text
+                self.masters[name] = (kind, None)
 
     def para(self, p, d, nohead):
         st = State(nohead)
@@ -440,6 +472,9 @@ class _Reader(Scopes):
             self.counts[key] += 1
             nid = f"{key}-{self.counts[key]}"
             self.doc.notes[nid] = self.sub(el, d)
+            lead, number = _int(attr(el, "prefixChar")), _int(attr(el, "number"))
+            if number and 32 < lead < 0xE000 and chr(lead).isalpha():
+                self.doc.marks[nid] = f"{chr(lead)}{number}"
             self.add(st, NoteRef(nid))
         elif n == "hiddenComment":
             self.counts["cm"] += 1
@@ -447,17 +482,12 @@ class _Reader(Scopes):
             self.doc.notes[nid] = comment_note(self.sub(el, d), "")
             self.add(st, NoteRef(nid))
         elif n in ("header", "footer"):  # a line of text, as in doc and hwp: pictures and charts are skipped unread
-            outer, self.margins = self.margins, True
-            try:
-                text = flat(self.sub(el, d))
-            finally:
-                self.margins = outer
-            if text:
-                (self.doc.headers if n == "header" else self.doc.footers).append(text)
+            self.margin(el, d, self.doc.headers if n == "header" else self.doc.footers)
         elif n == "drawText":
             st.extras.extend(self.sub(el, d, st.nohead))
         elif n == "secPr":
             self.outline = attr(el, "outlineShapeIDRef")
+            self.master([attr(page, "idRef") for page in kids(el, "masterPage")], d)
         elif n != "caption":
             for c in el:
                 self.node(c, st, d + 1)

@@ -52,37 +52,91 @@ def test_tex_moved():
 
 def test_tex_constructs():
     tex = hancom.tex
-    # a script binds tighter than over, which takes the one unit before it and the one after it
     assert tex("x_i over n") == r"\frac{x_i}{n}"
     assert tex("a^2 over b_1") == r"\frac{a^2}{b_1}"
     assert tex("1 + a over b") == r"1 + \frac{a}{b}"
     assert tex("LEFT ( a over b RIGHT )") == r"\left( \frac{a}{b} \right)"
-    assert tex("left { x right }") == r"\left\{ x \right\}"
+    assert tex("left { x right }") == r"\{x\}" and tex("f LEFT ( x RIGHT )^2") == "f (x)^2"
     assert tex("matrix{a & b # c & d}") == r"\begin{matrix}a & b \\ c & d\end{matrix}"
+    assert tex("matrix{col{a # c} col{b # d}}") == r"\begin{matrix}a & b \\ c & d\end{matrix}"
     assert tex("pmatrix{1 & 0 # 0 & 1}") == r"\begin{pmatrix}1 & 0 \\ 0 & 1\end{pmatrix}"
     assert tex("cases{1 & x>0 # 0 & x<=0}") == r"\begin{cases}1 & x>0 \\ 0 & x\le0\end{cases}"
-    assert tex("root 3 of x") == r"\sqrt[3]{x}"
+    assert tex("root 3 of x") == r"\sqrt[3]{x}" and tex("root {n+1} of {ab}") == r"\sqrt[n+1]{ab}"
     assert tex("sum from{i=1} to {n} x_i") == r"\sum_{i=1}^n x_i"
     assert tex("int _0 ^1 f(x) dx") == r"\int_0^1 f(x) dx"
-    assert tex("lim from {x -> 0} {sin x} over x") == r"\lim_{x \rightarrow 0} \frac{\sin x}{x}"
+    assert tex("lim from {x -> 0} {sin x} over x") == r"\lim_{x \to 0} \frac{\sin x}{x}"
     assert tex("bar x + vec {AB}") == r"\bar{x} + \overrightarrow{AB}"
-    assert tex('"kg" cdot m') == r"\text{kg} \cdot m"
-    assert tex("한글 x") == r"\text{한글} x"
-    assert tex("") == "" and tex("  ") == ""
+    assert tex('"kg" cdot m') == r"\text{kg} \cdot m" and tex('"a_1"') == r"\text{a\_1}"
+    assert tex("한글 이다 x") == r"\text{한글 이다} x"
+    assert tex("a`b~~c") == r"a b\ c"
+    assert tex("a over b over c") == r"\frac{\frac{a}{b}}{c}"
+    assert tex("rm{kg} cdot m") == r"\mathrm{kg} \cdot m" and tex("sqrt x over 2") == r"\frac{\sqrt{x}}{2}"
+    # a bracket the author left open ends with the script, as Hancom prints it
+    assert tex("cases{a & x>0 # b") == r"\begin{cases}a & x>0 \\ b\end{cases}" and tex("{a+b") == "a+b"
+    assert tex("left( a+b)") == "(a+b)"
+    assert tex("") == "" and tex("  ") == "" and tex("`") == ""
 
 
-def test_tex_refuses_what_it_cannot_translate():
-    # None, never a guess: chained over, a font switch that reaches past its group, a line break, an operand without
-    # braces before a script or over, from/to after anything but a big operator, an unknown or mixed-case keyword, a
-    # cases with three columns, an unclosed group, a double script
-    for s in ("a over b over c", "rm{kg} cdot m", "x # y", "a & b", "sqrt x over 2", "bar x _1", "a from b",
-              "Alpha", "Over", "alphabet", "cases{a & b & c}", "x_{i", "x^2^3", "a<<b", "left < x right >"):
+def test_tex_as_hancom_prints_it():
+    # each script stands in a document whose PDF, made by Hancom 2020 or 2024, shows the reading given here
+    tex = hancom.tex
+    for script, printed in (
+            ("a_n = 6 cdot 4^n-1 ", r"a_n = 6 \cdot 4^{n-1}"),
+            ("3^n +2 ^2n-1", r"3^n +2^{2n-1}"),
+            ("a cdot r^n-1  +1 ", r"a \cdot r^{n-1} +1"),
+            ("`- 2a over 3`", r"- \frac{2a}{3}"),
+            ("_3 {rmH}_3 -1 =", "{}_3 H_3 -1 ="),
+            ("left[pile{`#`}2 over 3 x rootx right]_{1}^{4}", r"\left[ \frac{2}{3} x \sqrt{x} \right]_1^4"),
+            ("LEFT ( root10 over 5 RIGHT )^2 = 1 over 5", r"\left( \frac{\sqrt{10}}{5} \right)^2 = \frac{1}{5}"),
+            ("a _{1} = it 2a _{5}", "a_1 = 2a_5"),
+            ("rm bar BC = bar CD", r"\overline{BC} = \overline{CD}"),
+            ("4 times 3times2times1", r"4 \times 3\times2\times1"),
+            ("lim _{ n->inf} { { a_n +1 } over 3 }", r"\lim_{n\to\infty} \frac{a_n +1}{3}"),
+            ("0 LEQ x LEQb", r"0 \le x \le b"),
+            ("a=-3~", "a=-3"),  # a space cut to a lone backslash would take the closing dollar sign
+            ("5,~", "5,"),
+            ("{2~} over 3", r"\frac{2}{3}"),
+            ("g left(x right)ge0", r"g (x)\ge0"),
+            ("LEFT | rm  vec OX RIGHT | ge2", r"|\overrightarrow{OX}| \ge2"),
+            ("A_W`_P`", "A_{WP}"),
+            ("Vert x Vert", r"\| x \|"),
+            ("x_alpha`_b", r"x_{\alpha b}")):
+        assert tex(script) == printed, (script, tex(script))
+
+
+def test_tex_skips_a_bracket_command_without_its_partner():
+    """A } or RIGHT nothing opened: the brackets stay, the term ends at the }; the first four are printed so in Hancom's PDFs."""
+    from reader.formats.hancom_eq import tex
+    for script, printed in (
+            ("(e^{beta } -4) (e^beta} +5)=0", r"(e^{\beta} -4) (e^{\beta} +5)=0"),
+            ("0 < alpha < 1 over 2  RIGHT )", r"0 < \alpha < \frac{1}{2} )"),
+            ("{4!}over3!}=4", r"\frac{4!}{3!} =4"),
+            ("left(`{BOX{````2 ````}`right)}", r"(\boxed{2} )"),
+            ("a} over b", r"\frac{a}{b}"), ("x^2 RIGHT .", "x^2"), ("left. x right.", "x"),
+            ("left( {left[ a right]} right)", "([a])"), ("}", "")):
+        assert tex(script) == printed, script
+
+
+def test_tex_leaves_what_it_does_not_cover():
+    # None, and the script is shown as written: a line break or a column mark outside an array, a script after
+    # nothing, a brace that closes nothing, a drawn table, a private-use character
+    for s in ("x # y", "a & b", "x^", "g_coll = 1", "LADDER{2 & 4 # 1 & 2 # & }", "a \U000f0040 b", "over 2", "{" * 40 + "a"):
         assert hancom.tex(s) is None, s
+
+
+def test_tex_time_is_linear():
+    import time
+    for s in ("not " * 600 + "a", "bigg " * 600 + "a", "a " + "sup b " * 3_000, "left(" * 3_000, "sqrt " * 3_000 + "a"):
+        hancom.tex(s)  # nested past the limit it is left as written, and the document is still read
+    for s in ("x^" * 20_000, "alphabeta" * 20_000, "a" + " over a" * 8_000, "a" + "~" * 30_000 + "x", "a_b`" * 5_000, "( " * 20_000, "a over " * 3_000, "rmbar" * 5_000, "{a}" * 20_000, "_" * 20_000):
+        start = time.perf_counter()
+        hancom.tex(s)
+        assert time.perf_counter() - start < 3, s[:10]
 
 
 def test_equation_inline():
     assert hancom.equation("a over b") == Math(r"\frac{a}{b}") and hancom.equation(" ") is None
-    assert hancom.equation("a over b over c") == Text("`a over b over c`")
+    assert hancom.equation("a & b") == Text("`a & b`")
     assert hancom.equation("a`b  #\n c") == Text("``a`b # c``")
     assert hancom.code_span("`x") == "`` `x ``" and hancom.code_span("x``") == "``` x`` ```"
 

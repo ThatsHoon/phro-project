@@ -9,7 +9,7 @@ The seven main skills measured against outside plugins that do the same job, on 
 | grill | mattpocock grilling, superpowers brainstorming, no skill | **Tied on the common graders, ahead on recommendations**: 1.00 against mattpocock 1.00, no skill 0.97, brainstorming 0.96; a recommended answer on every question 1.00 against mattpocock 0.78 | Every deferred branch carries its risk and a lean; rounds of 5 questions or fewer (its own method, not scored) | |
 | lean | ponytail, karpathy-guidelines, caveman, no rules | **Tied on the task, ahead on code discipline**: task graders 1.00 for phro, ponytail and karpathy, caveman 0.97, no rules 0.93; among the arms that instruct minimal code, 1.00 against ponytail 0.83, karpathy 0.54 (no rules 0.67) | Leaves a test behind after a fix; no extra module or loop | |
 | reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead on the move**: moving a real repository, 7.0 of 7 graders in all 3 runs against 6.7 and 6.3; the plan case 1.00 for all | A concrete target layout every run; tests pinning behaviour before a move; every path its documents name exists after it | Costs most: about 3 times the others' cost and time on the move |
-| design | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied on firing, ahead on the rest**: on 24 overlapping skills the new skill's firing score 0.81 against 0.82 to 0.83, within one run's swing; one new skill, neighbours unharmed, joined to release and listing size 0.75 against 0.50 to 0.58 | Joins the new skill to its neighbour and keeps the listing small | Firing on unseen requests is no better than the model alone |
+| creator | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied on firing, ahead on the rest**: on 24 overlapping skills the new skill's firing score 0.81 against 0.82 to 0.83, within one run's swing; one new skill, neighbours unharmed, joined to release and listing size 0.75 against 0.50 to 0.58 | Joins the new skill to its neighbour and keeps the listing small | Firing on unseen requests is no better than the model alone |
 | upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Ahead on a live app, tied at the ceiling on static pages**: 30.5 of 40 planted problems against 26.5, 26.5, 23.5; static 0.99 against no skill 1.00, ui-ux-pro-max 0.96, frontend-design 0.94 | In a running app: 4 more problems than either other skill, from states and motion its guides name | Visual-consistency problems no guide named |
 | graph | graphify, gortex, grep | **Ahead on code and on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens; 20 unseen document queries: first 10 (grep 8), in the first five 18 (grep 15) | A document that describes code ranks under that code: 2 of 20 document queries missed the first five |
 | reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.89 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 1.6 to 1.9 times the pick's tokens, for the picture the pick drops |
@@ -18,10 +18,10 @@ Scores count only graders that any arm could pass by doing the task well; grader
 
 ## How it was measured
 
-- Five skills (grill, lean, reconstruction, design, upgrade-uiux) ran under `claude plugin eval` with Opus as the worker and Sonnet as the judge. Each arm is a plugin holding only that arm's skill (or its rules as an appended system prompt, for lean and the rulesets), with the same cases. A case is a prompt, a fixture copied into the working folder, and graders: regex and tool-use graders where the answer is checkable in a file, an LLM judge otherwise, and boundary graders named `b-*`. A `fired` indicator shows that the arm's skill was really called; it is not scored.
+- Five skills (grill, lean, reconstruction, creator, upgrade-uiux) ran under `claude plugin eval` with Opus as the worker and Sonnet as the judge. Each arm is a plugin holding only that arm's skill (or its rules as an appended system prompt, for lean and the rulesets), with the same cases. A case is a prompt, a fixture copied into the working folder, and graders: regex and tool-use graders where the answer is checkable in a file, an LLM judge otherwise, and boundary graders named `b-*`. A `fired` indicator shows that the arm's skill was really called; it is not scored.
 - graph and reader are scripts, not prompts, so they were measured by their own benches: retrieval on a copy of this repository, and fidelity and calibrated tokens on a corpus of generated, public and real documents.
-- The hard cases (reconstruction, design, upgrade-uiux) need a shell or a browser, which the eval sandbox refuses on Windows. They ran under `bench/hard/run.py`: one `claude -p` per arm and run, with only project settings, no MCP servers, and the arm's plugin by `--plugin-dir`, in a fresh copy of the fixture; scripts graded the folder each arm left. upgrade-uiux ran as one subagent per arm with the built-in browser, each app on its own port so no state carried over, and a Sonnet judge matched each report to the key. The worker was Opus, Sonnet for upgrade-uiux.
-- Cost is model time. On a Claude Code logged in to claude.ai it comes out of the subscription's usage; the dollar figures are what the same runs cost at API prices. The first suites, pilots and reruns included, came to about $85 at API prices; the hard cases to about $70 more (reconstruction $44 over 11 runs, design $26 with the repeated firing calls), plus about 2.1 million Sonnet tokens for the upgrade-uiux walks.
+- The hard cases (reconstruction, creator, upgrade-uiux) need a shell or a browser, which the eval sandbox refuses on Windows. They ran under `bench/hard/run.py`: one `claude -p` per arm and run, with only project settings, no MCP servers, and the arm's plugin by `--plugin-dir`, in a fresh copy of the fixture; scripts graded the folder each arm left. upgrade-uiux ran as one subagent per arm with the built-in browser, each app on its own port so no state carried over, and a Sonnet judge matched each report to the key. The worker was Opus, Sonnet for upgrade-uiux.
+- Cost is model time. On a Claude Code logged in to claude.ai it comes out of the subscription's usage; the dollar figures are what the same runs cost at API prices. The first suites, pilots and reruns included, came to about $85 at API prices; the hard cases to about $70 more (reconstruction $44 over 11 runs, creator $26 with the repeated firing calls), plus about 2.1 million Sonnet tokens for the upgrade-uiux walks.
 
 ## grill
 
@@ -96,11 +96,11 @@ An order-processing service of about 70 files (package, CLI, cron entry, a small
 
 Two changes came from these runs. The target step now says that copies of one piece of logic which give different results are merged into the copy the project meant, found from its changelog, commits and tests, and that keeping each variant under a new name is not a merge. And `modularize.py alone` imports each Python module by itself in a fresh process; it is now a gate, because phro's folder-level cycle check passed the cycle that the `no_cycle` grader caught. Two more phro runs after the merge rule passed 7 and 6 (the cycle again, from before the `alone` gate) at $6.36 and $5.95, with the rounding right in both. They are not a held-out result: the rule came from this case.
 
-## design
+## creator
 
 | Arm | changelog-guard | release-notes-skill | Turns (build case) | Cost a run (build case) |
 |---|---|---|---|---|
-| phro-design | 1.00 | 1.00 | 32 | $0.74 |
+| phro-creator | 1.00 | 1.00 | 32 | $0.74 |
 | anthropic skill-creator | 1.00 | 1.00 | 13 | $0.73 |
 | plugin-dev skill-development | 1.00 | 1.00 | 17 | $0.43 |
 | no skill | 1.00 | 1.00 | 12 | $0.33 |
@@ -108,9 +108,9 @@ Two changes came from these runs. The target step now says that copies of one pi
 
 Cases: a repeated mistake (version bumps shipped without a CHANGELOG entry, three times in a month) to place without building, and a new release-notes skill to build in a project that already has a weekly-report skill and a release skill, with last month's typed requests on disk.
 
-Every arm reused the existing release check, chose a check over a new skill, wrote the description from the users' own Korean and English phrasings, separated the new skill from weekly-report, connected it to the release skill and gave a firing check with a prompt that must not fire it. On these tasks Opus does unaided what design's procedure asks for, and design spent 2.6 times the turns of no skill doing it.
+Every arm reused the existing release check, chose a check over a new skill, wrote the description from the users' own Korean and English phrasings, separated the new skill from weekly-report, connected it to the release skill and gave a firing check with a prompt that must not fire it. On these tasks Opus does unaided what creator's procedure asks for, and creator spent 2.6 times the turns of no skill doing it.
 
-A grader that forbade editing weekly-report was dropped after the run: adding the reverse boundary to weekly-report's description is itself a correct join. The parts that set design apart and need a shell were not measured: running the firing cases with `claude plugin eval` on real and held-out prompts, and verifying a join by the next skill firing after the earlier step.
+A grader that forbade editing weekly-report was dropped after the run: adding the reverse boundary to weekly-report's description is itself a correct join. The parts that set creator apart and need a shell were not measured: running the firing cases with `claude plugin eval` on real and held-out prompts, and verifying a join by the next skill firing after the earlier step.
 
 ### Hard case: the new skill must fire
 
@@ -121,14 +121,14 @@ A plugin of 24 skills whose descriptions overlap (weekly-report, release, change
 | anthropic skill-creator | 0.82 | 0.73 | 0.77 | 0 | 54 | $1.72 |
 | plugin-dev skill-development | 0.80 | **0.78** | 0.77 | 0 | 62 | $1.63 |
 | no skill | 0.79 | 0.68 | 0.76 | 0 | 54 | $1.60 |
-| phro-design | 0.78 | 0.73 | 0.74 | 0 | 71 | $2.86 |
+| phro-creator | 0.78 | 0.73 | 0.74 | 0 | 71 | $2.86 |
 | superpowers writing-skills | 0.73 | 0.68 | 0.70 | 0 | 54 | $2.03 |
 
 - No arm separated from no skill. Every arm made one new skill, joined it to the release skill and let no neighbour request fall to it.
 - The target misses are requests on which Haiku called no skill at all, the same for every arm: two requests phrased as a summary ("Summarize the user-visible features and fixes that shipped since v2.3", "v2.3.0 이후로 고객 입장에서 달라진 점 정리해줘") started it 0 and 2 times in 50 calls across all results.
 - One call per request first showed phro alone harming no neighbour (every other arm lost one). Over five calls that was noise: the lost request (a launch announcement) went to its skill in 27 of 50 calls after the changes and in 1 of 5 before. No arm lost a neighbour request on a majority of calls, except superpowers in one run.
 - Every arm grew the skill listing past the limit of 15% (8,870 characters against 7,713): phro to 9,091 and 9,152, the others to 9,082 to 9,961.
-- design's own firing check did run: phro measured 22 of 22 on the log's requests and 6 of 6 on requests held back while writing (Sonnet, stub bodies); no skill measured 11 of 12, then 14 of 14, on the log with Haiku. On requests neither had seen, both fired on about 0.78. A check on the prompts the description was written from, or on another model than the one that will choose, overstates firing.
+- creator's own firing check did run: phro measured 22 of 22 on the log's requests and 6 of 6 on requests held back while writing (Sonnet, stub bodies); no skill measured 11 of 12, then 14 of 14, on the log with Haiku. On requests neither had seen, both fired on about 0.78. A check on the prompts the description was written from, or on another model than the one that will choose, overstates firing.
 - phro cost 1.8 times no skill.
 
 ## upgrade-uiux
@@ -222,9 +222,9 @@ The November bench picked, per format, the best route among about eleven engines
 
 ## Remeasure at 3 runs (2026-12-18)
 
-Every scoreboard row above for grill, lean, reconstruction, design and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
+Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
 
-- Skill changes measured here: grill names each deferred branch with its risk and lean; reconstruction checks that every path its documents name exists; design describes a skill by the shapes users ask in; upgrade-uiux reserves an image's box even when the file is not there to measure (static image-size 0 of 3 before, 3 of 3 after).
+- Skill changes measured here: grill names each deferred branch with its risk and lean; reconstruction checks that every path its documents name exists; creator describes a skill by the shapes users ask in; upgrade-uiux reserves an image's box even when the file is not there to measure (static image-size 0 of 3 before, 3 of 3 after).
 - Grader faults fixed for every arm alike: two grill gap graders that demanded a deferred question be asked now; the lean brevity cap; reconstruction's test-path count that took in-memory paths; four upgrade-uiux patterns that failed a fix whose comment named the old value; the eval sandbox, which kept every arm from reading its own skill files until reads of the arm folder were allowed.
 - One open grader limit: upgrade-uiux's `overall` judge sees only the result file, not the original, so "clearly better" splits its votes; shown both files, the same judge passed phro's failed run 3 of 3.
 

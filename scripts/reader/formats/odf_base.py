@@ -1054,8 +1054,8 @@ class Body:
                 cells.append(Cell(blocks, rs, cs, header))
             if cut_here:
                 cut.append((len(cells), _empty(blocks)))
-        while cells and _empty(cells[-1].blocks):
-            cells.pop()
+        while cells and cells[-1].rowspan == 1 and _empty(cells[-1].blocks):
+            cells.pop()  # one merged down stays: the rows below start beside it
         self.count_cut(cut, len(cells))
         return cells
 

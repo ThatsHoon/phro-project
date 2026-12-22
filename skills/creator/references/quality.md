@@ -1,4 +1,4 @@
-# Output quality: contract and cases (design step 8b)
+# Output quality: contract and cases (place.md step 9b)
 
 Firing says a skill was called. This says what it then produced. Write both before the body.
 

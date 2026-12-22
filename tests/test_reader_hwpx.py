@@ -233,6 +233,31 @@ def test_endnote_and_comment():
     assert "[^1]: 끝" in out and "[^2]: Comment: 메모" in out
 
 
+def test_notes_keep_the_letter_of_their_number():
+    # an exam's endnotes are its questions: Hancom prints the mark and the note as 문1), 문2)
+    note = ('<hp:p><hp:run><hp:ctrl><hp:endNote number="%d" prefixChar="%d" suffixChar="65289"><hp:subList>%s</hp:subList>'
+            '</hp:endNote></hp:ctrl><hp:t>%s</hp:t></hp:run></hp:p>')
+    out = md(hwpx_doc(note % (1, ord("문"), P("답 ③"), "값은?") + note % (2, ord("문"), P("답 ①"), "합은?")))
+    assert out == "[^문1]값은?\n\n[^문2]합은?\n\n[^문1]: 답 ③\n[^문2]: 답 ①\n", out
+    out = md(hwpx_doc(note % (1, ord("문"), P("가"), "x") + note % (1, ord("문"), P("나"), "y") + note % (3, 0, P("다"), "z")))
+    assert out.startswith("[^문1]x\n\n[^문1(2)]y\n\n[^3]z\n"), out  # an exam numbers each elective from the same one
+
+
+def test_master_page_text_joins_the_headers():
+    # Hancom prints a master page behind every page of its section: a textbook's running title often stands only there
+    page = f'<masterPage {NS} type="BOTH"><hp:subList>%s</hp:subList></masterPage>'
+    items = "".join(f'<opf:item id="masterpage{i}" href="Contents/masterpage{i}.xml" media-type="application/xml"/>' for i in (0, 1, 2))
+    sec = lambda *ids: '<hp:p><hp:run><hp:secPr>' + "".join(f'<hp:masterPage idRef="masterpage{i}"/>' for i in ids) + '</hp:secPr><hp:t>본문</hp:t></hp:run></hp:p>'
+    parts = {"Contents/masterpage0.xml": page % P("국어 1단원"), "Contents/masterpage1.xml": page % (P("국어 1단원") + P("읽기"))}
+    assert md(hwpx_doc(sec(0, 1) + sec(0), hpf_items=items, extra=parts)) == "Header: 국어 1단원 | 국어 1단원 읽기\n\n본문\n\n본문\n"
+    # the page for both sides is not printed where the odd and the even pages have their own
+    sides = {f"Contents/masterpage{i}.xml": (page % P(k)).replace("BOTH", k) for i, k in enumerate(("BOTH", "ODD", "EVEN"))}
+    assert md(hwpx_doc(sec(0, 1, 2), hpf_items=items, extra=sides)).startswith("Header: ODD | EVEN\n")
+    assert md(hwpx_doc(sec(0, 1), hpf_items=items, extra=sides)).startswith("Header: BOTH | ODD\n")
+    doc, ctx = parse(hwpx_doc(sec(2), hpf_items=items, extra=parts))
+    assert ctx.skipped["master_page"] == 1 and not doc.headers
+
+
 def test_header_footer():
     sec = ('<hp:p><hp:run><hp:ctrl><hp:header><hp:subList>' + P("머리말") + '</hp:subList></hp:header></hp:ctrl>'
            '<hp:ctrl><hp:footer><hp:subList>' + P("꼬리말") + '</hp:subList></hp:footer></hp:ctrl>'
@@ -614,12 +639,13 @@ def test_ole_charts_share_chart_total():
 def test_equation_never_wrong_tex():
     eq = '<hp:p><hp:run><hp:t>식 </hp:t><hp:equation><hp:script>%s</hp:script></hp:equation></hp:run></hp:p>'
     assert md(hwpx_doc(eq % "x_i over n")) == "식 $\\frac{x_i}{n}$\n"
-    assert md(hwpx_doc(eq % "rm{kg} cdot m")) == "식 `rm{kg} cdot m`\n"
-    assert md(hwpx_doc(eq % "a`b")) == "식 $a\\,b$\n"
-    assert md(hwpx_doc(eq % "a`b over c over d")) == "식 ``a`b over c over d``\n"
+    assert md(hwpx_doc(eq % "rm{kg} cdot m")) == "식 $\\mathrm{kg} \\cdot m$\n"
+    assert md(hwpx_doc(eq % "a`b")) == "식 $a b$\n"
+    assert md(hwpx_doc(eq % "a`b # c")) == "식 ``a`b # c``\n"
     lone = '<hp:p><hp:run><hp:equation><hp:script>%s</hp:script></hp:equation></hp:run></hp:p>'
     assert md(hwpx_doc(lone % "sum from{i=1} to {n} x_i")) == "$$\\sum_{i=1}^n x_i$$\n"
-    assert md(hwpx_doc(lone % "a over b over c")) == "`a over b over c`\n"
+    assert md(hwpx_doc(lone % "a &amp; b")) == "`a & b`\n"
+    assert md(hwpx_doc((eq % "f(x)").replace("</hp:run></hp:p>", "<hp:equation><hp:script>=x^2</hp:script></hp:equation></hp:run></hp:p>"))) == "식 $f(x) =x^2$\n"
 
 
 # ---- connect lines as diagrams

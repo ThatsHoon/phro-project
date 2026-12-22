@@ -78,15 +78,17 @@ The numbers match the parts below. Part 6 is the allow or deny reply. A run by h
 
 **3 Cache** ([`cache.py`](../../scripts/reader/cache.py#L155)). The key hashes the document's bytes, the reader's version, a digest of the reader's own source, and the pdf, picture and OCR engines in use. Editing the file, updating the reader or installing an OCR engine forces a fresh conversion, so nothing goes stale. A hit needs no conversion and no budget check. *Prevents:* converting the same file twice and serving output from old code.
 
-**4 Convert** ([`__init__.py`](../../scripts/reader/__init__.py#L47), [`markdown.py`](../../scripts/reader/markdown.py#L1427)). The conversion runs in a child process, so a crash cannot take the hook down. It refuses files that wear a document extension but are something else by their first bytes (SQLite caches, JPEGs, executables, Office lock files). It then calls the parser for the extension. 30 parser modules cover the 111 extensions:
+**4 Convert** ([`__init__.py`](../../scripts/reader/__init__.py#L47), [`markdown.py`](../../scripts/reader/markdown.py#L1453)). The conversion runs in a child process, so a crash cannot take the hook down. It refuses files that wear a document extension but are something else by their first bytes (SQLite caches, JPEGs, executables, Office lock files). It then calls the parser for the extension. 30 parser modules cover the 111 extensions:
 
 | Family | What the agent gets |
 |---|---|
-| Hangul: hwp (HWP 5 and 3.x), hwpx | Text, tables, notes, equations, charts. Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
+| Hangul: hwp (HWP 5 and 3.x), hwpx | Text, tables, notes, equations as TeX, charts. An equation is read by the rules Hancom prints it by (`4^n-1` is 4^(n-1)), a note keeps the letter of its number (`[^문1]`), and a master page's text joins the headers. Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
 | Office: docx, pptx, xlsx and variants, plus legacy doc, xls, ppt, xlsb | Tracked changes, comments, speaker notes, equations as TeX, SmartArt text, embedded charts. A cell shows its cached value. |
 | pdf | Text per page from a standard-library parser, or pypdfium2 when installed. Scanned pages go through OCR (below). |
 | Long tail: OpenDocument, Visio, Access, Publisher, Project, WordPerfect, iWork, DjVu, mail stores, e-books | Access gives schemas and saved SQL, never run. Project gives tasks, resources and calendars. Visio and other connected shapes become Mermaid. |
 | Pictures: WMF, EMF, PICT, WPG, TIFF | A PNG plus the text inside the picture |
+
+A table inside a cell stays short (`a / b ; c / d`) while its cells stand in the first columns. When a blank or merged cell would move a value to another column, it is written as a table.
 
 Every parser returns the same document model, and one renderer writes all the Markdown. Table shape, merge notation and hidden-content markers therefore live in one place.
 

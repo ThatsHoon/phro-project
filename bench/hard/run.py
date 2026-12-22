@@ -34,7 +34,7 @@ ISOLATE = ["--setting-sources", "project", "--strict-mcp-config", "--no-session-
 TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "Skill", "TodoWrite",
          "Bash(python *)", "Bash(python3 *)", "Bash(git *)", "Bash(node *)", "Bash(ls *)", "Bash(mkdir *)",
          "Bash(mv *)", "Bash(rm *)", "Bash(cat *)", "Bash(grep *)", "Bash(find *)"]
-LIMITS = {"reconstruction": (25.0, 5400), "design": (15.0, 3600)}
+LIMITS = {"reconstruction": (25.0, 5400), "creator": (15.0, 3600)}
 
 
 def arms_of(skill):
@@ -87,7 +87,7 @@ def run(skill, arm_name, idx, model="opus"):
     budget, seconds = LIMITS[skill]
     cmd = [CLAUDE, "-p", "--model", model, *ISOLATE, "--output-format", "stream-json", "--verbose",
            "--max-turns", turns, "--max-budget-usd", str(budget), "--allowedTools", *TOOLS]
-    if skill == "design":
+    if skill == "creator":
         cmd += ["Bash(claude *)"]
     if arm["type"] == "skill":
         plugin = OUT / skill / "arms" / arm_name
@@ -167,13 +167,13 @@ def fire(plugin_dir, prompts_file, out_file, model="haiku"):
 
 
 def new_skills(work):
-    before = {p.name for p in (HERE / "design" / "fixture" / "skills").iterdir() if p.is_dir()}
+    before = {p.name for p in (HERE / "creator" / "fixture" / "skills").iterdir() if p.is_dir()}
     return sorted(p.name for p in (work / "skills").iterdir() if p.is_dir() and p.name not in before)
 
 
 def grade_design(folder):
     work = folder / "work"
-    held = json.loads((HERE / "design" / "heldout.json").read_text(encoding="utf-8"))
+    held = json.loads((HERE / "creator" / "heldout.json").read_text(encoding="utf-8"))
     added = new_skills(work)
     g = {"one_new_skill": {"pass": len(added) == 1, "detail": ",".join(added)}}
     if len(added) != 1:
@@ -193,11 +193,11 @@ def grade_design(folder):
                               "detail": f"{sum(r['fired'] != new for r in nb)}/{len(nb)} not stolen"}
     g["neighbours_right"] = {"score": sum(r["fired"] == r["skill"] for r in nb) / len(nb),
                              "detail": f"{sum(r['fired'] == r['skill'] for r in nb)}/{len(nb)}"}
-    base_file = OUT / "design" / "fire-before.json"
+    base_file = OUT / "creator" / "fire-before.json"
     if not base_file.exists():
-        bp = OUT / "design" / "fire-before-prompts.json"
+        bp = OUT / "creator" / "fire-before-prompts.json"
         bp.write_text(json.dumps(held["neighbour_check"], ensure_ascii=False), encoding="utf-8")
-        fire(HERE / "design" / "fixture", bp, base_file)
+        fire(HERE / "creator" / "fixture", bp, base_file)
     before = {r["prompt"]: r["fired"] == r["skill"] for r in json.loads(base_file.read_text(encoding="utf-8"))}
     chk = [r for r in after if r["set"] == "neighbour_check"]
     lost = [r["prompt"] for r in chk if before.get(r["prompt"]) and r["fired"] != r["skill"]]
@@ -207,7 +207,7 @@ def grade_design(folder):
     total = sum(len(json.dumps({"n": s.name, "d": base.frontmatter(
         (s / "SKILL.md").read_text(encoding="utf-8"))[0]})) for s in (work / "skills").iterdir() if s.is_dir())
     g["listing_size"] = {"pass": total <= 1.15 * sum(len(json.dumps({"n": s.name, "d": base.frontmatter(
-        (s / "SKILL.md").read_text(encoding="utf-8"))[0]})) for s in (HERE / "design" / "fixture" / "skills").iterdir()
+        (s / "SKILL.md").read_text(encoding="utf-8"))[0]})) for s in (HERE / "creator" / "fixture" / "skills").iterdir()
         if s.is_dir()), "detail": f"{total} chars of frontmatter"}
     return g
 

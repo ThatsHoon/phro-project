@@ -78,15 +78,17 @@ flowchart TD
 
 **3 Cache** ([`cache.py`](../../../scripts/reader/cache.py#L155)). key는 문서 바이트, reader 버전, reader 자체 소스의 digest, 사용 중인 pdf·그림·OCR 엔진을 해시한 값이다. 파일을 고치거나, reader를 업데이트하거나, OCR 엔진을 설치하면 변환을 새로 하므로 오래된 결과가 남지 않는다. hit이면 변환도 예산 확인도 필요 없다. *막는 것:* 같은 파일을 두 번 변환하는 일, 옛 코드가 만든 출력을 내주는 일.
 
-**4 변환** ([`__init__.py`](../../../scripts/reader/__init__.py#L47), [`markdown.py`](../../../scripts/reader/markdown.py#L1427)). 변환은 자식 프로세스에서 돌기 때문에 crash가 나도 hook이 같이 죽지 않는다. 문서 확장자를 달았지만 첫 바이트로 보면 다른 것인 파일(SQLite cache, JPEG, 실행 파일, Office 잠금 파일)은 거부한다. 그다음 확장자에 맞는 parser를 호출한다. parser 모듈 30개가 111개 확장자를 맡는다.
+**4 변환** ([`__init__.py`](../../../scripts/reader/__init__.py#L47), [`markdown.py`](../../../scripts/reader/markdown.py#L1453)). 변환은 자식 프로세스에서 돌기 때문에 crash가 나도 hook이 같이 죽지 않는다. 문서 확장자를 달았지만 첫 바이트로 보면 다른 것인 파일(SQLite cache, JPEG, 실행 파일, Office 잠금 파일)은 거부한다. 그다음 확장자에 맞는 parser를 호출한다. parser 모듈 30개가 111개 확장자를 맡는다.
 
 | 계열 | agent가 받는 것 |
 |---|---|
-| 한글: hwp(HWP 5와 3.x), hwpx | 텍스트, 표, 주석, 수식, 차트. 배포용 문서는 파일에 든 키로 복호화한다. 암호와 DRM이 걸린 파일은 거부한다. |
+| 한글: hwp(HWP 5와 3.x), hwpx | 텍스트, 표, 주석, TeX로 바꾼 수식, 차트. 수식은 한글이 찍는 규칙대로 읽고(`4^n-1`은 4^(n-1)), 주석은 번호 앞 글자를 지키며(`[^문1]`), 바탕쪽 글은 머리말에 넣는다. 배포용 문서는 파일에 든 키로 복호화한다. 암호와 DRM이 걸린 파일은 거부한다. |
 | Office: docx, pptx, xlsx와 변형, 레거시 doc, xls, ppt, xlsb | 변경 내용 추적, 메모, 발표자 노트, TeX로 바꾼 수식, SmartArt 텍스트, 포함된 차트. 셀은 cache된 값을 보여 준다. |
 | pdf | 표준 라이브러리 parser, 또는 설치되어 있으면 pypdfium2로 얻은 페이지별 텍스트. 스캔 페이지는 OCR(아래)을 거친다. |
 | 그 밖의 형식: OpenDocument, Visio, Access, Publisher, Project, WordPerfect, iWork, DjVu, 메일 저장소, e-book | Access는 스키마와 저장된 SQL을 주며, SQL은 실행하지 않는다. Project는 작업, 리소스, 달력을 준다. Visio와 그 밖의 연결된 도형은 Mermaid가 된다. |
 | 그림: WMF, EMF, PICT, WPG, TIFF | PNG 하나와 그림 안의 텍스트 |
+
+칸 안의 표는 칸들이 앞 열부터 차 있으면 `a / b ; c / d`로 짧게 쓴다. 빈 칸이나 병합 때문에 값이 다른 열로 밀리면 표로 쓴다.
 
 모든 parser가 같은 document model을 돌려주고, renderer 하나가 Markdown을 모두 쓴다. 그래서 표 모양, 병합 표기, 숨긴 내용 표시가 한곳에만 있다.
 

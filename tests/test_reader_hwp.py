@@ -327,8 +327,8 @@ def test_equation():
 
 def test_equation_never_wrong_tex():
     assert md(hwp_file(hwp_para("식 " + FFFC, controls=(eqed("x_i over n", 1),)))) == "식 $\\frac{x_i}{n}$\n"
-    assert md(hwp_file(hwp_para("식 " + FFFC, controls=(eqed("a over b over c", 1),)))) == "식 `a over b over c`\n"
-    assert md(hwp_file(hwp_para("본문" + FFFC, controls=(eqed("rm{kg} cdot m"),)))) == "본문\n\n`rm{kg} cdot m`\n"
+    assert md(hwp_file(hwp_para("식 " + FFFC, controls=(eqed("a & b", 1),)))) == "식 `a & b`\n"
+    assert md(hwp_file(hwp_para("본문" + FFFC, controls=(eqed("rm{kg} cdot m"),)))) == "본문\n\n$$\\mathrm{kg} \\cdot m$$\n"
 
 
 # ---- inline objects

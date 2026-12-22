@@ -44,7 +44,7 @@
 <text x="808.6571428571428" y="231" font-size="11.5" fill="#efefef">0.95</text>
 <path d="M250,238 h520.4857142857143 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-520.4857142857143 z" fill="#00a888"/>
 <text x="780.4857142857143" y="247" font-size="11.5" fill="#efefef">0.90</text>
-<text x="24" y="278" font-size="14" font-weight="600" fill="#efefef">design</text>
+<text x="24" y="278" font-size="14" font-weight="600" fill="#efefef">creator</text>
 <text x="24" y="295" font-size="11.5" fill="#9c9c9c">new skill fires on its held-out requests</text>
 <text x="24" y="310" font-size="11.5" fill="#9c9c9c">vs anthropic skill-creator</text>
 <path d="M250,268 h465.8 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-465.8 z" fill="#338ced"/>

@@ -230,7 +230,7 @@ SOFTWARE.
 
 ## rhwp
 
-Ported: the per-item BinData compression bit, the control-character classes, the DRM sniff, the track-changes ViewText preference and the range-tag kinds in `scripts/reader/formats/hwp.py`; ViewText decoding in `scripts/reader/formats/hwp_records.py`; the Hancom-native OLE chart (probe, data grid, series orientation, title and chart type) in `scripts/reader/formats/hwp_chart.py`; the HWP 3.x special-character sizes, the drawing object tree (frame and common headers, per-type details, a shape's text box paragraph list), the araea as old-Hangul jamo, Hancom's private symbol and hanja code ranges and the default outline formats (`src/parser/hwp3/mod.rs`, `drawing.rs`, `johab.rs`, `outline_numbering.rs`) in `scripts/reader/formats/hwp3.py`.
+Ported: the per-item BinData compression bit, the control-character classes, the DRM sniff, the track-changes ViewText preference and the range-tag kinds in `scripts/reader/formats/hwp.py`; ViewText decoding in `scripts/reader/formats/hwp_records.py`; the Hancom-native OLE chart (probe, data grid, series orientation, title and chart type) in `scripts/reader/formats/hwp_chart.py`; the HWP 3.x special-character sizes, the drawing object tree (frame and common headers, per-type details, a shape's text box paragraph list), the araea as old-Hangul jamo, Hancom's private symbol and hanja code ranges and the default outline formats (`src/parser/hwp3/mod.rs`, `drawing.rs`, `johab.rs`, `outline_numbering.rs`) in `scripts/reader/formats/hwp3.py`; the equation script's token, term and script rules and its command names (`src/renderer/equation/`) in `scripts/reader/formats/hancom_eq.py`.
 
 ```
 MIT License

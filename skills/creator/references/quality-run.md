@@ -1,12 +1,12 @@
 # Measuring what a skill produces
 
-Used by `design` step 11 when step 8b wrote cases, and on its own when the user asks how good a skill's output is. Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
+Used by `place.md` step 11 when step 9b wrote cases, and on its own when the user asks how good a skill's output is. Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
 
 Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`.
 
 ## 1. Contract and cases
 
-`skills/<name>/CONTRACT.md` and `evals/quality/<name>/` must exist in the copy, as `${CLAUDE_PLUGIN_ROOT}/skills/design/references/quality.md` describes. If they do not, write them by that file first, and get the user's yes on the contract before any run.
+`skills/<name>/CONTRACT.md` and `evals/quality/<name>/` must exist in the copy, as `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/quality.md` describes. If they do not, write them by that file first, and get the user's yes on the contract before any run.
 
 ## 2. Run
 

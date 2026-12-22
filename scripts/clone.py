@@ -7,7 +7,8 @@ A project's first use copies the plugin to ~/phro-<PROJECT> (the folder name in 
   clone.py sync [--from DIR] [--dry-run]                        run from a copy: take a newer original, keeping what the project added or changed
   clone.py merged <path>...                                     run from a copy: the original's change to a kept file is now in it
 
-`tests/route_cases.json` is a union by id: the project's cases stay and the original's new ones are added (`merged`).
+`tests/route_cases.json` is a union by id: the project's cases stay and the original's new ones are added (`merged`);
+a case of the original whose skill it renamed or removed follows the original.
 A kept file the original also changed prints `kept-changed` (with `<base>..<new>` commits of the original's repository when
 known) and stays listed until `merged`; one the original deleted prints `kept-removed`.
 
@@ -208,11 +209,14 @@ def base_of(repo, ref, rel, recorded):
     return None
 
 
-def missing_cases(mine, theirs):
+def merge_cases(mine, theirs, gone):
     try:
         mine, theirs = read_json(mine), read_json(theirs)
         have = {case["id"] for case in mine}
-        return mine, [case for case in theirs if case["id"] not in have]
+        now = {(case["id"], case["prompt"]): case for case in theirs}
+        kept = [now.get((case["id"], case["prompt"]), case) if case.get("skill") in gone else case for case in mine]
+        new = [case for case in theirs if case["id"] not in have]
+        return kept + new, len(new) + sum(a != b for a, b in zip(mine, kept))
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -260,6 +264,7 @@ def take(record, source, where, dry_run, history=None):
     pending = {}
     planned = []
     merged = []
+    gone = {rel.split("/")[1] for rel in old if rel.startswith("skills/") and rel.endswith("/SKILL.md") and not (source / rel).exists()}
 
     def act(kind, rel):
         counts[kind] += 1
@@ -282,13 +287,13 @@ def take(record, source, where, dry_run, history=None):
             act("added", rel)
         else:
             current = digest(target)
-            found = rel == CASES and current != wanted and old.get(rel) != current and missing_cases(target, source / rel)
+            found = rel == CASES and current != wanted and old.get(rel) != current and merge_cases(target, source / rel, gone)
             if found:
                 if found[1]:
-                    planned.append(f"merge\t{rel}\t{len(found[1])}")
-                    merged.append(f"merged\t{rel}\t{len(found[1])}")
+                    planned.append(f"merge\t{rel}\t{found[1]}")
+                    merged.append(f"merged\t{rel}\t{found[1]}")
                     if not dry_run:
-                        target.write_text("[\n" + ",\n".join(" " + json.dumps(case, ensure_ascii=False) for case in sum(found, [])) + "\n]\n", encoding="utf-8", newline="")
+                        target.write_text("[\n" + ",\n".join(" " + json.dumps(case, ensure_ascii=False) for case in found[0]) + "\n]\n", encoding="utf-8", newline="")
                 files[rel] = wanted
                 continue
             if current != wanted and old.get(rel) != current:

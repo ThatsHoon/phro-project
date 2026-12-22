@@ -25,7 +25,7 @@ def demo():
         env = {**os.environ, "USERPROFILE": str(home), "HOME": str(home)}
         env.pop("CLAUDE_PROJECT_DIR", None)
         original = base / "cache/0.2.5"
-        shutil.copytree(ROOT, original, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(ROOT, original, ignore=shutil.ignore_patterns(".git", "__pycache__", ".phro-project"))
         (original / ".git").mkdir()
         (original / ".git/config").write_text("x\n", encoding="utf-8")
         (original / ".in_use").mkdir()  # what Claude Code leaves in a plugin folder while a session uses it
@@ -130,7 +130,7 @@ def demo():
         data = json.loads((newer / clone.MANIFEST).read_text(encoding="utf-8"))
         data["version"] = "9.0.0"
         (newer / clone.MANIFEST).write_text(json.dumps(data), encoding="utf-8")
-        with (newer / "skills/design/SKILL.md").open("a", encoding="utf-8") as f:
+        with (newer / "skills/creator/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nA new line in the original.\n")
         with (newer / "skills/diagnose-tools/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nThe original changed this too.\n")
@@ -151,7 +151,7 @@ def demo():
         out = run(copy, "sync")
         assert out.returncode == 0, out.stderr
         assert tree(newer) == before_newer, "the original never changes"
-        assert "A new line in the original." in (copy / "skills/design/SKILL.md").read_text(encoding="utf-8"), out.stdout
+        assert "A new line in the original." in (copy / "skills/creator/SKILL.md").read_text(encoding="utf-8"), out.stdout
         assert (copy / "skills/fresh/SKILL.md").exists() and not (copy / "skills/grill/SKILL.md").exists(), out.stdout
         assert not (copy / "skills/grill").exists() and (copy / "skills").is_dir(), "a folder the removal left empty goes with it"
         assert (copy / "skills/own/SKILL.md").read_text(encoding="utf-8") == own, "what the project added stays"
@@ -173,17 +173,17 @@ def demo():
         assert "pending" not in json.loads((copy / clone.ORIGIN).read_text(encoding="utf-8"))
         assert "updated\t0" in out.stdout and "added\t0" in out.stdout and "removed\t0" in out.stdout, out.stdout
 
-        (newer / "skills/design/SKILL.md").write_text("restored\n", encoding="utf-8")
+        (newer / "skills/creator/SKILL.md").write_text("restored\n", encoding="utf-8")
         assert "9.0.0 is newer" in hook(copy, app), "an original changed in place is newer, with no new version number"
-        with (copy / "skills/design/SKILL.md").open("a", encoding="utf-8") as f:
+        with (copy / "skills/creator/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nA second project edit.\n")
         (newer / "skills/fresh/SKILL.md").unlink()
         with (copy / "skills/fresh/SKILL.md").open("a", encoding="utf-8") as f:
             f.write("\nThe project grew this.\n")
         out = run(copy, "sync")
-        assert "restored" not in (copy / "skills/design/SKILL.md").read_text(encoding="utf-8"), "a file the project edited is never overwritten"
+        assert "restored" not in (copy / "skills/creator/SKILL.md").read_text(encoding="utf-8"), "a file the project edited is never overwritten"
         assert (copy / "skills/fresh/SKILL.md").exists() and "kept-removed\tskills/fresh/SKILL.md" in out.stdout, "nor deleted, and the removal is named"
-        assert "kept-changed\tskills/design/SKILL.md" in out.stdout, out.stdout
+        assert "kept-changed\tskills/creator/SKILL.md" in out.stdout, out.stdout
 
         cases = "tests/route_cases.json"
 
@@ -191,13 +191,20 @@ def demo():
             listed = json.loads((root / cases).read_text(encoding="utf-8")) + [{"id": ident, "skill": None, "prompt": ident}]
             (root / cases).write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
         add_case(copy, "project-own")
+        listed = json.loads((copy / cases).read_text(encoding="utf-8"))
+        listed[0]["skill"] = "grill"
+        (copy / cases).write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
+        record = json.loads((copy / clone.ORIGIN).read_text(encoding="utf-8"))
+        record["files"]["skills/grill/SKILL.md"] = "0" * 16
+        (copy / clone.ORIGIN).write_text(json.dumps(record), encoding="utf-8")
         add_case(newer, "original-new")
         dry = run(copy, "sync", "--dry-run")
-        assert f"merge\t{cases}\t1" in dry.stdout and "original-new" not in (copy / cases).read_text(encoding="utf-8"), dry.stdout
+        assert f"merge\t{cases}\t2" in dry.stdout and "original-new" not in (copy / cases).read_text(encoding="utf-8"), dry.stdout
         out = run(copy, "sync")
         ids = [c["id"] for c in json.loads((copy / cases).read_text(encoding="utf-8"))]
         assert ids[-2:] == ["project-own", "original-new"] and len(ids) == len(set(ids)), "routing cases are a union by id: the project's stay, the original's new ones arrive"
-        assert f"merged\t{cases}\t1" in out.stdout and f"kept\t{cases}" not in out.stdout and f"kept-changed\t{cases}" not in out.stdout, out.stdout
+        assert f"merged\t{cases}\t2" in out.stdout and f"kept\t{cases}" not in out.stdout and f"kept-changed\t{cases}" not in out.stdout, out.stdout
+        assert json.loads((copy / cases).read_text(encoding="utf-8"))[0]["skill"] == "creator", "a case whose skill the original renamed follows it"
         before = (copy / cases).read_bytes()
         out = run(copy, "sync")
         assert (copy / cases).read_bytes() == before and cases not in out.stdout, "with nothing new to bring, the file is left alone and not named"

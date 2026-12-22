@@ -146,6 +146,14 @@ def test_covered_cells_span():
     assert out == "|A||\n-|-\nx|y\n\nMerged: A1:B1\n", out
 
 
+def test_a_blank_cell_merged_down_keeps_its_place_in_a_nested_table():
+    inner = table_xml([cell("A") + cell("B") + cell("C"),
+                       cell("a1") + cell("", 'table:number-rows-spanned="2"'),
+                       "<table:table-cell/><table:covered-table-cell/>" + cell("c2")])
+    body = f"<table:table><table:table-row><table:table-cell>{inner}</table:table-cell>{cell('z')}</table:table-row></table:table>"
+    assert "<tr><td>a1<td rowspan=2><tr><td><td>c2</table>" in md(odt_doc(body)), md(odt_doc(body))
+
+
 def test_header_rows_and_repeated_cells():
     body = ('<table:table><table:table-header-rows><table:table-row>' + cell("h1") + cell("h2")
             + '</table:table-row></table:table-header-rows><table:table-row>'

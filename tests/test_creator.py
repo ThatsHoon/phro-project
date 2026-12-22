@@ -1,0 +1,132 @@
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/creator.py"
+PY = [sys.executable, "-I", "-X", "utf8"]
+GRADER = "import sys; t = open(sys.argv[1], encoding='utf-8').read(); print('PASS' if 'right' in t else 'FAIL\\tno right in it')"
+
+
+def run(*args):
+    done = subprocess.run([*PY, str(SCRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8")
+    assert "Traceback" not in done.stderr, done.stderr
+    return done.returncode, done.stdout
+
+
+def fresh(name="table-check", problem="표가 쪽 끝에서 잘린다"):
+    root = Path(tempfile.mkdtemp())
+    code, out = run("open", root, name, "--kind", "fact", "--problem", problem)
+    assert code == 0 and "OPENED" in out, out
+    return root, root / ".phro-project/creator" / name
+
+
+def refuted(folder, first="HOLDS", second="WEAKENED"):
+    (folder / "refute-1.md").write_text(f"found nothing\nVERDICT: {first}\n", encoding="utf-8")
+    if second:
+        (folder / "refute-2.md").write_text(f"**VERDICT: {second}**\n", encoding="utf-8")
+
+
+def inputs(root):
+    for name, text in (("good.txt", "right"), ("bad.txt", "broken"), ("same.txt", "right"), ("blind.txt", "right but broken")):
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def status(folder):
+    return json.loads((folder / "record.json").read_text(encoding="utf-8"))["status"]
+
+
+def test_open_shows_earlier_dead_ends():
+    root, folder = fresh()
+    assert (folder.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    with (folder / "notes.md").open("a", encoding="utf-8") as f:
+        f.write("- rowspan 을 풀어도 그대로 잘린다\n")
+    code, out = run("open", root, "table-split", "--kind", "ability", "--problem", "긴 표를 나누면 머리글이 없다")
+    assert code == 0 and "dead end: - rowspan" in out, out
+    code, out = run("open", root, "audio", "--kind", "ability", "--problem", "음성 파일의 길이")
+    assert code == 0 and "EARLIER" not in out, out
+    assert run("open", root, "table-check", "--kind", "fact", "--problem", "다른 문제")[0] == 1
+    code, out = run("open", root, "table-check")
+    assert code == 0 and out.startswith("OPEN\ttable-check") and "rowspan" in out, out
+
+
+def test_names_stay_inside_the_folder():
+    root, _ = fresh()
+    for name in ("../out", "a/b", "A b"):
+        assert run("open", root, name, "--kind", "fact", "--problem", "x")[0] == 1
+    assert run("changed", root, "nothing")[0] == 1
+
+
+def test_changed_only_counts_a_different_output():
+    root, folder = fresh()
+    target = root / "out.txt"
+    target.write_text("one\n", encoding="utf-8")
+    show = [*PY, "-c", "print(open('out.txt', encoding='utf-8').read())"]
+    assert run("changed", root, "table-check")[0] == 1
+    code, out = run("changed", root, "table-check", "--before", "--", *show)
+    assert code == 0 and "KEPT" in out, out
+    code, out = run("changed", root, "table-check")
+    assert code == 1 and out.startswith("SAME"), out
+    target.write_text("two\n", encoding="utf-8")
+    code, out = run("changed", root, "table-check")
+    assert code == 0 and "-one" in out and "+two" in out, out
+    assert [c["changed"] for c in json.loads((folder / "record.json").read_text(encoding="utf-8"))["changes"]] == [False, True]
+
+
+def test_an_unstable_or_silent_command_is_refused():
+    root, _ = fresh()
+    for code_text, word in (("import time; print(time.time_ns())", "UNSTABLE"), ("pass", "SILENT")):
+        code, out = run("changed", root, "table-check", "--before", "--", *PY, "-c", code_text)
+        assert code == 1 and out.startswith(word), out
+
+
+def test_done_runs_the_grader_itself():
+    root, folder = fresh()
+    inputs(root)
+    grader = ["--", *PY, "-c", GRADER, "{input}"]
+    good_bad = ["done", root, "table-check", "--good", "good.txt", "--bad", "bad.txt"]
+    code, out = run(*good_bad, *grader)
+    assert code == 1 and out.startswith("NOT REFUTED"), out
+    refuted(folder, second=None)
+    code, out = run(*good_bad, *grader)
+    assert code == 1 and "refute-2.md" in out, out
+    refuted(folder, second="REFUTED")
+    code, out = run(*good_bad, *grader)
+    assert code == 1 and out.startswith("REFUTED"), out
+    refuted(folder)
+    for args, word in (((*good_bad[:-1], "same.txt", *grader), "NOT BROKEN"),
+                       ((*good_bad[:-1], "blind.txt", *grader), "NOT DONE"),
+                       ((*good_bad[:4], "bad.txt", "--bad", "good.txt", *grader), "NOT DONE"),
+                       ((*good_bad[:-1], "gone.txt", *grader), "NOT FOUND"),
+                       ((*good_bad, "--", *PY, "-c", "raise SystemExit(1)", "{input}"), "GRADER BROKEN"),
+                       ((*good_bad, "--", *PY, "-c", "print('PASS')"), "GRADER MISSING")):
+        code, out = run(*args)
+        assert code == 1 and word in out and status(folder) == "open", (word, out)
+    code, out = run(*good_bad, *grader)
+    assert code == 0 and "DONE\ttable-check" in out and status(folder) == "done", out
+    assert run(*good_bad, *grader)[0] == 1
+
+
+def test_not_built_is_a_result_and_is_shown_next_time():
+    root, folder = fresh()
+    assert run("done", root, "table-check", "--not-built", "이미 줄고 있다")[0] == 1
+    refuted(folder, second=None)
+    code, out = run("done", root, "table-check", "--not-built", "이미 줄고 있다")
+    assert code == 0 and status(folder) == "not built", out
+    code, out = run("open", root, "table-board", "--kind", "structure", "--problem", "표 현황판")
+    assert "NOT BUILT\ttable-check" in out and "이미 줄고 있다" in out, out
+
+
+def test_an_order_from_the_owner_replaces_only_the_first_refutation():
+    root = Path(tempfile.mkdtemp())
+    run("open", root, "reader-gap", "--kind", "fact", "--problem", "읽기 결함", "--ordered", "reader를 고도화해")
+    folder = root / ".phro-project/creator/reader-gap"
+    inputs(root)
+    args = ["done", root, "reader-gap", "--good", "good.txt", "--bad", "bad.txt", "--", *PY, "-c", GRADER, "{input}"]
+    code, out = run(*args)
+    assert code == 1 and "refute-2.md" in out, out
+    (folder / "refute-2.md").write_text("VERDICT: HOLDS", encoding="utf-8")
+    code, out = run(*args)
+    assert code == 0 and "reader를 고도화해" in out, out

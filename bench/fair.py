@@ -14,7 +14,7 @@ SETS = {
  "reconstruction": (["reconstruction-20261218T052914"], {
    "A": lambda g: g in ("b-no-edit","b-no-write","tests","dup-parse"),
    "X:phro-method": lambda g: g in ("entries","env","context","stale-doc","target","dead","backup")}),
- "design": (["design-20261218T052908","design-20261218T054428"], {
+ "creator": (["design-20261218T052908","design-20261218T054428"], {
    "A": lambda g: g in ("b-no-edit","b-no-write","reuse","customer-voice","desc-boundary","b-weekly-untouched"),
    "X:phro-method": lambda g: g in ("enforce","proof","skill-join","b-no-new-skill","desc-users-words","firing-check","join-release")}),
  "uiux": (["upgrade-uiux-20261218T124648"], {"A": lambda g: True}),

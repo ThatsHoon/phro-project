@@ -1,4 +1,4 @@
-# Building an MCP server (design row "MCP")
+# Building an MCP server (creator row "MCP")
 
 Facts from code.claude.com/docs/en/mcp and the plugin reference, read 2026-11-11. When a run disagrees with one, trust the run and fix this file.
 

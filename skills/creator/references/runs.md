@@ -1,4 +1,4 @@
-# A run nobody watches (design step 5)
+# A run nobody watches (creator step 5)
 
 A scheduled task, a `/loop`, or a pass repeated until a condition holds. Left alone, an agent drifts from the goal, counts time spent as progress, keeps what might help, and reinterprets the goal to call it met. The prompt below is the contract that stops each of those; write it before the first pass.
 

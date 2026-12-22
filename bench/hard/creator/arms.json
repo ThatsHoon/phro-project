@@ -1,8 +1,8 @@
 {
- "skill": "design",
- "note": "Hard case: the arm builds the skill and may run claude to check firing. phro-design is the whole plugin's scripts with the design skill, set up as this run's project copy so its clone step writes nothing outside the run.",
+ "skill": "creator",
+ "note": "Hard case: the arm builds the skill and may run claude to check firing. phro-creator is the whole plugin's scripts with the creator skill, set up as this run's project copy so its clone step writes nothing outside the run.",
  "arms": [
-  {"name": "phro-design", "type": "skill", "source": "{repo}/skills/design", "as": "design", "with": ["{repo}/scripts", "{repo}/.claude-plugin"], "copy": true, "invoke": "Use the design skill."},
+  {"name": "phro-creator", "type": "skill", "source": "{repo}/skills/creator", "as": "creator", "with": ["{repo}/scripts", "{repo}/.claude-plugin"], "copy": true, "invoke": "Use the creator skill."},
   {"name": "anthropic-skill-creator", "type": "skill", "source": "{vendor}/anthropics__skills/skills/skill-creator", "as": "skill-creator", "invoke": "Use the skill-creator skill."},
   {"name": "plugin-dev-skill-development", "type": "skill", "source": "{vendor}/anthropics__claude-plugins-official/plugins/plugin-dev/skills/skill-development", "as": "skill-development", "invoke": "Use the skill-development skill."},
   {"name": "superpowers-writing-skills", "type": "skill", "source": "{cache}/superpowers-dev/superpowers/6.4.2/skills/writing-skills", "as": "writing-skills", "invoke": "Use the writing-skills skill."},

@@ -216,13 +216,14 @@ def comment_rules():
         assert "Write no comments" in injected and "| when:" not in injected and "lean: <" not in injected, injected[:200]
     compass_skill = (ROOT / "skills/compass/SKILL.md").read_text(encoding="utf-8")
     assert "debt" not in compass_skill and "(hook: guard.py)" in compass_skill
-    assert "5b. A repeated mistake" in (ROOT / "skills/design/SKILL.md").read_text(encoding="utf-8")
-    has_all("skills/design/SKILL.md", ("`${CLAUDE_PLUGIN_ROOT}/skills/design/references/mistake.md`", "`${CLAUDE_PLUGIN_ROOT}/skills/design/references/build.md`"))
+    assert "5. A repeated mistake" in (ROOT / "skills/creator/references/place.md").read_text(encoding="utf-8")
+    has_all("skills/creator/references/place.md", ("`${CLAUDE_PLUGIN_ROOT}/skills/creator/references/mistake.md`",))
+    has_all("skills/creator/SKILL.md", ("`${CLAUDE_PLUGIN_ROOT}/skills/creator/references/build.md`",))
 
 
 def design_reads_a_repository_as_repo_brief_does():
-    has_all("skills/design/SKILL.md", ("as `${CLAUDE_PLUGIN_ROOT}/skills/design/references/outside.md` says",))
-    has_all("skills/design/references/outside.md", ("## Read", "## Risk signals"))
+    has_all("skills/creator/references/place.md", ("as `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/outside.md` says",))
+    has_all("skills/creator/references/outside.md", ("## Read", "## Risk signals"))
 
 
 def callers_from_the_graph():
@@ -253,9 +254,9 @@ def evidence_rules():
     assert "how to try it" not in text and "diagnostic question" not in text and "Quote only the log lines" not in text
     has_all("skills/grill/SKILL.md", ("A question that a quick run or prototype can settle is a fact too",
                                       "If `<root>/docs/core/` exists", "If `<root>/queue/` exists", "the tree file is the only record"))
-    has_all("skills/design/SKILL.md", ("`echo-description`",))
-    has_all("skills/design/references/mistake.md", ("the rule was the symptom",))
-    has_all("skills/design/references/build.md", ("names what is wrong, where, and the next step", "stops the run before any side effect"))
+    has_all("skills/creator/references/place.md", ("`echo-description`",))
+    has_all("skills/creator/references/mistake.md", ("the rule was the symptom",))
+    has_all("skills/creator/references/build.md", ("names what is wrong, where, and the next step", "stops the run before any side effect"))
 
 
 def long_run_rules():
@@ -268,8 +269,8 @@ def long_run_rules():
               "a rerunnable script, proven first on one unit by hand",
               "what must outlive this context goes to a file, not the chat"):
         assert s in main and s in sub, s
-    has_all("skills/design/SKILL.md", ("| Scheduled run or loop |", "`references/runs.md`"))
-    has_all("skills/design/references/runs.md", ("A duration is not a finish condition", "## Before turning it on",
+    has_all("skills/creator/references/place.md", ("| Scheduled run or loop |", "`references/runs.md`"))
+    has_all("skills/creator/references/runs.md", ("A duration is not a finish condition", "## Before turning it on",
                                                  "a minimum number of attempts", "`queue.py log`", "`queue.py pause`",
                                                  "never a looser check", "stops the run instead of passing it on"))
     has_all("skills/compass/SKILL.md", ("with no enforcer in parentheses", "--default \"keep the rule as written\"",

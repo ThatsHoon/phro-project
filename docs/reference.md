@@ -14,7 +14,7 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- Four skill descriptions in the listing, `design`, `grill`, `show` and `update`, about 1,860 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
+- Four skill descriptions in the listing, `creator`, `grill`, `show` and `update`, about 1,590 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
 - What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear and compaction. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's context. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - `SessionStart` and `UserPromptSubmit` each start one process, `hook.py`, which runs the hooks of `compass`, `lean`, `queue` and `graph` in turn and prints what each prints; one that fails ends alone. Measured on a large project, 2026-12-05: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
@@ -27,10 +27,12 @@ phro-project/
   README.md                    the overview
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
+  agents/refuter.md            tries to overturn a conclusion from the raw data, for creator
   agents/uiux-walker.md        the browser walk of upgrade-uiux, with only the tools a walk needs
   hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
   skills/
-    design/SKILL.md            adding a capability: find it, place it, build it, make it fire
+    creator/SKILL.md            building what a smarter model would not have: refute, take apart, grade, connect
+      references/place.md      where a skill, rule, hook or MCP server goes, its joins, and making it fire
       references/runs.md       the prompt of a run nobody watches: finish condition, permissions, budget, trail
       references/route.md      whether skills get called on real prompts, and who takes each miss
       references/quality-run.md   what a skill produces with and without it, against its contract
@@ -60,6 +62,8 @@ phro-project/
   scripts/
     project.py                 plugin structure, routing tests. Standard library only
     tools.py                   every AI tool one project loads, its measured session cost and use. Standard library only
+    creator.py                 creator's record: opens it, compares output before and after a fix, runs the grader. Standard library only
+    walls.py                   where the project's sessions kept hitting a wall, from its transcripts. Standard library only
     clone.py                   a project's own copy of this plugin: ensure and sync. Standard library only
     compass.py                 the hook; status, lint, stamp and usage of docs/core. Standard library only
     graph.py                   the code graph of a checkout: find, impact, index, status, setup and its hook
@@ -76,7 +80,7 @@ phro-project/
     reference.md               this file
     history.md                 how each skill and feature was built: ideas, sources, measurements, decisions
     benchmark.md               the main skills measured against outside plugins on the same tasks
-    design-history.md          in a project's copy, what design built there
+    design-history.md          in a project's copy, what creator built there
     assets/                    the benchmark chart, light and dark
   fixtures/
     midwork.jsonl              synthetic mid-task conversation that a routing run resumes
@@ -86,6 +90,8 @@ phro-project/
     test_run_tests.py          run_tests.py: each failure named, a file that does not load reported, the pins
     test_project.py            seeded-defect test of project.py
     test_tools.py              tools.py on a made-up config: scopes, overrides, worktree sessions, window, findings
+    test_creator.py            creator.py: dead ends shown again, an unchanged output, a grader that crashes or sees nothing
+    test_walls.py              walls.py on made-up transcripts: each signal, a fork counted once, the window, masked secrets
     test_clone.py              a project's copy: the original stays unchanged, projects stay apart, sync keeps the project's files
     test_compass.py            seeded-defect test of compass.py
     test_graph.py              graph.py on a made-up checkout: callers, documents, an edit, an ambiguous name, the hooks
@@ -111,48 +117,62 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`design` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `design` or `diagnose-tools` reaches its routing step, it reads `skills/design/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`creator` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `creator` or `diagnose-tools` reaches its routing step, it reads `skills/creator/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
-design -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
+creator -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
 compass init -> sessions start from docs/core -> scheduled refresh -> report drift
 reconstruction -> freeze -> unit ledger and agent baseline, your yes -> target, your yes -> phased moves with gates -> every unit checked -> documents and goals -> agent context audit -> code graph -> agent tasks again
 ```
 
-### 1. Adding a capability: `design`
+### 1. Building a capability: `creator`
 
-Say what the project should be able to do, and from when: "make this method a skill and call it after every design draft", "find a plugin that reads this file type and add it to this project".
+Say what does not work or what you wish were possible: "nothing opens this file format, take it apart", "find what keeps blocking our sessions and fix it for good", or, for the plugin itself, "make this method a skill and call it after every design draft".
+
+creator checks that the problem is real, recent and not already solved, has the `refuter` agent try to overturn the conclusion from the raw data, and asks you one round: build, join or stop, how large, and in what form. For a build it writes three designs on different principles, takes apart what it does not know, makes the grader before the work, and has the refuter try again at the end. A change that needs no new file takes three steps. [The guide](skills/creator.md) explains each step.
+
+`python -I -X utf8 scripts/creator.py <command>` keeps the record in `<root>/.phro-project/creator/<name>/`, which git ignores, and takes two claims from no one:
+
+| Command | What it does |
+|---|---|
+| `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you already decided it is built |
+| `changed <root> <name> --before -- <command>`, then `changed <root> <name>` | Runs the same command before and after a fix; exits 1 when the output is the same, and refuses a command whose output varies by itself |
+| `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED |
+| `done <root> <name> --not-built "<reason>"` | Closes it without building, after the first refutation |
+
+It cannot stop a session that never calls it, and the refuter's file is trusted as written.
+
+When the result is a skill, a rule, a hook, an MCP server or a scheduled run, or when you ask only to measure existing skills, creator follows `skills/creator/references/place.md`:
 
 1. Run `summary` and `check` to read the current structure. A project root means the skills in its `.claude`.
-2. Name the problem and how a fix would look. If neither can be named, recommend not building.
-3. Look for what exists: installed skills and plugins, the plugin catalog, tools on the machine, packages. A skill only you can invoke cannot be called by the model, and a skill that waits for your answers stops an automatic flow, so its method goes into a project skill instead.
-4. For anything from outside, check the publisher, license, what it runs and whether project files leave the machine. You approve the exact item, and it installs for this project only with `--scope local` or `--scope project`.
-5. Place the capability on the first row that fits:
+2. Look for what exists: installed skills and plugins, the plugin catalog, tools on the machine, packages. A skill only you can invoke cannot be called by the model, and a skill that waits for your answers stops an automatic flow, so its method goes into a project skill instead.
+3. For anything from outside, check the publisher, license, what it runs and whether project files leave the machine. You approve the exact item, and it installs for this project only with `--scope local` or `--scope project`.
+4. Place the capability on the first row that fits:
 
    | Place | When |
    |---|---|
    | Don't build | The platform or an installed skill does it and fires when it should |
-   | Install | Someone built it, and it passed step 4 |
+   | Install | Someone built it, and it passed step 3 |
    | Extend a part | It is an existing skill's job, reached by its existing trigger |
    | Standing rule | "When X, do Y", where the model can see X. One line in the core index's work rules, or `.claude/rules` without `docs/core` |
    | Script | The step is deterministic |
    | Skill only you invoke | It needs judgment, and it moves files, spends money or is always typed |
    | Skill | It needs judgment, and a user request can name it |
    | Skill with `paths` | It matters only when certain files are touched |
-   | Scheduled run or loop | It must happen with nobody typing, on a clock or again and again until a condition holds. Its prompt follows `skills/design/references/runs.md`: a checkable finish condition, what it may do without asking, a budget per pass, one change and one check per step, a trail row per decision |
+   | Scheduled run or loop | It must happen with nobody typing, on a clock or again and again until a condition holds. Its prompt follows `skills/creator/references/runs.md`: a checkable finish condition, what it may do without asking, a budget per pass, one change and one check per step, a trail row per decision |
    | Hook | It must react to an event the model does not act on, and a miss was measured |
    | MCP | It needs a connection or shared state that running a script cannot give |
 
-6. A project's skill goes in that project's copy of this plugin, never in the original, so no other project receives it and a sync cannot overwrite it. Updates flow one way, from the original into copies; nothing in a copy goes back.
-7. Write down the session token cost of a new skill and the descriptions it would overlap. Then design its joins with the project's other skills, scripts, hooks and standing rules: for each part it touches, the kind of join (it feeds this one, this one feeds it, one runs right after the other, both answer the same moment, both use the same file), the point in real work where that happens and how often. Each join gets one proposal, such as a handoff line in a body, a standing rule naming the next skill, a shared script, an output format the other reads, or a merge; you pick from at most 5, and a pair with no real point of contact gets none.
-8. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`. For each join you picked: a case where the earlier step happens and the next skill must fire, a control without the join, and one that pushes to skip it.
-9. Write the description last, in the words users really type.
-10. Build it if you asked for that, with its standing rule in the same step.
-11. Measure by `references/route.md`, and by `references/quality-run.md` when step 8 wrote output cases, once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
+5. A project's skill goes in that project's copy of this plugin, never in the original, so no other project receives it and a sync cannot overwrite it. Updates flow one way, from the original into copies; nothing in a copy goes back.
+6. Write down the session token cost of a new skill and the descriptions it would overlap. Then design its joins with the project's other skills, scripts, hooks and standing rules: for each part it touches, the kind of join (it feeds this one, this one feeds it, one runs right after the other, both answer the same moment, both use the same file), the point in real work where that happens and how often. Each join gets one proposal, such as a handoff line in a body, a standing rule naming the next skill, a shared script, an output format the other reads, or a merge; you pick from at most 5, and a pair with no real point of contact gets none.
+7. Write how it fires before the code. From a prompt: about 8 that should fire and about 8 close misses, in the copy's `tests/route_cases.json`. From a step in the work: cases with `after` and `rule`. For each join you picked: a case where the earlier step happens and the next skill must fire, a control without the join, and one that pushes to skip it.
+8. Write the description last, in the words users really type.
+9. Build it if you asked for that, with its standing rule in the same step.
+10. Measure by `references/route.md`, and by `references/quality-run.md` when step 7 wrote output cases, once you approve the cost, and report which existing cases broke. A join counts as verified when the next skill fires after the earlier step in at least 2 of 3 runs, its control does not, and no case of a skill the join edited broke. Until then it is reported as built and not measured.
 
-### 2. Measuring calls: `design/references/route.md`
+### 2. Measuring calls: `creator/references/route.md`
 
-This is design's measuring step. Ask design for it on its own when a skill seems not to fire; `references/quality-run.md` measures a skill's output the same way, with and without it.
+This is the measuring step of creator's `place.md`. Ask creator for it on its own when a skill seems not to fire; `references/quality-run.md` measures a skill's output the same way, with and without it.
 
 1. Collect cases. Prompts typed together with a skill command are best (`mine`), since the skill used is the label.
 2. Collect competitors (`catalog`). Real misses come from the other installed skills.
@@ -210,7 +230,7 @@ Detection machinery is not stacked in advance. Measure per skill, and move a ski
 5. `lint` must pass before `stamp`. It flags AI marks and tells, change history, dates, overlong documents, dead paths, unlisted documents, source patterns that match no file and hidden text in the index. A `>` quote is the user's own words, so it is never flagged for wording.
 6. After `/compact` or an automatic compaction, in any session or fork of the project, the hook tells that session to compare its summary with the documents and update what is out of date, then run `lint`. A summary reaches a hook only on `PostCompact`, which cannot call a model or reach the session, so the session that already holds the summary does the work and no extra run is paid for. After a manual `/compact` this happens with your next message. A session that ends first updates nothing, and whether sessions follow the instruction is not measured.
 7. A refresh ends with `stamp --drift "<line>"`: work that serves no listed goal, and goals with no recent work, in at most 200 characters. The folder list from `status` is what it judges this from. Every session receives this line after the index, about 50 tokens.
-8. A refresh also sweeps the work rules. For each rule in the index with no enforcer named beside it, it looks in what changed (the problem log, reverts in git, feedback memories) for the mistake the rule guards. When that mistake happened again and no open ticket proposes it yet, it opens a can-wait ticket proposing an enforcement by design step 5b, with the default "keep the rule as written", and names it in its report. Without this, a written rule that keeps being broken is caught only when you correct it.
+8. A refresh also sweeps the work rules. For each rule in the index with no enforcer named beside it, it looks in what changed (the problem log, reverts in git, feedback memories) for the mistake the rule guards. When that mistake happened again and no open ticket proposes it yet, it opens a can-wait ticket proposing an enforcement by creator place.md step 5, with the default "keep the rule as written", and names it in its report. Without this, a written rule that keeps being broken is caught only when you correct it.
 
 Session transcripts are never a source for these documents, since they can hold private data. Sources are memory, documents, code and, right after a compaction, the summary the session already holds. `usage` is the one script that opens them: it counts reads of each document and prints no text.
 
@@ -305,6 +325,22 @@ Findings from `check` are candidates, not verdicts:
 | `mcp-unpinned` | An MCP server fetched at start by `npx`, `uvx`, `bunx` or `pipx` with no exact version, so it runs whatever is newest |
 
 On real plugins, `broken-ref` was often an example path in a skill about writing skills, and `duplicate-file` was often deliberate. That is why `diagnose-tools` opens each file.
+
+## `walls.py`
+
+Run as `python -I -X utf8 scripts/walls.py scan <project root> [--days N] [--top 8]`, then `walls.py show <project root> <row id>...`. It finds what a new capability could remove, from what happened and not from ideas: requests the owner typed again and again, files changed again after one owner message and then the next, throwaway scripts written again, files read over and over, limits the model stated, failures that came back, and time spent waiting. `scan` writes `<root>/.phro-project/walls/walls.json` and nothing else; no model is called and nothing leaves the machine.
+
+It reads transcripts, which `compass` never does: excerpts of what the owner typed and what the model said land in that file and, through `show`, in the session that asks. Excerpts are cut to 200 characters and strings shaped like keys are masked, which is a filter and not a guarantee.
+
+A fork's transcript starts with a copy of its parent's records, so records are merged by id. On one project of 264 transcripts (28 GB, 2026-12-22) this left 132,683 records, and a scan took 43 to 50 seconds on 12 processes.
+
+How far to trust a row, from reading that project's evidence the same day:
+- `limit`: about 33 of 40 sampled sentences were real limits of the session. The rest describe a design or quote a text.
+- `ask`: the largest row (a status report asked for 168 times on 36 days) was real, 2 of the 14 places read being other requests, but it had mostly stopped weeks before. That is why each row carries `last_30d` and `trend`, and why rows whose rate halved are listed last.
+- `churn` and `text` are weak. Most of the messages between two changes were new wishes, not complaints, so read them first.
+- `wait` counts the time of a whole command, so a chained command is listed under its first program.
+
+Not covered: subagent transcripts, and what no transcript shows, such as work the owner never asked for.
 
 ## `tools.py`
 
@@ -501,6 +537,8 @@ python -I -X utf8 scripts/read.py setup [--venv DIR] [--check] [--decline] [--re
 
 `setup` alone installs, `--check` reports the venv's state, `--decline` records that the user never wants it (the offer stops) and `--remove` deletes the venv. `--venv DIR` chooses the folder, and `setup` refuses a folder that is not a pdf venv. The hook looks in this order: `PHRO_READER_PYENV`, then `CLAUDE_PLUGIN_DATA/pdf-venv`, then the folder `setup --venv` recorded, then a default beside the cache. Inside the plugin `CLAUDE_PLUGIN_DATA` is set, so it takes priority over a folder chosen with `setup --venv` in a shell. `PHRO_READER_PYENV=off` forces the built-in parser. A venv that fails its file check is not used: the pdf is read by the built-in parser and the Read offers the repair.
 
+Hangul equations: a script becomes TeX by the rules Hancom prints it by. What is written without a space is one term, so `2a over 3b` and `r^n-1` keep all of it; `rm` and `it` change only the font and are dropped, except on words such as units. A `}` or `RIGHT` that nothing opened is skipped, as Hancom does. A script outside those rules (a line break outside an array, a drawn ladder, a private-use character) is shown as written, in a code span.
+
 Each page starts at a `## Page N` line. A scanned page is read by OCR when an engine is present, else linked as an image so Claude looks at it; form fields and comments are read, and hidden layers and hidden text are left out and marked. Read's `pages` selects those pages in the Markdown (a page shown nowhere as an image goes to Claude's own Read, and one past the end is reported). pypdfium2's pdfium has no V8 or XFA, so no JavaScript runs; an XFA form and attached files are reported by name, not read. A pdf that cannot be converted or times out is read by Claude's own Read; an encrypted or DRM-protected one, or one over the size budget, is denied with the `pdf` skill named. To edit or create a pdf, use `anthropic-skills:pdf`.
 
 HWP protection: a distribution document is decrypted with the key the file itself carries and read like any other `.hwp`. One locked with a password or a certificate is denied with "the file is encrypted and needs a password", and one under DRM (the FileHeader DRM flags, or a Fasoo or SoftCamp container) with "the file is DRM-protected"; no password is tried and DRM is not removed. An encrypted or obfuscated `.doc` is denied as encrypted too.
@@ -564,7 +602,7 @@ python -I -X utf8 <copy>/scripts/graph.py impact docs/core/goals.md
 python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an encrypted Office file"
 ```
 
-- Who calls it: the session start rule and the edit hook; subagents with a shell through SubagentStart; `design` (step 3, what exists, and its joins), `grill` (facts before a round) and `reconstruction` (a second map beside the import clusters at the ledger, and the subsystems against the modules at the end).
+- Who calls it: the session start rule and the edit hook; subagents with a shell through SubagentStart; `creator` (what exists, and its joins), `grill` (facts before a round) and `reconstruction` (a second map beside the import clusters at the ledger, and the subsystems against the modules at the end).
 - No daemon. One SQLite file per checkout under the user's cache folder (`%LOCALAPPDATA%/phro-project/graph`, or `PHRO_GRAPH_DIR`), never inside the repository. Every query first re-reads the files whose size or modification time changed, so an answer follows the edits on disk.
 - A project folder that is not a git checkout works too: git lists it as if it were one, so its `.gitignore` files decide what is left out, and each checkout inside it is read as part of the same graph. The rule reaches a session there once an index with code exists. A folder with more than 20,000 code and document files is refused as not one project.
 - `find` matches Korean and other non-ASCII words by prefix, so a word with a particle attached is still found.
@@ -592,7 +630,7 @@ The ranking weights were set on these same ten paraphrases, so the 8 of 10 is a 
 
 ## Not done yet
 
-- Use of the design (its join and measuring steps included) and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
+- Use of the creator (its join and measuring steps included) and diagnose-tools skills in real work. A capability built on request and a step-triggered skill have only passed scripted checks, not a run with a model.
 - A scheduled `compass` refresh, and a session in a second project. One project has its documents, and the hook has fired there.
 - `reconstruction` start to finish on a whole project with a person confirming the ledger and the target. Only its script has met real projects, on scratch copies.
 - Routing test of this plugin's own skills with `tests/route_cases.json`, 28 cases, about $4. The cases are written by the author, which inflates the rate, so it waits for prompts really typed.
