@@ -8,6 +8,7 @@ Suites that measure the main skills against outside skills doing the same job. R
 bench/
   build.py              build the arms of a suite, score a run
   run.sh                build, run every arm with claude plugin eval, score
+  live/read.py          a real session reads one document of each kind through this checkout (run before a release)
   <skill>/arms.json     the arms: this repository's skill, outside skills, no skill
   <skill>/cases/<case>/
     prompt.md           frontmatter for claude plugin eval and a body holding {invoke}

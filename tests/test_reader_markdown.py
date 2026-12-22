@@ -1166,32 +1166,44 @@ def test_hidden_code_and_lang():
     assert R(Doc(blocks=[Code("x", "s`q\nl")])) == "```sql\nx\n```\n"
 
 
-def _render_time(doc, runs=3):
-    """The best of `runs` render times of `doc` (the least disturbed by load) and the output."""
-    import time
-    best, out = None, ""
-    for _ in range(runs):
-        t0 = time.process_time()
-        out = R(doc)
-        took = time.process_time() - t0
-        best = took if best is None else min(best, took)
-    return best, out
+def _render_ratio(make, n):
+    """The CPU time of rendering `make(4 * n)` over that of rendering `make(n)` four times, the lowest of up to three
+    rounds, and both outputs. The four go around the big one, because a busy machine's speed drifts between runs."""
+    small, large = make(n), make(4 * n)
+    best = None
+    for _ in range(3):
+        took = {4: 0.0, 1: 0.0}
+        for doc, k in ((small, 4), (small, 4), (large, 1), (small, 4), (small, 4)):
+            t0 = time.process_time()
+            out = R(doc)
+            took[k] += time.process_time() - t0
+            if k == 1:
+                big = out
+        ratio = took[1] / took[4]
+        best = ratio if best is None else min(best, ratio)
+        if best < 2:
+            break
+    return best, out, big
 
 
 def test_render_joins_in_linear_time():
-    # Doubling the text must not much more than double the render time. Joined with `out += s`, where the platform's
-    # realloc moves the buffer, each piece copies the text so far: doubling quadruples the time (measured 3.3 s -> 13 s
-    # for the blocks, 2.3 s -> 8.9 s for the runs). Collected and joined once, it doubles (0.11 s -> 0.21 s).
-    for n in (4_500,):  # blocks: about 9 MB, then 18 MB
-        small, out = _render_time(Doc(blocks=[P(f"{i:05d}" + "w" * 1995) for i in range(n)]))
-        assert len(out) == n * 2_002 - 1 and out.startswith("00000w")
-        large, out = _render_time(Doc(blocks=[P(f"{i:05d}" + "w" * 1995) for i in range(2 * n)]))
-        assert len(out) == 2 * n * 2_002 - 1 and large < 3 * small, (small, large)
-    for n in (150_000,):  # runs of one paragraph: 7.5 MB, then 15 MB
-        small, out = _render_time(Doc(blocks=[Para([Text(f"{i:06d}" + "v" * 44) for i in range(n)])]))
-        assert len(out) == n * 50 + 1 + (n * 50 - 1) // 2000 and max(map(len, out.splitlines())) == 2000
-        large, out = _render_time(Doc(blocks=[Para([Text(f"{i:06d}" + "v" * 44) for i in range(2 * n)])]))
-        assert len(out) == 2 * n * 50 + 1 + (2 * n * 50 - 1) // 2000 and large < 3 * small, (small, large)
+    """One long text must take about as long as its four quarters. Joined with `out += s`, where the platform's realloc
+    moves the buffer, each piece copies the text so far, and the long text takes four times as long."""
+    def blocks(n):
+        return Doc(blocks=[P(f"{i:05d}" + "w" * 1995) for i in range(n)])
+
+    def runs(n):
+        return Doc(blocks=[Para([Text(f"{i:06d}" + "v" * 44) for i in range(n)])])
+
+    n = 2_250
+    ratio, small, large = _render_ratio(blocks, n)
+    assert (len(small), len(large)) == (n * 2_002 - 1, 4 * n * 2_002 - 1) and large.startswith("00000w")
+    assert ratio < 2, ratio
+    n = 75_000
+    ratio, small, large = _render_ratio(runs, n)
+    for k, out in (n, small), (4 * n, large):
+        assert len(out) == k * 50 + 1 + (k * 50 - 1) // 2000 and max(map(len, out.splitlines())) == 2000
+    assert ratio < 2, ratio
 
 
 FIG_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24

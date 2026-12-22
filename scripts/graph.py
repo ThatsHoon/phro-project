@@ -42,10 +42,11 @@ MAX_BYTES = 1_500_000
 MINIFIED_LINE = 1000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
+CONVERT_JOBS = 4
 RETRY_SECONDS = 86400
 LOCK_STALE = 900
 LOCK_WAIT = 60
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 SECTION_CHARS = 3000
 SENTENCE_CHARS = 160
 UNREAD_SHOWN = 10
@@ -442,6 +443,11 @@ def ts_extract(src: str, path: str, lang: str):
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 TICKED = re.compile(r"`([^`\n]{2,120})`")
 LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+PLAIN = re.compile(r"(?<![A-Za-z0-9_./\\-])(?:[A-Za-z0-9_.\-]+/)*[A-Za-z0-9_\-]+\.(?:"
+                   + "|".join(sorted((e[1:] for e in CODE), key=len, reverse=True)) + r")(?![A-Za-z0-9_])"
+                   r"|(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]{5,}(?![A-Za-z0-9_])")
+CODE_SHAPED = re.compile(r"[A-Za-z0-9]_[A-Za-z0-9]|[a-z][A-Z]|\.")
+NOT_PLAIN = re.compile(r"`[^`\n]*`|\]\([^)]*\)|https?://\S+")
 PATH_TOKEN = re.compile(r"[\w.\-/]+(?:::[\w.]+(?:\(\))?)?")
 EDIT_DOCS = 3
 
@@ -472,11 +478,12 @@ def pieces(rows):
 
 def doc_extract(src: str, path: str):
     """A document's text (Markdown, prose, or an office or pdf file the reader converted) as sections: one per
-    heading, each holding its text and the links to code it names (backticked names, relative links to files). The
-    text of a section past SECTION_CHARS goes into parts, each with its own line."""
+    heading, each holding its text and the links to code it names (backticked names, relative links to files, and in
+    plain text a code file's name or a word shaped like an identifier: Word and pdf have no backticks). The text of a
+    section past SECTION_CHARS goes into parts, each with its own line."""
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).name, qual="", line=1, end=len(lines), doc="", body="")]
-    uses, trail, fence = [], [], False
+    uses, plain, trail, fence = [], {}, [], False
     current = defs[0]
     text = []
 
@@ -507,8 +514,11 @@ def doc_extract(src: str, path: str):
             for token in LINK.findall(line):
                 if "://" not in token:
                     uses.append((current["qual"], token, None, "links", i))
+            for token in PLAIN.findall(NOT_PLAIN.sub(" ", line.replace("\\_", "_"))):
+                if CODE_SHAPED.search(token):
+                    plain.setdefault((current["qual"], token), i)
     close()
-    return defs, [], uses
+    return defs, [], uses + [(qual, token, None, "names", i) for (qual, token), i in plain.items()]
 
 
 def prose(src: str) -> bool:
@@ -625,7 +635,8 @@ JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"]
 
 
 def link(db):
-    """Rebuild every edge from the stored definitions, imports and uses."""
+    """Rebuild every edge from the stored definitions, imports and uses. An identifier in a document's plain text is a link
+    only when the document also names one of the code's files: a standard's own term may be spelled like a class here."""
     nodes = db.execute("select id, kind, name, qual, file from nodes").fetchall()
     by_qual, by_name, file_node, lang_of = {}, {}, {}, {}
     for i, kind, name, qual, file in nodes:
@@ -713,11 +724,25 @@ def link(db):
             node, target = imported(file, local)
             if target and target != file:
                 add(file_node.get(file), file_node[target], "imports", "EXTRACTED", 0)
-    stem_of = {}
+    stem_of, spoken, file_of = {}, [], {n[0]: n[4] for n in nodes}
     for name_, files in stems.items():
         stem_of.setdefault(os.path.splitext(name_)[0], []).extend(files)
     for file, src, name, recv, rel, line in db.execute("select file, src, name, recv, rel, line from uses"):
         source = by_qual.get((file, src))
+        if rel == "names":
+            if "." in name:
+                path = name.lstrip("./")
+                hits = [f for f in stems.get(path.split("/")[-1], []) if f == path or f.endswith("/" + path)]
+                hits = [f for f in hits if f == path] or hits
+                conf = "EXTRACTED" if "/" in path else "INFERRED"
+                if len(hits) == 1:
+                    add(source, file_node[hits[0]], "mentions", conf, line)
+            else:
+                cands = by_name.get(name, [])
+                cands = [c for c in cands if not is_test(c[2])] or cands
+                if len(cands) == 1:
+                    spoken.append((file, source, cands[0][0], line))
+            continue
         if rel in ("mentions", "links"):
             if rel == "links" or "/" in name or os.path.splitext(name)[1].lower() in (*CODE, *TEXT_DOCS):
                 path = name.split("::")[0].lstrip("./")
@@ -737,8 +762,7 @@ def link(db):
                           or by_qual.get((c[2], ".".join(parts[-2:]))) == c[0]]
                 for c in owners[:3]:
                     add(source, c[0], "mentions", "EXTRACTED", line)
-                if owners:
-                    continue
+                continue
             cands = [c for c in cands if not is_test(c[2])] or cands
             if len(cands) <= 3:
                 for c in cands:
@@ -775,6 +799,11 @@ def link(db):
         else:
             for dst, conf in guess(file, name, ("method", "function")):
                 add(source, dst, rel, conf, line)
+    code_files = {i for f, i in file_node.items() if lang_of[f] != "doc"}
+    about = {file_of[s] for (s, d, rel) in edges if rel == "mentions" and d in code_files}
+    for file, source, dst, line in spoken:
+        if file in about:
+            add(source, dst, "mentions", "INFERRED", line)
     called = {(s, d) for (s, d, rel) in edges if rel == "calls"}
     db.execute("delete from edges")
     db.executemany("insert into edges values(?,?,?,?,?)",
@@ -943,16 +972,21 @@ def read_text(root: Path, full: bool):
 def read_documents(root: Path, db, waiting):
     """Convert the waiting documents and store them. The index is locked only for the storing, so queries and edits go
     on meanwhile."""
+    from concurrent.futures import ThreadPoolExecutor
     lock, turn = db_path(root).with_suffix(".lock"), db_path(root).with_suffix(".convert")
     if not waiting or not take_lock(turn):
         return "ok"
     try:
-        started, read = time.monotonic(), []
+        started = time.monotonic()
         waiting = sorted(waiting, key=lambda w: (w[2], w[0]))
-        for rel, stat, _ in waiting:
+
+        def convert(item):
             if time.monotonic() - started > CONVERT_BUDGET:
-                break
-            read.append((rel, stat, attempt(root, rel, "bin")))
+                return None
+            return item[0], item[1], attempt(root, item[0], "bin")
+
+        with ThreadPoolExecutor(CONVERT_JOBS) as pool:
+            read = [r for r in pool.map(convert, waiting) if r]
         if not read:
             return "ok"
         until = time.monotonic() + LOCK_WAIT
@@ -964,7 +998,8 @@ def read_documents(root: Path, db, waiting):
             for rel, stat, result in read:
                 store(db, rel, stat, "bin", result)
             link(db)
-            stamp(db, root, pending=sum(1 for w in waiting[len(read):] if not w[2]))
+            done = {r[0] for r in read}
+            stamp(db, root, pending=sum(1 for w in waiting if not w[2] and w[0] not in done))
             db.commit()
         finally:
             lock.unlink(missing_ok=True)

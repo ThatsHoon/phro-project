@@ -54,6 +54,17 @@
         ]
       }
     ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I -S -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/read.py\" hook",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^Read$",
@@ -62,6 +73,16 @@
             "type": "command",
             "command": "python -I -S -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/read.py\" hook",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "^(Bash|PowerShell)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I -S -X utf8 \"${CLAUDE_PLUGIN_ROOT}/scripts/read.py\" hook",
+            "timeout": 10
           }
         ]
       },
