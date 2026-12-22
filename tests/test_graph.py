@@ -166,6 +166,22 @@ def test_a_search_is_told_the_callers_it_did_not_show():
         assert searched(root, env, quiet, session="g4") == "", quiet
 
 
+def test_many_callers_are_all_named_by_file():
+    root, env = checkout()
+    for k in range(6):
+        (root / f"pkg/user_{k}.py").write_text("from pkg.core import price\n\n\n" + "".join(f"def f{k}_{n}():\n    return price({n})\n\n\n" for n in range(5)), encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert code == 0 and "direct callers: 32 in code, 1 in tests, all listed" in out, out
+    assert "  pkg/user_3.py  f3_0:5, f3_1:9, f3_2:13, f3_3:17, f3_4:21" in out and "more" not in out, out
+    assert "  tests/test_core.py  test_price:5" in out, out
+    for k in range(6, 60):
+        (root / f"pkg/user_{k}.py").write_text("from pkg.core import price\n\n\n" + "".join(f"def f{k}_{n}():\n    return price({n})\n\n\n" for n in range(5)), encoding="utf-8")
+    code, out = run(root, env, "impact", "price")
+    assert "all listed" not in out and "add --all" in out and len(out) < 6000, out[:900]
+    code, out = run(root, env, "impact", "price", "--all")
+    assert "302 in code, 1 in tests, all listed" in out and "f59_4:21" in out, out[-900:]
+
+
 def test_find_by_words_reaches_the_docstring():
     root, env = checkout()
     code, out = run(root, env, "find", "tax of an item")

@@ -3,7 +3,7 @@
 **1분 요약.**
 - checkout 하나에 대한 로컬 index다. 모든 함수·클래스·메서드, 그것을 호출하는 곳, 그것에 닿는 테스트, 그것을 언급하는 문서 섹션을 담는다.
 - 에이전트가 원래 grep으로 찾던 질문에 명령 두 개가 답한다. `impact <name or path>`는 이 변경이 무엇에 닿는지, `find "<words>"`는 이 일이 어디서 처리되거나 결정되는지를 알려 준다. 답 하나는 약 600 token으로 잘린다.
-- Claude Code hook을 통해 에이전트에 전달된다. 세션 시작 때 짧은 규칙 하나, 그리고 호출자가 있는 symbol 안쪽을 고치는 edit 직전에 메모 하나를 보낸다.
+- Claude Code hook을 통해 에이전트에 전달된다. 세션 시작 때 짧은 규칙 하나, 그리고 호출자가 있는 symbol 안쪽을 고치는 edit 직전에 메모 하나, 그리고 찾던 symbol의 정의나 호출 위치를 놓친 grep 직후에 메모 하나를 보낸다.
 - 측정한 것은 검색뿐이다. 처음 보는 코드 query 10개에서 정답 파일을 1위에 올린 횟수가 8번이었고, graphify는 3번, grep은 1번이었다. 이것이 있을 때 에이전트가 호출자를 덜 깨뜨리는지는 측정하지 않았다.
 
 **아래에서 쓰는 용어.**
@@ -40,7 +40,7 @@ python -I -X utf8 <plugin>/scripts/graph.py status                       # what 
 ```text
 $ graph.py impact dangling
 scripts/graph.py:1086  function dangling  [subsystem: scripts/reader (__init__), 34 files]
-direct callers: 2 in code, 0 test files
+direct callers: 2 in code, 0 in tests, all listed
   scripts/graph.py:1164  file_impact
   scripts/graph.py:1364  before_doc_edit
 indirect (up to 2 calls away): 2 symbols in 1 files: scripts/graph.py
@@ -93,7 +93,7 @@ flowchart TD
     S6 --> OUT
 ```
 
-규칙과 edit 메모를 빼면, 에이전트가 요청하기 전까지 graph에서 context에 들어가는 것은 없다.
+규칙, edit 메모, grep 뒤의 메모를 빼면, 에이전트가 요청하기 전까지 graph에서 context에 들어가는 것은 없다.
 
 ## 4. 부분별 설명
 
@@ -104,6 +104,8 @@ flowchart TD
 **2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
 
 **3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. Word와 pdf처럼 backtick이 없는 문서에서는 본문에 적힌 코드 파일 이름도 링크가 되고, 그런 파일 이름이 있는 문서라면 symbol 하나만 가진 식별자도 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만 4개씩 동시에, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
+
+**Grep 뒤의 메모** (`after_search`). symbol 하나만 쓰는 이름을 grep했는데 결과에 정의나 호출 위치가 있는 파일이 빠졌으면 그 위치를 알려 준다. 모두 나왔으면 아무 말도 하지 않고, 이름마다 세션에 한 번만 말한다. 에이전트는 graph를 부르지 않고 grep을 쓴다. 규칙을 받은 세션 108개에서 grep은 1,211번, graph 명령은 4번이었다. 실제 세션 9개에서 grep한 이름 360개를 재생하면 182개에서 빠진 파일을 알려 줄 수 있었고, 그중 76개(42%)는 에이전트가 이후 15단계 안에 그 파일을 열었다. 무작위 파일은 2%였다.
 
 **4. Standing rule** (`hook`, `for_subagent`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent는 shell을 실행할 수 있고 index가 있을 때만 규칙을 받는다.
 

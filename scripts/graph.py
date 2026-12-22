@@ -2,7 +2,7 @@
 the subsystems they and their documents form. One SQLite file per checkout in the user's cache, no daemon; every query first re-reads the files that changed.
 
   graph.py find "<name or words>" [--root DIR] [--limit N]   ranked places in the code and documents
-  graph.py impact "<name | path::name>" [--root DIR] [--depth N]   callers, tests, documents and subsystem of a symbol
+  graph.py impact "<name | path::name>" [--root DIR] [--depth N] [--all]   callers, tests, documents and subsystem of a symbol
   graph.py impact "<path | doc::heading>"   what a document names and what links to it; who imports a code file
   graph.py index [DIR] [--full]     build or refresh the index (the SessionStart hook runs it in the background)
   graph.py status [DIR]             what the index holds
@@ -11,6 +11,7 @@ the subsystems they and their documents form. One SQLite file per checkout in th
                                     SubagentStart: the same rule for an agent with a shell, once the index holds code
                                     PreToolUse on Edit: name the callers and documents of the symbol about to change,
                                     or the paths a document edit names that are not on disk, once a session
+                                    PostToolBatch: what a search for one symbol did not show (called by read.py hook)
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
@@ -70,6 +71,9 @@ BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
 EDIT_CALLERS = 6
+CALLER_LINES = 14
+CALLERS_SHOWN = 80
+CALLER_CHARS = 5600
 SEARCH_NOTES = 2
 SEARCH_CALLERS = 4
 SEARCH_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{4,}")
@@ -1263,7 +1267,15 @@ def find(root, query, limit):
     return 0
 
 
-def impact(root, token, depth):
+def grouped(rows, most):
+    """(a line a file with its callers as `name:line`, how many of `rows` are left out past `most`)."""
+    by_file = {}
+    for r in sorted(rows[:most], key=lambda r: (is_test(r[4]), r[4], r[5])):
+        by_file.setdefault(r[4], []).append(f"{r[3] or '<module>'}:{r[5]}" + ("" if r[6] == "EXTRACTED" else "?"))
+    return [f"  {f}  {', '.join(names)}" for f, names in by_file.items()], len(rows) - len(rows[:most])
+
+
+def impact(root, token, depth, every=False):
     db, state = refresh(root)
     if state == "loose":
         print(LOOSE)
@@ -1304,13 +1316,21 @@ def impact(root, token, depth):
     direct = [r for r in direct if r[0] not in ids]
     code = [r for r in direct if not is_test(r[4])]
     tests = {r[4] for r in direct if is_test(r[4])}
-    lines.append(f"direct callers: {len(code)} in code, {len(tests)} test files")
-    for r in code[:14]:
-        tag = "" if r[6] == "EXTRACTED" else "  (INFERRED: name match only)"
-        verb = "" if r[7] == "calls" else f" [{r[7]}]"
-        lines.append(f"  {r[4]}:{r[5]}  {r[3] or '<module>'}{verb}{tag}")
-    if len(code) > 14:
-        lines.append(f"  (+{len(code) - 14} more)")
+    in_tests = [r for r in direct if is_test(r[4])]
+    guessed = any(r[6] != "EXTRACTED" for r in direct)
+    if len(code) <= CALLER_LINES:
+        lines.append(f"direct callers: {len(code)} in code, {len(in_tests)} in tests" + (", all listed" if direct else ""))
+        for r in code:
+            tag = "" if r[6] == "EXTRACTED" else "  (INFERRED: name match only)"
+            verb = "" if r[7] == "calls" else f" [{r[7]}]"
+            lines.append(f"  {r[4]}:{r[5]}  {r[3] or '<module>'}{verb}{tag}")
+        shown = grouped(in_tests, CALLERS_SHOWN if not every else None)
+    else:
+        shown = grouped(code + in_tests, CALLERS_SHOWN if not every else None)
+        lines.append(f"direct callers: {len(code)} in code, {len(in_tests)} in tests, "
+                     + (f"{CALLERS_SHOWN} shown (add --all for the rest)" if shown[1] else "all listed")
+                     + ("; ? marks a guess by name only" if guessed else ""))
+    lines += shown[0]
     seen, frontier, far = set(ids) | {r[0] for r in direct}, {r[0] for r in direct}, []
     for _ in range(max(0, depth - 1)):
         if not frontier:
@@ -1351,7 +1371,7 @@ def impact(root, token, depth):
             "select d.path from files d join files c on c.cluster=d.cluster where c.path=? and d.kind in ('doc','bin') "
             "order by d.path limit 4", (target[4],))]
         lines.append("documents: none name it" + (f"; its subsystem's documents: {', '.join(near)}" if near else ""))
-    print(clip(lines + note(db, state)))
+    print(clip(lines + note(db, state), CALLER_CHARS if every is False else 10 ** 9))
     return 0
 
 
@@ -1814,7 +1834,7 @@ def main(argv):
 
     root_opt = option("--root", None)
     limit, depth, full = int(option("--limit", 8)), int(option("--depth", 2)), "--full" in rest
-    args = [a for a in rest if a != "--full"]
+    args = [a for a in rest if a not in ("--full", "--all")]
     if command in ("index", "status"):
         root = Path(args[0] if args else root_opt or os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
     else:
@@ -1840,7 +1860,7 @@ def main(argv):
         print(json.dumps([(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if isinstance(got, tuple) else []))
         return 0
     if command in ("find", "impact") and args:
-        return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth)
+        return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth, "--all" in rest)
     print(__doc__)
     return 1
 
