@@ -8,9 +8,10 @@
   creator.py changed <root> <name>                           run the same command after the fix: exit 1 when nothing changed
   creator.py done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>
         run the grader on every input: each good one must pass and each bad one must fail
-  creator.py done <root> <name> --not-built "<reason>"       close it without building
+  creator.py done <root> <name> --not-built "<reason>" --again-when "<fact>"   close it without building; the fact is what would make it worth building
 
-Everything stays in <root>/.phro-project/creator/<name>/, which git ignores: record.json, notes.md with the dead ends, and the
+Everything stays in <root>/.phro-project/creator/<name>/, which git ignores: record.json, notes.md with the dead ends (each with
+the month and an `again when:`, or the record does not close), and the
 refuter's refute-1*.md (before building) and refute-2*.md (after), each with a line `VERDICT: HOLDS`, `WEAKENED` or `REFUTED`.
 A grader prints `PASS`, or `FAIL` with what is wrong, as its last line; anything else counts as a broken grader, since a crash
 is not a failed input. Commands run in <root> without a shell.
@@ -27,6 +28,8 @@ import sys
 from pathlib import Path
 
 NOTES = "# {name}\n\n## Facts\n\nEach with how it was observed.\n\n## Dead ends\n\n"
+MONTH = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}(?!\d)|(?<!\d)20\d\d년 \d{1,2}월")
+AGAIN = re.compile(r"(?:again when|재검토 조건)\s*[:：]\s*\S", re.I)
 VERDICT = re.compile(r"^\W*VERDICT\W+(HOLDS|WEAKENED|REFUTED)\b", re.M)
 
 
@@ -64,6 +67,11 @@ def dead_ends(folder):
     return notes.partition("## Dead ends")[2].partition("\n## ")[0].strip()
 
 
+def bare_dead_ends(folder):
+    ends = re.split(r"\n(?=[-*] )", dead_ends(folder))
+    return [end.splitlines()[0][:120] for end in ends if end and not (MONTH.search(end) and AGAIN.search(end))]
+
+
 def words(text):
     return {w[:2] if "가" <= w[0] <= "힣" else w for w in re.findall(r"[a-z0-9_]{3,}|[가-힣]{2,}", text.lower())}
 
@@ -71,7 +79,7 @@ def words(text):
 def show(folder, record):
     print(f"{record['status'].upper()}\t{record['name']}\t{record['kind']}\t{record['problem']}")
     if record.get("reason"):
-        print(f"  not built: {record['reason']}")
+        print(f"  not built, {record.get('closed', '')[:7]}: {record['reason']} (again when: {record.get('again_when') or 'not recorded, so test it afresh'})")
     for line in dead_ends(folder).splitlines():
         print(f"  dead end: {line}")
 
@@ -96,7 +104,7 @@ def open_(a):
     print(f"OPENED\t{folder}")
     close = sorted((e for e in earlier if e[0]), key=lambda e: -e[0])
     if close:
-        print(f"EARLIER\t{len(close)} records share words with this one")
+        print(f"EARLIER\t{len(close)} records share words with this one. What failed or was not built then forbids nothing: when its condition holds, or a newer model, tool or method is at hand, try it again")
     for _, where, record in close[:5]:
         show(where, record)
 
@@ -176,11 +184,16 @@ def done(a, command):
     record = load(folder)
     if record["status"] != "open":
         stop(f"CLOSED\t{a.name}\talready {record['status']}")
+    bare = bare_dead_ends(folder)
+    if bare:
+        stop("\n".join(f"BARE DEAD END\t{end}\tadd what was tried with which model or tool, the month as 2026-12, and `again when: <fact>`" for end in bare))
     first = "ordered" if record.get("ordered") and not a.not_built else verdict(folder, 1)
     if a.not_built:
         if command or a.good or a.bad:
             stop("BOTH GIVEN\t--not-built takes no grader")
-        record.update(status="not built", reason=a.not_built, closed=now(), refuted=[first])
+        if not (a.again_when or "").strip():
+            stop("NO CONDITION\tgive --again-when, the fact that would make it worth building")
+        record.update(status="not built", reason=a.not_built, again_when=a.again_when, closed=now(), refuted=[first])
         save(folder, record)
         return print(f"NOT BUILT\t{a.name}\t{a.not_built}")
     if not a.good or not a.bad or not any("{input}" in part for part in command):
@@ -236,6 +249,7 @@ def main():
             p.add_argument("--good", nargs="+", default=[])
             p.add_argument("--bad", nargs="+", default=[])
             p.add_argument("--not-built")
+            p.add_argument("--again-when")
     a = parser.parse_args(given)
     if not Path(a.root).is_dir():
         stop(f"NOT FOUND\t{a.root}\tgive the project root")

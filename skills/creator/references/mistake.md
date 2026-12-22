@@ -9,4 +9,4 @@ A repeated mistake is placed by what enforces the fix, not by cost, since nothin
 | Type, lint or test | A check that fails on the mistake; prove it by running it on a real past instance |
 | Written rule | Only for a judgment call no check can make, as one standing rule naming what it guards |
 
-Name the rung in the rule that stays, as compass's writing rules say, and report why each higher rung did not work. When a structural fix lands, the written rule it replaces is deleted on the user's yes: the rule was the symptom.
+Name the rung in the rule that stays, mark it `(session: <why>; drop when: <fact>)` unless the user worded it, as compass's writing rules say, and report why each higher rung did not work. When a structural fix lands, the written rule it replaces is deleted on the user's yes: the rule was the symptom.

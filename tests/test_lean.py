@@ -185,7 +185,7 @@ def hooks_json():
                                                  {"type": "command", "command": hint, "timeout": 5},
                                                  {"type": "command", "command": graph, "timeout": 5}]}], hooks.get("SubagentStart")
     for event in ("SessionStart", "UserPromptSubmit"):
-        assert any("hook.py" in h["command"] and " lean " in h["command"] for e in hooks[event] for h in e["hooks"]), event
+        assert any("hook.py" in h["command"] and "lean" in h["command"].split() for e in hooks[event] for h in e["hooks"]), event
 
 
 def has_all(rel, strings):

@@ -1,4 +1,4 @@
-# Building a hook (creator row "Hook")
+# Building a hook (place.md step 4, row "Hook")
 
 Facts from code.claude.com/docs/en/hooks, read 2026-11-11. When a run disagrees with one, trust the run and fix this file.
 

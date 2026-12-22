@@ -43,8 +43,12 @@ def test_open_shows_earlier_dead_ends():
     assert (folder.parent / ".gitignore").read_text(encoding="utf-8") == "*\n"
     with (folder / "notes.md").open("a", encoding="utf-8") as f:
         f.write("- rowspan 을 풀어도 그대로 잘린다\n")
+    refuted(folder)
+    closing = ("done", root, "table-check", "--not-built", "이미 줄고 있다", "--again-when", "표가 다시 늘 때")
+    code, said = run(*closing)
+    assert code == 1 and "BARE DEAD END\t- rowspan" in said and status(folder) == "open", said
     code, out = run("open", root, "table-split", "--kind", "ability", "--problem", "긴 표를 나누면 머리글이 없다")
-    assert code == 0 and "dead end: - rowspan" in out, out
+    assert code == 0 and "dead end: - rowspan" in out and "forbids nothing" in out, out
     code, out = run("open", root, "audio", "--kind", "ability", "--problem", "음성 파일의 길이")
     assert code == 0 and "EARLIER" not in out, out
     assert run("open", root, "table-check", "--kind", "fact", "--problem", "다른 문제")[0] == 1
@@ -114,9 +118,13 @@ def test_not_built_is_a_result_and_is_shown_next_time():
     assert run("done", root, "table-check", "--not-built", "이미 줄고 있다")[0] == 1
     refuted(folder, second=None)
     code, out = run("done", root, "table-check", "--not-built", "이미 줄고 있다")
+    assert code == 1 and "NO CONDITION" in out and status(folder) == "open", out
+    with (folder / "notes.md").open("a", encoding="utf-8") as f:
+        f.write("- rowspan 을 풀었다: 그대로 잘린다\n  Sonnet 4.6, 2026-03, 재검토 조건: 파서가 바뀔 때\n")
+    code, out = run("done", root, "table-check", "--not-built", "이미 줄고 있다", "--again-when", "표가 다시 늘 때")
     assert code == 0 and status(folder) == "not built", out
     code, out = run("open", root, "table-board", "--kind", "structure", "--problem", "표 현황판")
-    assert "NOT BUILT\ttable-check" in out and "이미 줄고 있다" in out, out
+    assert "NOT BUILT\ttable-check" in out and "이미 줄고 있다 (again when: 표가 다시 늘 때)" in out and "파서가 바뀔 때" in out, out
 
 
 def test_an_order_from_the_owner_replaces_only_the_first_refutation():

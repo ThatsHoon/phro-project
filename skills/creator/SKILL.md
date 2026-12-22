@@ -37,7 +37,7 @@ Propose the size at step 4's question; the user sets it. A step that would not c
 6. **Take apart.** See below. Research who solved it, or something like it, best (`phro-project:search`), and learn how from the inside.
 7. **Grader before the build.** Inputs with known answers and a pass mark. The best answers are the original program's own output: look for published pairs of an input and what it made from it. Split them by a hash of the name, build on one half, and open the other only to score. It prints `PASS` or `FAIL` last and must fail on broken input. Tell the user what will be built, the cost, the pass mark and what would make you stop, and wait for a yes.
 8. **Build and connect.** Put it where the model already passes: a hook, a command it runs anyway, a file it reads. If it only works when someone remembers it, it is not connected. Follow place.md steps 4 to 8, and 9 to 12 for a skill; anything with several steps or a side effect also follows `${CLAUDE_PLUGIN_ROOT}/skills/creator/references/build.md`. What no engine here covers and several projects need gets its own repository.
-9. **Refute and close.** Spawn the refuter, stage 2, with the grader, the facts with their evidence, the output before and after, and `refute-2.md`. Fix what holds, then `creator.py done`, which runs the grader itself; `--not-built` closes the other way.
+9. **Refute and close.** Spawn the refuter, stage 2, with the grader, the facts with their evidence, the output before and after, and `refute-2.md`. Fix what holds, then `creator.py done`, which runs the grader itself; `--not-built` with `--again-when` closes the other way.
 
 At each step ask yourself: is this the best way or only the first; am I claiming more than I saw; is this step earning its cost? The refuter tests your answers.
 
@@ -50,7 +50,7 @@ At each step ask yourself: is this the best way or only the first; am I claiming
 - A fact counts when the original program's own output shows it. Seen only in a stand-in, it is written down as that.
 - Test your belief before blaming the tool. A fix counts only when the output changed: `creator.py changed --before`, fix, `creator.py changed`.
 - "Impossible" needs three attempts on different principles, what each printed, and what would unlock it. Until then it is "not yet", and the next attempt is named. Never settle for less without saying so.
-- Each dead end goes under `## Dead ends` in the record's `notes.md` the moment it is one, with what was run.
+- Each dead end goes under `## Dead ends` in the record's `notes.md` the moment it is one: what was run and what it printed, with which model or tool, the month, and `again when: <fact>`, since a later model or method may get through. An earlier record's dead end forbids nothing.
 - MIT, BSD, Apache and MPL code may be ported with its notice. From GPL code and closed products take only how it works. Installing anything is place.md step 3.
 
 ## Report

@@ -55,7 +55,7 @@ flowchart TD
     G -->|no| I[Read-only subagent:<br/>Report only]
 ```
 
-This part is code (`scripts/lean.py`). It reads the sections from the rule file unchanged, so that file is the only copy. On the current file, the main-session text is 5,941 bytes, the subagent text 4,000 bytes and Report alone 797 bytes. Tests hold the caps at 6,000 and 4,000 bytes.
+This part is code (`scripts/lean.py`). It reads the sections from the rule file unchanged, so that file is the only copy. On the current file, the main-session text is 5,900 bytes, the subagent text 3,984 bytes and Report alone 822 bytes. Tests hold the caps at 6,000 and 4,000 bytes.
 
 ## What the agent does with them
 
@@ -175,7 +175,7 @@ Not documented:
 
 Proposed next case ([benchmark-design.md](../benchmark-design.md), "Gaps"): 5 tasks graded by held-out tests the arm never sees, plus diff size and files touched against the smallest known fix. About $25 at API prices; not run.
 
-The 1.08 s to 0.37 s session-start gain in history.md came from running all the plugin's hooks in one process; it is not lean-specific.
+The 1.08 s to 0.37 s session-start gain in history.md came from running all the plugin's hooks in one process; it is not lean-specific. Since 0.44.1 a session start runs three processes, so that no command passes Claude Code's 10,000-character limit.
 
 ## Sources
 

@@ -1,13 +1,13 @@
-# Building an MCP server (creator row "MCP")
+# Building an MCP server (place.md step 4, row "MCP")
 
 Facts from code.claude.com/docs/en/mcp and the plugin reference, read 2026-11-11. When a run disagrees with one, trust the run and fix this file.
 
 ## Place and run
 
 - Declare it in the copy's `.mcp.json`, or `mcpServers` in `plugin.json`. Reach files through `${CLAUDE_PLUGIN_ROOT}` and keep state under `${CLAUDE_PLUGIN_DATA}`.
-- A project's server runs over stdio on this machine, since project files must not leave it (step 4).
+- A project's server runs over stdio on this machine, since project files must not leave it (place.md step 3).
 - stdout carries the protocol only. Logs go to stderr or a file.
-- A server fetched at start (`npx`, `uvx`, `bunx`, `pipx`) is pinned to the exact version checked in step 4; `check` flags `mcp-unpinned`.
+- A server fetched at start (`npx`, `uvx`, `bunx`, `pipx`) is pinned to the exact version checked in place.md step 3; `check` flags `mcp-unpinned`.
 
 ## Tools
 
@@ -19,6 +19,6 @@ Facts from code.claude.com/docs/en/mcp and the plugin reference, read 2026-11-11
 
 ## Test before calling it built
 
-- A standard-library test starts the server, sends `initialize`, `tools/list` and one `tools/call` over stdio, and asserts the tool names, schemas and result.
+- A test starts the server, sends `initialize`, `tools/list` and one `tools/call` over stdio, and asserts the tool names, schemas and result.
 - That test is a stand-in. Verified means `/mcp` showed the server connected in a real session and a real call did its job.
 - Whether the model picks the tool is measured by routing cases with `"tool"` (`route.md`). Without that run, say it is not verified.

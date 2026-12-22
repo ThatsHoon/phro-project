@@ -8,7 +8,7 @@
 - **그곳에서 얻은 이득:** 3회 실행 모두 outcome grader 7개 중 7개 통과. 다른 arm은 6.7과 6.3으로, 일부 실행에서 grader 하나쯤 차이다. 모든 arm이 테스트를 전부 지켰다.
 - **성숙도:** 스크립트는 실제 프로젝트의 임시 사본에서 돌려 봤지만, skill 전체가 실제 프로젝트에서 끝까지 실행된 적은 없다. 정량 결과는 fixture 하나에 기대고 있다.
 
-**시작:** `phro-project` plugin(MIT, 버전 0.44.0, Claude Code와 Python 3 필요)을 설치하고 프로젝트에서 `/phro-project:reconstruction`을 입력한다. 파일을 옮기기 때문에 스스로 시작하지 않으며([SKILL.md:4](../../../skills/reconstruction/SKILL.md)), 항상 저장소 루트 전체를 대상으로 한다([SKILL.md:20](../../../skills/reconstruction/SKILL.md)). 목록 작성만 필요하면 스크립트를 따로 돌리면 된다: `python scripts/restructure.py map <root>`, `... ledger <root>`.
+**시작:** `phro-project` plugin(MIT, 버전 0.45.0, Claude Code와 Python 3 필요)을 설치하고 프로젝트에서 `/phro-project:reconstruction`을 입력한다. 파일을 옮기기 때문에 스스로 시작하지 않으며([SKILL.md:4](../../../skills/reconstruction/SKILL.md)), 항상 저장소 루트 전체를 대상으로 한다([SKILL.md:20](../../../skills/reconstruction/SKILL.md)). 목록 작성만 필요하면 스크립트를 따로 돌리면 된다: `python scripts/restructure.py map <root>`, `... ledger <root>`.
 
 ## 1. 문제
 

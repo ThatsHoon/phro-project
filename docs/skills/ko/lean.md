@@ -55,7 +55,7 @@ flowchart TD
     G -->|아니오| I["읽기 전용 subagent:<br/>Report만"]
 ```
 
-이 부분은 코드(`scripts/lean.py`)다. rule 파일에서 section을 그대로 읽으므로 그 파일이 유일한 사본이다. 현재 파일 기준으로 메인 세션 텍스트는 5,941 bytes, subagent 텍스트는 4,000 bytes, Report만은 797 bytes다. 테스트가 상한을 6,000 bytes와 4,000 bytes로 묶어 둔다.
+이 부분은 코드(`scripts/lean.py`)다. rule 파일에서 section을 그대로 읽으므로 그 파일이 유일한 사본이다. 현재 파일 기준으로 메인 세션 텍스트는 5,900 bytes, subagent 텍스트는 3,984 bytes, Report만은 822 bytes다. 테스트가 상한을 6,000 bytes와 4,000 bytes로 묶어 둔다.
 
 ## agent가 규칙으로 하는 일
 
@@ -175,7 +175,7 @@ benchmark도 lean을 바꿨다. 문구를 바꾼 answer-first 규칙이 grader�
 
 제안된 다음 케이스([benchmark-design.md](../../benchmark-design.md), "Gaps"): arm이 보지 못하는 held-out 테스트로 채점하는 작업 5개에, 알려진 가장 작은 수정 대비 diff 크기와 건드린 파일 수를 더한다. API 가격으로 약 $25이며, 실행하지 않았다.
 
-history.md의 세션 시작 1.08 s에서 0.37 s로의 개선은 plugin의 모든 hook을 한 프로세스에서 실행해서 얻은 것이며, lean에 한정된 것이 아니다.
+history.md의 세션 시작 1.08 s에서 0.37 s로의 개선은 plugin의 모든 hook을 한 프로세스에서 실행해서 얻은 것이며, lean에 한정된 것이 아니다. 0.44.1부터는 한 명령의 출력이 Claude Code의 10,000자 한도를 넘지 않도록 세션 시작에 세 프로세스를 띄운다.
 
 ## 출처
 
