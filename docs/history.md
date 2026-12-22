@@ -633,6 +633,7 @@ Deliver the lean rules into every session and subagent without a skill call, wit
 - The hook stays silent while either of the two original plugins is enabled, and takes over the moment they are disabled.
 - 0.20.0: `once.py` keeps one hash per session and part, so a resumed session that already holds the same text gets nothing again; the read-only built-in subagents (Explore, Plan and similar) get Report only; `lean.py stats` counts per arm the share of replies with a visible list over 5 items or more than one question at the end, from transcripts, printing counts only.
 - 2026-12-05: `hook.py` runs every module's hook for an event in one process. Measured on a large project: session start 1.08 s as five processes, 0.37 s as one; a prompt 0.65 s as three, 0.25 s as one.
+- 2026-12-22 (0.44.1): the session start is three commands again, `compass`, `lean` and `queue graph read`. Claude Code's 10,000-character limit is per hook command, and one command for all five printed 10,899 on a large project, so a new session there got only the first 2,000 or so, without the work rules, lean or the queue rule. The core documents alone could pass the limit too, 16,445 characters with many closed goals, so that list is bounded. A test now fills every part and checks each command.
 
 **Key decisions**
 - Subagents get Build and Report but not the answer-shaping rules; subagents spawn no subagents.

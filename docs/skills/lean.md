@@ -175,7 +175,7 @@ Not documented:
 
 Proposed next case ([benchmark-design.md](../benchmark-design.md), "Gaps"): 5 tasks graded by held-out tests the arm never sees, plus diff size and files touched against the smallest known fix. About $25 at API prices; not run.
 
-The 1.08 s to 0.37 s session-start gain in history.md came from running all the plugin's hooks in one process; it is not lean-specific.
+The 1.08 s to 0.37 s session-start gain in history.md came from running all the plugin's hooks in one process; it is not lean-specific. Since 0.44.1 a session start runs three processes, so that no command passes Claude Code's 10,000-character limit.
 
 ## Sources
 

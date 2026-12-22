@@ -19,7 +19,7 @@ FIELDS = {"시도": "tried", "재검토 조건": "reopen", "근거": "proof", "�
 STATES = {None: "live", "x": "dropped", "done": "done"}
 FIGURE = re.compile(r"\d+(?:[.,]\d+)*")
 TITLE_CHARS, TEXT_CHARS, NOTE_CHARS = 60, 200, 120
-LISTED, CHANGED, SHUT = 25, 8, 12
+LISTED, CHANGED, SHUT, SHUT_CHARS = 25, 8, 8, 2400
 
 
 def parse(text):
@@ -89,8 +89,9 @@ def origin(goal):
 
 
 def shut(found):
-    """What is off the table, the user's decisions apart from attempts that failed, each with what would open it again."""
-    out = []
+    """What is off the table, the user's decisions apart from attempts that failed, each with what would open it again.
+    Every title is listed first; the notes fill what is left of SHUT_CHARS, because a session gets only the start of a hook text over 10,000 characters."""
+    out, notes = [], []
     for heading, kind in (("Off the table by the user's decision. Only they open one again, so when the facts behind it have changed, tell them:", "user"),
                              ("Tried and not working at the time. This forbids nothing: when the condition holds, or a newer model or method is at hand, propose it again:", "attempt"),
                           ("Off the table, but whether the user decided it is not known. Ask them before the work turns on one, and keep it until they answer:", "unknown")):
@@ -98,10 +99,21 @@ def shut(found):
         if rows:
             out.append(heading)
             for gid, goal in rows[:SHUT]:
-                notes = [f"{name} {cut(goal[key], NOTE_CHARS)}" for name, key in (("tried:", "tried"), ("again when:", "reopen"), ("not known:", "unconfirmed")) if goal[key]]
-                out.append(f"- {gid} {title(goal)}" + (f" ({'; '.join(notes)})" if notes else ""))
+                said = [f"{name} {cut(goal[key], NOTE_CHARS)}" for name, key in (("tried:", "tried"), ("again when:", "reopen"), ("not known:", "unconfirmed")) if goal[key]]
+                if said:
+                    notes.append((len(out), f" ({'; '.join(said)})"))
+                out.append(f"- {gid} {title(goal)}")
             if len(rows) > SHUT:
                 out.append(f"- and {len(rows) - SHUT} more in {FILE.as_posix()}")
+    room, left = SHUT_CHARS - sum(len(line) + 1 for line in out), 0
+    for at, note in notes:
+        if len(note) <= room:
+            out[at] += note
+            room -= len(note)
+        else:
+            left += 1
+    if left:
+        out.append(f"What was tried, and what opens it again, is left out here for {left} of these: read {FILE.as_posix()} before the work turns on one.")
     return out
 
 
