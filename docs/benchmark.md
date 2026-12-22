@@ -260,6 +260,22 @@ Three long questions on the same private project, each with a key of 12 facts: o
 - **Unequal setup.** gortex ran with `--permission-mode acceptEdits`, because in the default mode its own hook asks for confirmation of its own tools, which `claude -p` refuses; the file edit tools stayed blocked in every arm. Its runs were made after the other arms' first two rounds.
 - **Void runs.** Six gortex runs in which that hook refused every call, and one with its daemon off, were thrown away and repeated. In all the comparison cost about $55 at API prices, the void runs included.
 
+### The copies note on the code question
+
+phro with the [copies note](skills/graph.md) ran the code question 3 more times ($5.91). All 11 answers to it were then graded again together, blind, so the marks differ a little from the table above.
+
+| Arm | Runs | Facts | Wrong claims | Cost a run | Input tokens a run | Compare commands a run |
+|---|---|---|---|---|---|---|
+| no tool | 2 | 19 of 24 (79%) | 2 | $2.37 | 2,869k | 5.5 |
+| graphify | 2 | 18 of 24 (75%) | 2 | $1.81 | 1,831k | 5.5 |
+| gortex | 2 | 19 of 24 (79%) | 4 | **$1.42** | **1,401k** | 6 |
+| phro before the note | 2 | 20 of 24 (83%) | 0 | $2.34 | 2,724k | 8 |
+| phro with the note | 3 | 29 of 36 (81%) | 4 | $1.97 | 1,792k | 7.7 |
+
+- **The note did not do what it was made for.** The `diff` and checksum commands it should replace stayed at about 8 a run. In two of the three runs the agent compared the copies before it opened one, so the note came late; in the third it came first, and the agent still ran 8 comparisons to see which lines differ.
+- **The runs cost 16% less with 34% fewer input tokens, but nothing ties that to the note**: 2 and 3 runs, made at different times. The share of facts did not change, and wrong claims went from 0 to 4.
+- The note before an edit was not tested: these questions change no file.
+
 ## Remeasure at 3 runs (2026-12-18)
 
 Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
