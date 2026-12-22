@@ -78,7 +78,7 @@ flowchart TD
     subgraph AUTO["자동 (hook과 백그라운드)"]
         S1["1. Index<br/>checkout마다 SQLite 파일 하나,<br/>query마다 먼저 갱신"]
         S2["2. Edge와 subsystem<br/>EXTRACTED / INFERRED"]
-        S3["3. 문서 링크<br/>섹션, backtick 이름, 링크"]
+        S3["3. 문서 링크<br/>섹션, 이름, 링크"]
         S4["4. Standing rule<br/>세션 시작, shell 있는 subagent"]
         S1 --> S2 --> S3
     end
@@ -103,7 +103,7 @@ flowchart TD
 
 **2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
 
-**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
+**3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. Word와 pdf처럼 backtick이 없는 문서에서는 본문에 적힌 코드 파일 이름도 링크가 되고, 그런 파일 이름이 있는 문서라면 symbol 하나만 가진 식별자도 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만 4개씩 동시에, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
 
 **4. Standing rule** (`hook`, `for_subagent`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent는 shell을 실행할 수 있고 index가 있을 때만 규칙을 받는다.
 
@@ -168,10 +168,10 @@ paraphrase에서 graph.py의 10개 중 8은 맞춰진 값이다. ranking 가중�
 
 | 기능 | phro graph | graphify | gortex |
 |---|---|---|---|
-| 파싱하는 언어 | 7 | 약 40 | 257 |
+| 파싱하는 언어 | 7 | 약 40 | 언어와 파일 형식 258개, 깊게 분석하는 것은 약 31개 |
 | language server를 통한 resolution | 없음 | 없음 | 있음 |
-| 문서를 그것이 가리키는 코드에 연결 | 있음, M | 없음 | 없음 |
-| graph 안의 Office·pdf 파일 | 있음, reader 경유 | 없음 | 없음 |
+| 문서를 그것이 가리키는 코드에 연결 | 있음, M | 일부: Markdown heading이 node이고, `# WHY:` 주석과 ADR·RFC 인용이 코드로 이어짐 | 일부: artifact로 선언한 파일, symbol에 붙인 메모 |
+| graph 안의 Office·pdf 파일 | 있음, reader 경유, 모델 없음 | extra를 설치하면 docx, xlsx, pdf. 모델이 읽음 | 없음 |
 | 이미지·동영상 | 없음 | 있음 | 없음 |
 | Impact(변경이 닿는 범위) | 있음 | 있음 | 있음 |
 | 코드 작성·refactoring | 없음 | 없음 | 있음 |
@@ -189,7 +189,7 @@ paraphrase에서 graph.py의 10개 중 8은 맞춰진 값이다. ranking 가중�
 - **다른 저장소.** 만든 사람이 쓰지 않은 저장소, JavaScript·TypeScript·Go 코드, 열 배 큰 규모에 대한 수치는 없다.
 - **Resolution.** 타입을 모르는 변수를 거친 호출은 INFERRED 이름 일치가 되거나, 후보가 셋을 넘으면 아무것도 되지 않는다. 생성된 코드도 minify되지 않았고 1.5 MB 이하면 index된다.
 - **Subsystem 라벨.** 라벨은 폴더와 파일 이름에서 오므로 오해를 부를 수 있다. 위 예시에서 `graph.py`는 `scripts/reader (__init__)` 라벨의 subsystem에 들어가 있다. office 파일 변환에 reader를 부르기 때문이고, 라벨은 그룹 코드가 가장 많이 있는 폴더 이름을 딴다. 2026-12-21부터는 테스트 파일을 라벨 이름에서 뺀다. 그 전에는 테스트 파일 때문에 코드 그룹이 `tests (test_reader_gate)` 라벨을 받은 적이 있다. subsystem이 에이전트에 도움이 되는지는 측정하지 않았다.
-- **Office·pdf.** 실제 저장소의 Office 파일 중 몇 퍼센트가 180초 예산을 넘겨 기다리는지는 측정하지 않았다.
+- **Office·pdf.** Office·pdf 파일이 372개인 실제 프로젝트에서 백그라운드 index를 네 번 돌려 338개를 변환했다. 그중 코드 파일을 언급한 문서는 5개, 링크는 15개뿐이다. 실제 계약서, 보고서, 표준 문서는 함수가 아니라 제품을 말하므로, 이름만으로 코드와 이어지는 문서는 적다.
 - **개인정보.** 스크립트는 네트워크 호출을 하지 않는다. index는 symbol 이름, docstring, symbol당 최대 80개의 본문 식별자, 섹션 텍스트를 사용자 cache에 저장한다. SQLite 3.43 이상에서는 full-text 테이블이 텍스트 사본을 두지 않는다. index되는 파일에 적힌 secret은 index된다.
 - **Ranking 안정성.** BM25 가중치는 코드에 고정되어 있다. 다시 조정할 때 held-out 점수가 유지되는지 확인하는 절차는 문서화되지 않았다.
 - **MCP와 플랫폼.** MCP 서버가 없는 이유는 문서화되지 않았다. 이력의 수정은 Windows와 Linux를 다루지만, 플랫폼별 테스트 매트릭스는 문서화되지 않았다.
