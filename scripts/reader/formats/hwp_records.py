@@ -5,7 +5,7 @@ hwp/records/style.py and kordoc hwp5/record.ts (NUMBERING, BULLET, PARA_SHAPE). 
 hwp/distdoc.py and rhwp parser/crypto.rs.
 """
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import limits
 from ..containers import crypto, flate
@@ -232,6 +232,7 @@ class DocInfo:
     styles: list[Style]
     numberings: list[Numbering]
     bullets: list[str]
+    sizes: list[int] = field(default_factory=list)  # of each CHAR_SHAPE, in 1/100 pt; 0 for a damaged one
 
 
 def _wstr(data: bytes, pos: int) -> tuple[str, int]:
@@ -313,6 +314,8 @@ def doc_info(data: bytes, ctx) -> DocInfo:
                 info.bins[n_bins] = _bin_item(d)
             elif tag == CHAR_SHAPE:
                 info.bold.append(False)
+                info.sizes.append(0)
+                info.sizes[-1] = max(0, struct.unpack_from("<i", d, 42)[0])
                 info.bold[-1] = bool(struct.unpack_from("<I", d, 46)[0] & 2)
             elif tag == PARA_SHAPE:
                 info.para.append(ParaShape(0, 0, 0))

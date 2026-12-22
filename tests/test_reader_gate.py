@@ -849,7 +849,8 @@ def test_ooxml_four_converted():
             assert r is not None and out(r)["permissionDecision"] == "allow", (name, r)
             ctx = out(r)["additionalContext"]
             assert ctx.startswith(name + " was converted to Markdown by phro-project"), ctx
-            assert ctx.endswith(f"to edit the file, use the {skill} skill."), (name, ctx)
+            blank = gate.BLANK if name == "a.pptx" else ""
+            assert ctx.endswith(f"to edit the file, use the {skill} skill.{blank}"), (name, ctx)
         (d / "a.pdf").write_bytes(b"%PDF-1.7\n" + bytes(64))
         r = gate.decide(ev(d / "a.pdf"))  # a damaged pdf passes through to Claude's own Read
         assert r is not None and "permissionDecision" not in out(r), r
