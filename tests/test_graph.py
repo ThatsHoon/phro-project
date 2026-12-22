@@ -166,6 +166,74 @@ def test_a_search_is_told_the_callers_it_did_not_show():
         assert searched(root, env, quiet, session="g4") == "", quiet
 
 
+RULES = "import math\n\n\ndef crash_level(speed, drop):\n" + "".join(
+    f"    if speed > {n} and drop > {n * 2}:\n        return {n}\n" for n in range(12)) + "    return 0\n"
+
+
+def copied():
+    root, env = checkout()
+    for name, text in {"a/crash_rules.py": RULES, "b/crash_rules.py": RULES,
+                       "c/crash_rules.py": RULES.replace("speed > 3 ", "speed > 33 "),
+                       "d/crash_rules.py": "def other():\n    return 1\n"}.items():
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    run(root, env, "index")
+    return root, env
+
+
+def test_an_opened_file_is_told_its_copies_once_a_session():
+    root, env = copied()
+    read = lambda name, session: searched(root, env, ("Read", {"file_path": str(root / name)}, "x"), session=session)
+    said = read("a/crash_rules.py", "s1")
+    assert said.startswith("Code graph: a/crash_rules.py has 2 copies"), said
+    assert "  b/crash_rules.py  identical" in said and "  c/crash_rules.py  1 of 27 lines differs" in said, said
+    assert read("a/crash_rules.py", "s1") == "" and read("b/crash_rules.py", "s1") == "", "told once a session"
+    assert read("pkg/core.py", "s2") == "" and read("d/crash_rules.py", "s2") == ""
+    shell = searched(root, env, ("Bash", {"command": "cd b && cat -n crash_rules.py | head -40"}, "x"), session="s3")
+    assert "  a/crash_rules.py  identical" in shell, shell
+
+
+def test_an_edit_names_the_copies_that_hold_the_same_text():
+    root, env = copied()
+
+    def edit(old):
+        return hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "s1",
+                                           "tool_input": {"file_path": str(root / "a/crash_rules.py"), "old_string": old}}))[1]
+
+    said = edit("    if speed > 3 and drop > 6:")
+    assert "b/crash_rules.py" in said and "c/crash_rules.py" not in said, said
+    assert edit("    if speed > 3 and drop > 6:") == ""
+
+
+def test_impact_names_the_copies_of_a_file():
+    root, env = copied()
+    for name in ("a/crash_rules.py", "a/crash_rules.py::crash_level"):
+        out = run(root, env, "impact", name)[1]
+        assert "copies: 2" in out and "  b/crash_rules.py  identical" in out, out
+    assert "copies" not in run(root, env, "impact", "pkg/core.py")[1]
+
+
+def test_a_port_to_another_language_is_named_with_the_names_it_shares():
+    body = "def crash_level(v):\n    return v\n\n\ndef roll_angle(v):\n    return v\n\n\ndef drop_speed(v):\n    return v\n"
+    ask = with_grammars({"pkg/crash_rules.py": body, "pkg/CrashRules.kt":
+                         "fun crashLevel(v: Int) = v\nfun rollAngle(v: Int) = v\nfun dropSpeed(v: Int) = v\n"})
+    if ask is None:
+        return
+    out = ask("impact", "pkg/crash_rules.py")[1]
+    assert "  pkg/CrashRules.kt  another language, 3 names in common" in out, out
+
+
+def test_a_search_is_not_told_a_namesake_in_another_language_or_a_files_own_constant():
+    root, env = checkout()
+    (root / "pkg/words.py").write_text("NO_REPLY = 1\n\n\ndef sign_in():\n    return NO_REPLY\n", encoding="utf-8")
+    run(root, env, "index")
+    ask = lambda name, said, session: searched(root, env, ("Grep", {"pattern": name, "path": "app"}, said), session=session)
+    assert ask("sign_in", 'app/audit.ts:3: "sign_in"', "n1") == ""
+    assert ask("NO_REPLY", "docs/words.md:3: NO_REPLY", "n1") == ""
+    assert "pkg/words.py:4" in ask("sign_in", "app/audit.py:3: # sign_in", "n1")
+    assert "pkg/words.py:4" in ask("sign_in", "No matches found", "n2")
+
+
 def test_many_callers_are_all_named_by_file():
     root, env = checkout()
     for k in range(6):
