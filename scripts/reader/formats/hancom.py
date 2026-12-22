@@ -271,8 +271,38 @@ class State:
             seen[1] += n * bool(bold)
 
 
+CAPTIONS = ("PICTURE", "TABLE", "EQUATION")
+GROUP = "container"
+
+
 class Scopes:
     """The inline scope operations both readers mix in."""
+
+    # captions: every object of a kind takes the next number of that kind, captioned or not, and a caption prints its own
+    # object's (Hancom's print; the number stored in the file is often stale)
+    last = None      # {"PICTURE", "TABLE", "EQUATION": the number last taken}
+    holder = (None, 0, "")  # the object being read: its kind, its number, its tag
+
+    def start_numbers(self, firsts):
+        """`firsts`: kind -> the number its next object takes; 0 or None goes on as it was."""
+        self.last = {**(self.last or dict.fromkeys(CAPTIONS, 0)), **{k: min(n, 0xFFFF) - 1 for k, n in firsts.items() if n and k in CAPTIONS}}
+
+    def hold(self, kind, tag=""):
+        """Enter an object; a group's member takes no number."""
+        if self.holder[2] == GROUP:
+            self.holder = (*self.holder[:2], tag)
+        elif kind in CAPTIONS:
+            self.last[kind] += 1
+            self.holder = (kind, self.last[kind], tag)
+        else:
+            self.holder = (None, 0, tag)
+
+    def auto_number(self, kind, stored, form="DIGIT", before="", after="") -> str:
+        """The number a caption prints. In an object not numbered as that kind it is the one stored, at least 1."""
+        if kind not in CAPTIONS:
+            return ""
+        n = self.holder[1] if self.holder[0] == kind else min(max(stored, 1), 0xFFFF)
+        return f"{before}{number(n, form)}{after}"
 
     def add(self, st, inline):
         st.frames[-1].inl.append(inline)

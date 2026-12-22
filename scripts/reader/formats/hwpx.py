@@ -19,9 +19,10 @@ from ..limits import ReadError
 from ..model import Bold, Break, Cell, Doc, Image, NoteRef, Para, Table, Text
 from . import hancom_heads
 from .hancom import (
-    Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
+    CAPTIONS, Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
     next_marker, outline_marker, paragraph, place, plain, scripts, style_name_level,
 )
+from .hancom_chars import SHAPES, overlapped, shown
 from .hwp_chart import Items
 from .word_fields import comment_note
 
@@ -192,6 +193,7 @@ class _Reader(Scopes):
         self.opened = 0  # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
         self.items = Items(ctx)  # the OLE items read so far
+        self.start_numbers({})
         self.margins = False  # walking a header or footer, whose pictures and charts are skipped
         self.budget = diagram.ConnectionBudget(ctx)  # the document's edges, shared by every section's diagrams
         self.collect = False  # reading drawing objects as hancom.Obj: in a section with a line, not in a sub-list
@@ -244,7 +246,9 @@ class _Reader(Scopes):
                            key=lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n.lower())])
         if pkg.has("Contents/header.xml"):
             try:
-                self.hdr = _Header(pkg.xml("Contents/header.xml"))
+                head = pkg.xml("Contents/header.xml")
+                self.hdr = _Header(head)
+                self.first_numbers(first(head, "beginNum"))
             except ReadError as e:
                 if e.kind != "damaged":
                     raise
@@ -254,6 +258,7 @@ class _Reader(Scopes):
             if self.ctx.late():
                 break
             with self.ctx.guard("section"):
+                self.holder = Scopes.holder
                 try:
                     root = pkg.xml(name)
                 except ReadError as e:
@@ -283,6 +288,10 @@ class _Reader(Scopes):
         self.ctx.scripts += scripts(texts)
         hancom_heads.find(self.doc.blocks, self.looks)
         return self.doc
+
+    def first_numbers(self, el):
+        if el is not None:
+            self.start_numbers({kind: _int(attr(el, k)) for kind, k in zip(CAPTIONS, ("pic", "tbl", "equation"))})
 
     # ---- blocks
     def deep(self):
@@ -390,6 +399,7 @@ class _Reader(Scopes):
     # ---- inline scopes (add, push, close_to and close_field come from hancom.Scopes)
     def text(self, s, st):
         if s:
+            s = shown(s)
             st.look(s, st.bold, st.size)
             t = Text(s)
             self.add(st, Bold([t]) if st.bold else t)
@@ -422,7 +432,10 @@ class _Reader(Scopes):
         if d > limits.MAX_DEPTH:
             self.deep()
             return
-        n = local(el.tag)
+        n, holder = local(el.tag), self.holder
+        kind = attr(el, "numberingType")
+        if kind is not None:
+            self.hold(kind.upper(), n)
         if n == "run":
             old, st.bold, st.size = (st.bold, st.size), attr(el, "charPrIDRef") in self.hdr.bold, self.hdr.size.get(
                 attr(el, "charPrIDRef"), 0)
@@ -434,6 +447,15 @@ class _Reader(Scopes):
             for c in el:
                 self.node(c, st, d + 1)
                 self.text(c.tail, st)
+        elif n == "autoNum":
+            form = first(el, "autoNumFormat")
+            look = [attr(form, k) if form is not None else None for k in ("type", "prefixChar", "suffixChar")]
+            self.text(self.auto_number((attr(el, "numType") or "").upper(), _int(attr(el, "num")), look[0] or "DIGIT", look[1] or "", look[2] or ""), st)
+        elif n == "compose":
+            shape = (attr(el, "circleType") or "CHAR").upper()
+            self.text(overlapped(attr(el, "composeText") or "", SHAPES.index(shape) if shape in SHAPES else len(SHAPES)), st)
+        elif n == "newNum":
+            self.start_numbers({(attr(el, "numType") or "").upper(): _int(attr(el, "num"))})
         elif n == "tab":
             self.text("\t", st)
         elif n == "lineBreak":
@@ -496,12 +518,14 @@ class _Reader(Scopes):
             st.extras.extend(self.sub(el, d, st.nohead))
         elif n == "secPr":
             self.outline = attr(el, "outlineShapeIDRef")
+            self.first_numbers(next(iter(kids(el, "startNum")), None))
             self.master([attr(page, "idRef") for page in kids(el, "masterPage")], d)
         elif n != "caption":
             for c in el:
                 self.node(c, st, d + 1)
         if n not in ("tbl", "caption"):
             self.caption(el, st, d)
+        self.holder = holder
 
     def ruby(self, el, st):
         """Ruby (덧말): the base text, then the ruby text in parentheses."""

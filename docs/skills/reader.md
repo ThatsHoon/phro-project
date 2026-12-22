@@ -82,7 +82,7 @@ The numbers match the parts below. Part 6 is the allow or deny reply. A run by h
 
 | Family | What the agent gets |
 |---|---|
-| Hangul: hwp (HWP 5 and 3.x), hwpx | Text, tables, notes, equations as TeX, charts. An equation is read by the rules Hancom prints it by (`4^n-1` is 4^(n-1)), a note keeps the letter of its number (`[^문1]`), and a master page's text joins the headers. Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
+| Hangul: hwp (HWP 5 and 3.x), hwpx | Text, tables, notes, equations as TeX, charts. An equation is read by the rules Hancom prints it by (`4^n-1` is 4^(n-1)), a note keeps the letter of its number (`[^문1]`), and a master page's text joins the headers. A caption prints its object's number, and Hancom's private symbols and overlapped characters are written as what they print (`☑`, `[10]`). Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
 | Office: docx, pptx, xlsx and variants, plus legacy doc, xls, ppt, xlsb | Tracked changes, comments, speaker notes, equations as TeX, SmartArt text, embedded charts. A cell shows its cached value. |
 | pdf | Text per page from a standard-library parser, or pypdfium2 when installed. Scanned pages go through OCR (below). |
 | Long tail: OpenDocument, Visio, Access, Publisher, Project, WordPerfect, iWork, DjVu, mail stores, e-books | Access gives schemas and saved SQL, never run. Project gives tasks, resources and calendars. Visio and other connected shapes become Mermaid. |

@@ -25,6 +25,7 @@ from ..limits import ReadError
 from ..model import Bold, Cell, Doc, Image, NoteRef, Para, Table, Text
 from .hancom import equation, flat, heading_level, lone_equations, next_marker, paragraph, place, plain
 from .hancom import style_name_level
+from .hancom_chars import overlapped
 from .word_fields import comment_note, properties
 
 _HEAD, _INFO, _SUMMARY = 30, 128, 1008
@@ -176,6 +177,7 @@ class _Reader:
         self.styles: list[int] = []
         self.counters: dict = {}
         self.numbers = Counter()
+        self.holder = (None, 0)  # the object whose caption is read: its kind of number and its number (hancom.Scopes.hold)
         self.notes = Counter()
         self.pictures: list = []
         self.image_bytes = 0
@@ -235,12 +237,14 @@ class _Reader:
         elif ch == 30:
             st.run.append(" ")
         elif ch == 23:
-            st.run.append(hstr(tail[:6]))
+            st.run.append(overlapped(hstr(tail[:6]), 0))
         elif ch == 1:
             st.run.extend(chr(c) for c in struct.unpack_from("<HH", tail, 2) if 0x30 <= c <= 0x39)
         elif ch == 18:
             kind = struct.unpack_from("<H", tail)[0]
-            if 1 <= kind <= 5:
+            if self.holder[0] == kind:
+                st.run.append(str(self.holder[1]))
+            elif 1 <= kind <= 5:
                 self.numbers[kind] += 1
                 st.run.append(str(self.numbers[kind]))
         elif ch == 19:
@@ -291,16 +295,26 @@ class _Reader:
         elif ch in _FIXED_TAIL:
             cur.skip(_FIXED_TAIL[ch])
 
+    def numbered(self, cur, depth, kind, number) -> list:
+        """An object's caption, whose number is the object's own."""
+        outer, self.holder = self.holder, (kind, number)
+        out = self.plist(cur, depth + 1, [])
+        self.holder = outer
+        return out
+
     def box(self, cur, depth, st) -> None:
         """A table, text box, equation or button: its cells' paragraph lists, then its caption's."""
         info = cur.take(84)
         kind, count = struct.unpack_from("<HH", info, 78)
         grid = cur.take(27 * count)
         cells = []
+        own = {0: 4, 2: 5}.get(kind)
+        self.numbers[own] += 1
+        number = self.numbers[own]
         for k in range(count):
             x, y, w, h = struct.unpack_from("<4H", grid, 27 * k + 4)
             cells.append((x, y, w, h, self.plist(cur, depth + 1, [])))
-        caption = self.plist(cur, depth + 1, [])
+        caption = self.numbered(cur, depth, own, number)
         if kind == 2:
             script = "\n".join(plain(b.inlines) for b in (cells[0][4] if cells else []) if isinstance(b, Para))
             eq = equation(script)
@@ -343,7 +357,8 @@ class _Reader:
         boxes; an OLE object (kind 1) is counted under object. Its caption is the image's text."""
         info = cur.take(348)
         ext = cur.take(struct.unpack_from("<I", info)[0])
-        caption = self.plist(cur, depth + 1, [])
+        self.numbers[3] += 1
+        caption = self.numbered(cur, depth, 3, self.numbers[3])
         kind = info[74]
         if kind == 2:
             img = Image(b"", flat(caption), codepage="cp949")

@@ -258,6 +258,29 @@ def test_master_page_text_joins_the_headers():
     assert ctx.skipped["master_page"] == 1 and not doc.headers
 
 
+def test_a_caption_prints_its_objects_number():
+    number = lambda kind, stored: (f'<hp:ctrl><hp:autoNum num="{stored}" numType="{kind}"><hp:autoNumFormat type="DIGIT" prefixChar="" suffixChar="."/>'
+                                   '</hp:autoNum></hp:ctrl>')
+    thing = lambda kind, body="": (f'<hp:p><hp:run><hp:rect numberingType="{kind}">' + (f'<hp:caption><hp:subList>{body}</hp:subList></hp:caption>' if body else "")
+                                   + '</hp:rect></hp:run></hp:p>')
+    named = lambda word, kind, stored: f'<hp:p><hp:run><hp:t>{word} </hp:t>{number(kind, stored)}</hp:run></hp:p>'
+    new = '<hp:p><hp:run><hp:ctrl><hp:newNum num="7" numType="PICTURE"/></hp:ctrl><hp:t>새로</hp:t></hp:run></hp:p>'
+    out = md(hwpx_doc(thing("PICTURE") + thing("PICTURE", named("그림", "PICTURE", 30)) + thing("TABLE", named("표", "TABLE", 0))
+                      + new + thing("PICTURE", named("그림", "PICTURE", 0)) + thing("NONE", named("그림", "PICTURE", 0)) + thing("PICTURE", named("그림", "PICTURE", 0))))
+    assert out == "그림 2.\n\n표 1.\n\n새로\n\n그림 7.\n\n그림 1.\n\n그림 8.\n", out
+    # a group's members take no number of their own
+    group = ('<hp:p><hp:run><hp:container numberingType="PICTURE"><hp:rect numberingType="PICTURE"/><hp:rect numberingType="PICTURE"/>'
+             '</hp:container></hp:run></hp:p>')
+    assert md(hwpx_doc(group + thing("PICTURE", named("그림", "PICTURE", 0)))) == "그림 2.\n"
+
+
+def test_private_and_overlapped_characters_say_what_is_printed():
+    over = lambda s, kind="CHAR": f'<hp:p><hp:run><hp:compose circleType="{kind}" composeText="{s}"/><hp:t> 항목</hp:t></hp:run></hp:p>'
+    assert md(hwpx_doc(P("\uf0fe 적합 \U000f02b1 개요 \U000f0040"))) == "☑ 적합 [1] 개요 \U000f0040\n"  # an unknown one stays
+    assert md(hwpx_doc(over("\U000f02ba\U000f02c3") + over("1", "SHAPE_RECTANGLE"))) == "[10] 항목\n\n[1] 항목\n"
+    assert md(hwpx_doc(over("13", "SHAPE_CIRCLE") + over("3", "SHAPE_REVERSAL_CIRCLE") + over("□v") + over("②") + over("⋎", "SHAPE_RECTANGLE"))) == "⑬ 항목\n\n❸ 항목\n\n☑ 항목\n\n② 항목\n\n☑ 항목\n"
+
+
 def test_header_footer():
     sec = ('<hp:p><hp:run><hp:ctrl><hp:header><hp:subList>' + P("머리말") + '</hp:subList></hp:header></hp:ctrl>'
            '<hp:ctrl><hp:footer><hp:subList>' + P("꼬리말") + '</hp:subList></hp:footer></hp:ctrl>'

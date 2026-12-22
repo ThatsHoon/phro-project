@@ -46,6 +46,11 @@ def wstr(s):
     return u16(len(s)) + s.encode("utf-16-le")
 
 
+def wstr16(s):
+    b = s.encode("utf-16-le")
+    return u16(len(b) // 2) + b
+
+
 def deflate(b):
     c = zlib.compressobj(wbits=-15)
     return c.compress(b) + c.flush()
@@ -375,6 +380,50 @@ def test_memo_becomes_a_comment():
     assert out == "대상 앵커[^1] 끝\n\n둘째 구역\n\n[^1]: Comment by 김검토: 확인 바람\n", out
 
 
+def page_list(text, level, kind=0):
+    """A master page: a LIST_HEADER with an area for its text, then its paragraph."""
+    return hwp_record(hr.LIST_HEADER, level, u16(1) + bytes(6) + u32(1000) * 2 + u16(0) + u16(kind)) + hwp_para(text, level=level)
+
+
+def test_master_page_text_joins_the_headers():
+    # Hancom prints them behind every page. They stand under the section definition, in the order of the flags' bits 29
+    # (both), 30 (even), 31 (odd); those for the last page or a page by number stand at the section's end
+    doc = lambda flags, *pages, tail=b"": md(hwp_file(hwp_para(FFFC + "본문", controls=(
+        (2, b"secd" + u32(flags) + bytes(40), b"".join(page_list(p, 2) for p in pages)),)) + tail))
+    assert doc(1 << 29, "국어 1단원") == "Header: 국어 1단원\n\n본문\n"
+    assert doc(3 << 30, "짝", "홀") == "Header: 짝 | 홀\n\n본문\n"
+    assert doc(7 << 29, "양쪽", "짝", "홀") == "Header: 짝 | 홀\n\n본문\n"  # not printed where both sides have their own
+    assert doc(5 << 29, "양쪽", "홀") == "Header: 양쪽 | 홀\n\n본문\n"
+    assert doc(1 << 29, "양쪽", tail=page_list("마지막", 1, 3)) == "Header: 양쪽 | 마지막\n\n본문\n"
+    assert doc(0) == "본문\n"
+
+
+def test_notes_keep_the_letter_of_their_number():
+    note = lambda n, lead: hwp_para(FFFC + "값은?", controls=((17, b"en  " + u32(n) + u16(lead) + u16(0xFF09), sub_list(hwp_para("답", level=2))),))
+    assert md(hwp_file(note(1, ord("문")) + note(2, 0))) == "[^문1]값은?\n\n[^2]값은?\n\n[^문1]: 답\n[^2]: 답\n"
+
+
+def test_a_caption_prints_its_objects_number():
+    # every object of a kind takes a number, captioned or not; the number stored with the caption is often stale
+    number = lambda kind, stored: b"atno" + u32(kind) + u16(stored) + bytes(6)
+    caption = lambda word, kind, stored: sub_list(hwp_para(word + FFFC, level=2, controls=((18, number(kind, stored), b""),)))
+    thing = lambda kind, kids=b"", cid=b"gso ": hwp_para(FFFC, controls=((11, cid + u32(kind << 26) + bytes(40), kids),))
+    new = hwp_para(FFFC + "새로", controls=((18, b"nwno" + u32(3) + u16(7), b""),))
+    out = md(hwp_file(thing(1) + thing(1, caption("그림 ", 3, 30)) + thing(2, caption("표 ", 4, 0)) + thing(1, caption("그림 ", 3, 0))
+                      + new + thing(1, caption("그림 ", 3, 1)) + thing(0, caption("그림 ", 3, 1)) + thing(1, caption("그림 ", 3, 0))))
+    assert out == "그림 2\n\n표 1\n\n그림 3\n\n새로\n\n그림 7\n\n그림 1\n\n그림 8\n", out  # a table numbered as nothing prints the stored one
+    lone = b"atno" + u32(3) + u16(1) + u16(0) + u16(0xD800) + u16(0xDC00)  # half a character around the number
+    assert md(hwp_file(hwp_para("그림 " + FFFC, controls=((18, lone, b""),)))) == "그림 1\n"
+
+
+def test_private_and_overlapped_characters_say_what_is_printed():
+    over = lambda s, border=0: hwp_para(FFFC + " 항목", controls=((23, b"tcps" + wstr16(s) + bytes((border, 0, 0, 0)), b""),))
+    assert md(hwp_file(hwp_para("\uf0fe 적합 \U000f02b1 개요"))) == "☑ 적합 [1] 개요\n"
+    assert md(hwp_file(over("\U000f02ba\U000f02c5"))) == "[12] 항목\n"
+    assert md(hwp_file(over("□3", 3))) == "[3] 항목\n" and md(hwp_file(over("◯13", 1))) == "⑬ 항목\n"
+    assert md(hwp_file(over("□v"))) == "☑ 항목\n" and md(hwp_file(over("□⋎", 3))) == "☑ 항목\n"
+
+
 def test_memo_author_keeps_its_slashes():
     out = md(hwp_file(memo_para(1, "총무/김") + hwp_para("끝 문단") + memo_tail(1, hwp_para("고침", level=1))))
     assert "Comment by 총무/김: 고침" in out, out
@@ -386,7 +435,7 @@ def test_memo_text_is_never_lost():
     assert out == "본문\n\nComment: 남은 메모\n", out
     doc, ctx = parse(hwp_file(memo_para(1, "김검토")))
     assert ctx.skipped == {"annotation": 1}, ctx.skipped
-    # a master-page list in the tail is not a memo and adds nothing
+    # a list without an area for its text is no master page and adds nothing
     other = sub_list(hwp_para("바탕쪽", level=1), level=1)
     assert md(hwp_file(hwp_para("본문") + other + memo_tail(4, hwp_para("메모", level=1)))) == "본문\n\nComment: 메모\n"
 

@@ -31,9 +31,10 @@ from ..model import Bold, Break, Cell, Doc, Image, NoteRef, Table, Text
 from . import hwp3, hwpx
 from . import hancom_heads
 from .hancom import (
-    Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
+    CAPTIONS, NUM_KINDS, Frame, Obj, Scopes, State, alt_text, button, cut_command, diagrams, flat, heading_level, lone_equations,
     next_marker, outline_marker, paragraph, place, plain, props, scripts, style_name_level,
 )
+from .hancom_chars import overlapped, shown
 from .hwp_chart import Items
 from .hwp_records import (
     CTRL_HEADER, EQEDIT, FORM_OBJECT, LIST_HEADER, MEMO_LIST, PARA_CHAR_SHAPE, PARA_HEADER, PARA_RANGE_TAG, PARA_TEXT,
@@ -66,6 +67,7 @@ _MEDIA = {
 }
 # SHAPE_COMPONENT control ids as stored (byte-reversed): a group, a connect line, a line, an ellipse; the drawn
 # shapes kordoc reads a drawing style for after their matrices ($rec, $ell, $arc, $pol, $cur, $col, $lin)
+_OBJECTS = (b"tbl ", b"gso ", b"eqed")
 _CON, _COL, _LIN, _ELL = b"noc$", b"loc$", b"nil$", b"lle$"
 _EDGES = (_COL, _LIN)
 _STYLED = (b"cer$", _ELL, b"cra$", b"lop$", b"ruc$", _COL, _LIN)
@@ -198,6 +200,11 @@ def _tail(recs) -> int:
                  if recs[k].level == 1 and recs[k].tag in (LIST_HEADER, MEMO_LIST)), len(recs))
 
 
+def _master_page(rec) -> bool:
+    """A list with an area for its text, 8 bytes in: a memo's or a note's list has none."""
+    return rec.tag == LIST_HEADER and any(rec.data[8:16])
+
+
 def _deleted(tags: bytes) -> list:
     """The units PARA_RANGE_TAG deletions cover (12-byte start, end, tag entries), merged into sorted edges
     [start, end, start, end, ...]: unit u is deleted when an odd number of edges are <= u. Backwards and empty ranges
@@ -226,7 +233,7 @@ def _ends(recs) -> list:
 class _Reader(Scopes):
     # control id (big-endian ASCII) -> handler name; an unlisted id starting with "%" is a field, any other is skipped
     CONTROLS: dict[bytes, str] = {
-        b"secd": "section_def", b"cold": "skip", b"pgnp": "skip", b"atno": "skip", b"nwno": "skip",
+        b"secd": "section_def", b"cold": "skip", b"pgnp": "skip", b"atno": "caption_number", b"nwno": "new_number", b"tcps": "overlap",
         b"bokm": "skip", b"head": "header", b"foot": "footer", b"fn  ": "note", b"en  ": "note",
         b"tcmt": "comment", b"eqed": "equation", b"%hlk": "field", b"%clk": "field",
         b"tbl ": "table", b"gso ": "drawing", b"tdut": "ruby", b"form": "form",
@@ -253,6 +260,7 @@ class _Reader(Scopes):
         self.looks = []     # hancom.Scopes.saw
         self.opened = 0     # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
+        self.start_numbers({})
         self.margins = False  # walking a header or footer, whose pictures and objects are skipped
         # the current section came from ViewText, whose PARA_RANGE_TAG deletions are pending changes; BodyText already
         # holds the accepted text (dochan reader.py), so a range left in it hides nothing
@@ -440,7 +448,8 @@ class _Reader(Scopes):
         """A section's tail (_tail), as groups that each start at a level-1 MEMO_LIST or LIST_HEADER. A MEMO_LIST with
         its u32 memo number and a LIST_HEADER right after it is a memo: its paragraphs become the comment note of the
         first memo field with that number still waiting, in this section or one before; with no such field they are
-        returned, so the text stays at the section's end. Any other group (a master page) is not read."""
+        returned, so the text stays at the section's end. Any other group is a master page for the section's last page
+        or for a page by number; its text joins the headers."""
         out = []
         j, n = 0, len(recs)
         while j < n:
@@ -457,6 +466,8 @@ class _Reader(Scopes):
                     self.doc.notes[nid] = comment_note(blocks, author)
                 else:
                     out.extend(comment_note(blocks, ""))
+            elif _master_page(recs[j]):
+                self.margin(recs, j + 1, k, 0, self.doc.headers)
             j = k
         return out
 
@@ -521,7 +532,42 @@ class _Reader(Scopes):
         data = recs[i].data
         cid = data[3::-1] if len(data) >= 4 else b""
         name = self.CONTROLS.get(cid) or ("field" if cid[:1] == b"%" else "skip")
-        return max(getattr(self, name)(recs, i, st, d), i + 1)
+        holder = self.holder
+        if cid in _OBJECTS:  # bits 26-27 of the common attributes: what the object is numbered as
+            self.hold(self.kind(struct.unpack_from("<I", data, 4)[0] >> 26 & 3) if len(data) >= 8 else None)
+        j = max(getattr(self, name)(recs, i, st, d), i + 1)
+        self.holder = holder
+        return j
+
+    @staticmethod
+    def kind(n):
+        """PICTURE, TABLE or EQUATION for 1 to 3."""
+        return CAPTIONS[n - 1] if 0 < n <= len(CAPTIONS) else None
+
+    def caption_number(self, recs, i, st, d):
+        data = recs[i].data
+        if len(data) >= 16:
+            attr, stored, _, before, after = struct.unpack_from("<I4H", data, 4)
+            form = attr >> 4 & 255
+            before, after = (chr(c) if c and not 0xD800 <= c <= 0xDFFF else "" for c in (before, after))
+            self.text(self.auto_number(self.kind((attr & 15) - 2), stored, NUM_KINDS[form] if form < len(NUM_KINDS) else "DIGIT",
+                                       before, after), st, st.bold, st.size)
+        return self.end(recs, i)
+
+    def overlap(self, recs, i, st, d):
+        """Characters printed on top of each other: their count, the characters, the border's kind."""
+        data = recs[i].data
+        s = _wstr(data, 4)
+        at = 6 + len(s.encode("utf-16-le"))
+        self.text(overlapped(s, data[at] if at < len(data) else 0, True), st, st.bold, st.size)
+        return self.end(recs, i)
+
+    def new_number(self, recs, i, st, d):
+        data = recs[i].data
+        if len(data) >= 10:
+            attr, n = struct.unpack_from("<IH", data, 4)
+            self.start_numbers({self.kind((attr & 15) - 2): n})
+        return self.end(recs, i)
 
     # ---- paragraphs
     def para(self, recs, i, d, nohead) -> list:
@@ -580,6 +626,8 @@ class _Reader(Scopes):
                 break
             if c in _EXTENDED:
                 if cur < end:
+                    at = bisect_right(runs[0], p // 2)
+                    st.bold, st.size = runs[1][at - 1] if at else (False, 0)
                     cur = self.next_ctrl(recs, self.control(recs, cur, st, d), end, lvl)
                 p += 16
                 continue
@@ -634,6 +682,7 @@ class _Reader(Scopes):
 
     def text(self, s, st, bold, size=0):
         if s:
+            s = shown(s)
             st.look(s, bold, size)
             t = Text(s)
             self.add(st, Bold([t]) if bold else t)
@@ -695,25 +744,43 @@ class _Reader(Scopes):
         data = recs[i].data
         if len(data) >= 20:
             self.outline = struct.unpack_from("<H", data, 18)[0]
-        return self.end(recs, i)
+        if len(data) >= 28:
+            self.start_numbers(dict(zip(CAPTIONS, struct.unpack_from("<3H", data, 22))))
+        end = self.end(recs, i)
+        self.master_pages(recs, i, end, struct.unpack_from("<I", data, 4)[0] if len(data) >= 8 else 0, d)
+        return end
+
+    def master_pages(self, recs, i, end, flags, d):
+        """The section's master pages, printed behind its pages: their text joins the headers. The lists stand in the
+        order of the flags' bits 29 (both sides), 30 (even pages) and 31 (odd pages), as rhwp measured on Hancom's files.
+        One for both sides is not printed where the section has one for the odd and one for the even pages."""
+        at = [j for j in range(i + 1, end) if recs[j].level == recs[i].level + 1 and _master_page(recs[j])]
+        kinds = [bit for bit in (29, 30, 31) if flags >> bit & 1]
+        skip = len(at) == len(kinds) == 3 or len(at) == 3 and not kinds
+        for j in at[skip:]:
+            self.margin(recs, j + 1, self.list_end(recs, j), d + 1, self.doc.headers)
 
     def header(self, recs, i, st, d):
-        return self.margin(recs, i, d, self.doc.headers)
+        return self.head_foot(recs, i, d, self.doc.headers)
 
     def footer(self, recs, i, st, d):
-        return self.margin(recs, i, d, self.doc.footers)
+        return self.head_foot(recs, i, d, self.doc.footers)
 
-    def margin(self, recs, i, d, into):
-        """A header or footer as one line of text, its text boxes' too. A header is a line of text, as in doc: its
-        pictures and OLE objects are skipped, neither read nor counted."""
+    def head_foot(self, recs, i, d, into):
+        end = self.end(recs, i)
+        self.margin(recs, i + 1, end, d + 1, into)
+        return end
+
+    def margin(self, recs, start, end, d, into):
+        """A header, footer or master page as one line of text, its text boxes' too. A header is a line of text, as in
+        doc: its pictures and OLE objects are skipped, neither read nor counted."""
         outer, self.margins = self.margins, True
         try:
-            text = flat(self.sub(recs, i, d))
+            text = flat(self.apart(recs, start, end, d, True))
         finally:
             self.margins = outer
         if text:
             into.append(text)
-        return self.end(recs, i)
 
     def note(self, recs, i, st, d):
         data = recs[i].data
@@ -723,6 +790,9 @@ class _Reader(Scopes):
         nid = f"{key}-{num}"
         if not num or nid in self.doc.notes:  # numbers restart per section; the id must stay unique
             nid = f"{key}-{num}-{self.counts[key]}"
+        lead = struct.unpack_from("<H", data, 8)[0] if len(data) >= 10 else 0
+        if num and 32 < lead < 0xE000 and chr(lead).isalpha():
+            self.doc.marks[nid] = f"{chr(lead)}{num}"
         self.doc.notes[nid] = self.sub(recs, i, d)
         self.add(st, NoteRef(nid))
         return self.end(recs, i)

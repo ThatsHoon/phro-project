@@ -72,6 +72,14 @@ def test_every_part_reads_in_order():
     assert not ctx.skipped, (ctx.skipped, out)
 
 
+def test_a_caption_prints_its_objects_number():
+    number = fix.raw(18, 3, 0, 18)
+    out, _ = read(fix.build([P(fix.picture("", kind=0)), P(fix.picture("", kind=0, caption=[P("그림 ", number)]))], title="t", author="a", images=[]))
+    assert "그림 2" in out, out
+    out, _ = read(fix.build([P(fix.margin(P("쪽 ", fix.raw(18, 0, 5, 18)), footer=True), "본문")], title="t", author="a", images=[]))
+    assert "Footer: 쪽\n" in out, out  # a page number depends on the page
+
+
 def test_a_body_cut_short_keeps_what_was_read():
     data = build(compressed=False)
     cut = data[:data.find(fix.hchars("세부")) + 2]
