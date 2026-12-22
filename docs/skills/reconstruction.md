@@ -8,7 +8,7 @@ Rebuilds a whole repository into self-contained modules and a folder tree a seni
 - **It gained there:** 7 of 7 outcome graders in all 3 runs, against 6.7 and 6.3 for the other arms, about one grader in some runs. Every arm kept all the tests.
 - **Maturity:** the scripts have run on scratch copies of real projects; the full skill has not completed a run on a real project. The quantitative result rests on one fixture.
 
-**Start:** install the `phro-project` plugin (MIT, version 0.41.0, needs Claude Code and Python 3) and type `/phro-project:reconstruction` in the project. It never starts on its own, because it moves files ([SKILL.md:4](../../skills/reconstruction/SKILL.md)), and it always covers the whole repository root ([SKILL.md:20](../../skills/reconstruction/SKILL.md)). For the inventory alone, the scripts run standalone: `python scripts/restructure.py map <root>` and `... ledger <root>`.
+**Start:** install the `phro-project` plugin (MIT, version 0.43.0, needs Claude Code and Python 3) and type `/phro-project:reconstruction` in the project. It never starts on its own, because it moves files ([SKILL.md:4](../../skills/reconstruction/SKILL.md)), and it always covers the whole repository root ([SKILL.md:20](../../skills/reconstruction/SKILL.md)). For the inventory alone, the scripts run standalone: `python scripts/restructure.py map <root>` and `... ledger <root>`.
 
 ## 1. The problem
 

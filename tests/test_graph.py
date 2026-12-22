@@ -390,6 +390,37 @@ def test_impact_on_a_document_lists_what_it_names_what_links_to_it_and_what_is_g
     assert run(root, env, "impact", "plan.md::Nope")[0] == 4
 
 
+def test_a_document_without_backticks_links_to_the_code_it_names():
+    from test_reader_docm import P, docm
+    files = {"pkg/order_total.py": "def compute_total(items):\n    return sum(items)\n\n\ndef load_cart():\n    return 1\n",
+             "pkg/other.py": "def load_cart():\n    return 2\n\n\nclass batchSize:\n    pass\n",
+             "docs/plain.md": "# Notes\n\nThe sum is made by compute_total in order_total.py, and price is a plain word.\n",
+             "docs/standard.md": "# Terms\n\nThe standard defines compute_total as a field of its own.\n",
+             "docs/twice.md": "# Notes\n\nBoth define load_cart. A missing_name and gone_file.py are named too.\n\n```\ncompute_total()\n```\n"}
+    root, env = checkout()
+    for name, text in files.items():
+        (root / name).write_text(text, encoding="utf-8")
+    (root / "docs/spec.docx").write_bytes(docm(P("The sum is made by compute_total in order_total.py.")).read_bytes())
+    assert run(root, env, "index")[0] == 0
+    out = run(root, env, "impact", "compute_total")[1]
+    assert "standard.md" not in out, "a word another standard also uses is no link: " + out
+    assert "docs/plain.md:1  Notes  (INFERRED)" in out and "docs/spec.docx:1  (top)  (INFERRED)" in out, out
+    assert "twice.md" not in out, out
+    out = run(root, env, "impact", "docs/plain.md")[1]
+    assert "pkg/order_total.py:1  file order_total" in out and "function price" not in out, out
+    out = run(root, env, "impact", "docs/twice.md")[1]
+    assert "names: 0 places in code" in out and "gone: none" in out, out
+
+
+def test_a_dotted_name_in_a_document_links_only_to_the_owner_it_names():
+    root, env = checkout()
+    (root / "pkg/client.py").write_text("class Reply:\n    def json(self):\n        return {}\n", encoding="utf-8")
+    (root / "docs/run.md").write_text("# Run\n\nThe result goes to `stale.json`.\n", encoding="utf-8")
+    (root / "docs/reply.md").write_text("# Reply\n\n`Reply.json` and `client.Reply` answer.\n", encoding="utf-8")
+    out = run(root, env, "impact", "json")[1]
+    assert "docs/reply.md" in out and "docs/run.md" not in out, out
+
+
 def test_impact_on_a_code_file_lists_its_importers_and_documents():
     root, env = checkout()
     code, out = run(root, env, "impact", "pkg/core.py")

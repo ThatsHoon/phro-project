@@ -24,10 +24,20 @@ How every main skill is compared with outside skills. The numbers live in [bench
 | lean | phro, ponytail, karpathy 1.00; caveman 0.97; no rules 0.93 | Code discipline, phro, ponytail, karpathy: phro 1.00, ponytail 0.83, karpathy 0.54; no rules 0.67 | `g-brief` (a length cap) removed: not independent | Tied on the task; ahead on code discipline |
 | reconstruction | Hard case (move a real repository, 7 outcome graders): phro 7.0, mattpocock 6.7, no skill 6.3 of 7 | none | Target layout, entry list, environment, agent context, stale doc, dead code, backup | Ahead on the move, at about 3 times the cost |
 | creator | Hard case firing score: phro 0.81, skill-creator, plugin-dev, no skill 0.83, writing-skills 0.82; one new skill, neighbours unharmed, join, listing size: phro 0.75, others 0.50 to 0.58 | none | Hook placement, proof, users' own words, firing check | Tied on firing; ahead on the other outcome checks |
-| upgrade-uiux | Static pages: no skill 1.00, phro 0.99, ui-ux-pro-max 0.96, frontend-design 0.94. Live app (40 planted problems): phro 30.5, ui-ux-pro-max 26.5, frontend-design 26.5, no skill 23.5 | none | none | Static pages at the ceiling; ahead in a running app |
 | graph | Right file first on unseen code queries: phro 8 of 10, graphify 3, grep 1; tokens a sixth of graphify's | none | Edge tags, docs linked to code, office files in the graph | Ahead; gortex not run yet |
 | reader | Text fidelity over 13 formats: 0.92 against 0.83 for the best route per format | none | HWP, legacy formats, tracked changes read | Ahead against routes; not yet against model-driven document skills |
 
+
+## graph and reader: does the agent do better
+
+Retrieval and fidelity say what the tools return, not whether the agent's work comes out better. This is what decides, fixed on 2026-12-22 before any run.
+
+- **What passes.** Over tasks of a real project, the share of the task's requirements met is higher than with graphify and with gortex; or it is level and the runs use fewer tokens. Retrieval, speed and disk are reported beside it. Languages and file formats are not a race: what counts is the ones real projects hold.
+- **Arms.** No tool, graphify, gortex, phro with only its graph and reader. Each outside tool is set up by its own install command, with its own hooks and instructions, and a run where they did not fire is void. Later rounds add the graph alone and the reader alone, to see what each gives.
+- **Grading.** Scripts check each requirement, on code and answers the arms never see. The key is checked before the runs: the untouched project fails it, a correct answer passes in full. When every arm gives the same answer the key calls wrong, the source is read again, and a corrected key grades every arm.
+- **Enough runs.** Two runs an arm is a pilot: it finds broken tasks and sizes the cost, it ranks nothing. A ranking takes at least five runs an arm on tasks where the arm without a tool leaves room, and a gap wider than the spread between runs.
+- **What is dropped.** A feature stays only if a run shows it helped. Added notes are counted as a cost.
+- **Order.** Pilot, then features chosen by what the pilot shows, then large projects, then a long project of many sessions whose documents change on the way.
 
 ## Capability tables
 
@@ -115,33 +125,16 @@ Scope: mattpocock plans; phro plans and moves. The hard case asked every arm to 
 
 Scope: the plugin-dev arm holds only skill-development; the full plugin has separate skills for hooks, MCP and agents.
 
-### upgrade-uiux
-
-| Capability | phro upgrade-uiux | ui-ux-pro-max | anthropic frontend-design |
-|---|---|---|---|
-| What it does | reviews and fixes a UI; builds from Figma or an image; variants (`upgrade-uiux/SKILL.md:9`) | design, build and review guidance | builds or reshapes; no review procedure |
-| Starts without being typed, asks nothing | no: typed only, with a menu (`:4`, `menu.md:3`) | yes | yes |
-| Reviews a running app in a browser | yes, M (`explore.md:5-71`) | no | own build, screenshots if possible (`SKILL.md:59`) |
-| In-page measurement script | yes (`audit.js:120-297`) | no | no |
-| Width, theme, zoom, keyboard, state passes | yes, M (`explore.md:75-85`) | rules and checklist | named as a floor |
-| Domain rule set | 7 guides | 141 guidelines, M | short principles |
-| Style, palette and font database | no catalog | yes: 90 styles, 195 palettes, font search | no, avoids defaults on purpose |
-| Writes design-system or token files | applies naming rules to existing code | yes (`SKILL.md:75-132`) | plan in prose |
-| Aesthetic direction against generic looks | 3 variants; reviews exclude taste | style by product type | yes, plan checked against the brief (`:9,38-53`) |
-| Ranked findings, evidence, re-check after fix | yes, M (`better-interface/guide.md:65-105`) | priority by category | no |
-| Stack-specific guidance | the project's own idiom | 22 stacks with detection | CSS note |
-| Branch or PR review, unattended run | yes (`menu.md:14`) | no | no |
-
-Scope: only phro walks a live app; on the live case the others had the same browser and the same prompt, so the case scores the outcome, not the tool.
-
 ### graph
+
+Checked against both README files on 2026-12-22 (graphify 0.9.132, gortex 0.64.14).
 
 | Capability | phro graph | graphify | gortex |
 |---|---|---|---|
-| Languages parsed | 7 | about 40 | 257 |
+| Languages parsed | 7 | about 40 | 258 languages and file formats, about 31 of them in depth |
 | Resolution through a language server | no | no | yes |
-| Documents linked to the code they name | yes, M | no | no |
-| Office and pdf files in the graph | yes, through reader | no | no |
+| Documents linked to the code they name | yes, M | partial: Markdown headings are nodes; `# WHY:` comments and ADR or RFC citations link to code | partial: files declared as artifacts, and notes tied to symbols |
+| Office and pdf files in the graph | yes, through reader, no model | docx, xlsx and pdf with extras; a model reads them | no |
 | Images and video | no | yes | no |
 | Impact (what a change touches) | yes | yes | yes |
 | Writes and refactors code | no | no | yes |
@@ -176,6 +169,5 @@ These need a harder common case before any claim. None has run; costs are at API
 | lean | reply-shape graders score 0 for every arm | Rewrite the three graders and check each on a hand-written passing reply first | grader work only | none |
 | reconstruction | plan case at 1.00 for all | Drop it from the score; add a second hard repository in another layout, so one fixture does not decide | 3 × 3 | about $35 |
 | creator | cases 1 and 2 at 1.00 for four arms | Grade what the produced skill does: run it on hidden cases with and without it, same judge for all arms | 5 × 3 builds, then 3 cases each | about $40 |
-| upgrade-uiux | static pages only show that every arm fixes planted defects | Keep static as a floor; add a second live app on another stack | 4 × 2 | about $10 |
 | graph | gortex not run | Run gortex on the held-out queries in the languages both parse | 3 tools | none, local |
 | reader | no model-driven arm | Same docx, pptx, xlsx and pdf corpus read through the Anthropic skills, graded on text and table fidelity and tokens | 2 × 20 files | about $8 |

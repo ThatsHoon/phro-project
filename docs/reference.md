@@ -14,7 +14,7 @@ It has no universal structure, because plugins differ too much between projects.
 
 Always-on cost, in every session of every project where the plugin is enabled:
 
-- Four skill descriptions in the listing, `creator`, `grill`, `show` and `update`, about 1,590 characters together. The other seven skills, `lean` included, are typed only and cost nothing until you type them.
+- Four skill descriptions in the listing, `creator`, `grill`, `show` and `update`, about 1,590 characters together. The other six skills, `lean` included, are typed only and cost nothing until you type them.
 - What the hooks inject, measured on a large project with a queue and a code graph, 2026-12-18: at session start the core index (at most 2,500 characters), lean's Build, Answer and Switch (at most 6,000 bytes), the live goals by id and title (up to 25, about 300 bytes of instructions plus a line each), the queue rule (about 1,050 bytes), the code and document graph rule (about 460 bytes) and the document fetch hint (about 500 bytes). Each subagent gets lean's Build and Report (at most 4,000 bytes), or Report alone (about 900 bytes) when its tools cannot edit files; the fetch hint (about 600 bytes) only when it can fetch or run a shell; the graph rule only when it can run a shell and the index holds a file. `scripts/agents.py` reads an agent's tools from its definition; an agent it cannot find is taken to have every tool.
 - One `SessionStart` hook, at start, resume, clear, compaction and fork. Resume matters for sessions reopened after a restart, which otherwise never see a rule added since they began; a resumed session that already holds the same index gets only the status lines, since the earlier text is still in its conversation. A fork inherits the parent's conversation but not its id, and its start event names neither the parent nor what the parent was shown, so a fork gets the current index and the queue rule with its own id, and none of the lean, graph and fetch texts it already holds. It reads `docs/core/README.md` and `docs/core/core.json` and prints the index, cut at 2,500 characters, plus a few lines. What it prints enters the session's context, although `claude plugin details` counts a hook as free. It makes no model call and never walks the project. Without both files it prints nothing. An index holding hidden text prints one warning instead. After a compaction it adds about 150 tokens telling the session to update the documents from its summary, which can take that session a few turns.
 - A script that a hook starts runs on whatever Python is on the PATH, where no package can be counted on, so it imports none; work that needs one runs in a venv of its own, as the graph and the pdf engine do. This says what is installed, not what is preferred: a library is chosen on what the task is judged on.
@@ -29,7 +29,6 @@ phro-project/
   .claude-plugin/plugin.json   manifest
   .claude-plugin/marketplace.json   lets `claude plugin marketplace add` install it from this repository
   agents/refuter.md            tries to overturn a conclusion from the raw data, for creator
-  agents/uiux-walker.md        the browser walk of upgrade-uiux, with only the tools a walk needs
   hooks/hooks.json             session start, subagent start, every prompt, and before Read and Edit
   skills/
     creator/SKILL.md            building what a smarter model would not have: refute, take apart, grade, connect
@@ -54,12 +53,6 @@ phro-project/
     reconstruction/SKILL.md    rebuild the whole project into modules, every unit kept working, then graph and core documents
       references/test_structure.py   copied into the project: enforces its folder rules
       references/context.md    the agent context audit: one verdict per entry, deletion by default
-    upgrade-uiux/SKILL.md      interface review and fixes from a real browser walk, with a menu of skills and items, typed only
-      menu.md                  the choices asked on every call
-      explore.md               how to walk, look and measure in the browser
-      audit.js                 injected into the page: audit() measures a screen, change() says what an action changed
-      serve.py                 serves audit.js and measure.js on 127.0.0.1 so a page loads them by fetch
-      upstream/                the seventeen jakubkrehel/skills guides, 1.26.1
   scripts/
     project.py                 plugin structure, routing tests
     tools.py                   every AI tool one project loads, its measured session cost and use
@@ -120,7 +113,7 @@ The graph answers structure questions such as what breaks if a part is removed. 
 
 ## Workflow
 
-`creator` fires on its own or by name. `compass`, `diagnose-tools`, `reconstruction` and `upgrade-uiux` run only when you type them. The core documents also update after every compaction, without a skill call. When `creator` or `diagnose-tools` reaches its routing step, it reads `skills/creator/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
+`creator` fires on its own or by name. `compass`, `diagnose-tools` and `reconstruction` run only when you type them. The core documents also update after every compaction, without a skill call. When `creator` or `diagnose-tools` reaches its routing step, it reads `skills/creator/references/route.md` directly. Sections 1 to 3 follow a plugin's life. Sections 4 and 5 serve the project itself.
 
 ```
 creator -> joins -> build -> measured calls -> use in real work -> diagnose-tools -> apply what you pick -> measured calls
@@ -475,6 +468,16 @@ python -I -X utf8 tests/test_restructure.py
 claude plugin validate .
 ```
 
+The unit tests call the document hook by hand, so they cannot see Claude Code refusing a Read before any hook runs. Before a release, and after a Claude Code update, let a real session read one document of each kind through this checkout (about one US cent with Haiku; it exits 1 when a format was not read):
+
+```bash
+python -X utf8 bench/live/read.py
+```
+
+```bash
+python -X utf8 bench/live/read.py --subagent
+```
+
 The installed copy comes from GitHub `main`. After a change, bump the version in `plugin.json`, push, then run:
 
 ```bash
@@ -520,6 +523,10 @@ Then `/reload-plugins`. Every project registers the marketplace under the one na
 A `PreToolUse` hook on `Read` (`scripts/read.py hook`) catches a read of a document the model cannot open as text, converts it to Markdown with images extracted to files, and hands Claude the Markdown path to read instead. Word, PowerPoint, Excel and pdf files are read here, while editing or creating them stays with the `anthropic-skills:docx`, `:pptx`, `:xlsx` and `:pdf` skills, as each converted Read says in one sentence. `PHRO_READER_OFF` (comma-separated extensions, case and a leading dot ignored) hands those extensions back to Claude's own Read, and `read.py convert` ignores it.
 
 To find or check words inside documents, `python -I -X utf8 scripts/read.py grep "<regex>" <file, folder or glob> ...` converts each one once (into the same cache) and prints, per match, the page or section, the line of the Markdown (the offset a Read of the document takes) and the text around it. `-i` ignores case, `-l` lists names and counts, `-m N` sets how many matches a document shows (20). A document named alone says "no match"; a folder says how many hold none, what could not be read and why, and how many the 100 seconds did not reach (the same command goes on from there). Mail stores and pictures are searched only when named.
+
+Claude Code itself refuses to Read a file whose extension is on its list of binary formats (docx, xlsx, pptx, doc, xls, ppt, their macro and template forms, odt, ods, odp, numbers, epub, mdb), and it does so before any `PreToolUse` hook runs: seen in 2.1.300 and 2.1.333. The same script therefore also runs on `PostToolBatch`, which does see the refusal: it converts each refused document there and names the Markdown to Read, one step later than for pdf, hwp and hwpx.
+
+A shell command that opens a document with code of its own (python-docx, zipfile, pdftotext and the like) goes through the same hook on `Bash` and `PowerShell`. It is never stopped or changed: Claude is told once a session per document where its converted text is, or the command that converts it, and how to search inside. A command that writes the document, or only lists, copies or moves it, gets nothing.
 
 A document on the web is read the same way: `python -I -X utf8 scripts/read.py fetch <url>` downloads it (200 MB at most) into its own folder under the reader cache, `fetch/<sha1 of the url>/files/`, unpacks a zip there flat (member names in cp949 when the zip does not flag UTF-8; no member leaves the folder), converts each file in its own process and prints `<file>\t<Markdown path>` or `<file>\tFAIL\t<kind>\t<detail>` per file. A folder that finished is not downloaded again. The Read hook alone never fired for these: an agent with only WebFetch, which cannot open a zip or an hwp, wrote such a record off as unreadable. So `read.py hook`, at SessionStart (through `hook.py`) and SubagentStart, tells every session and subagent that Read opens these files, to search inside them with `grep`, and to fetch a document before calling it unreadable or its route missing.
 
@@ -626,7 +633,7 @@ python -I -X utf8 <copy>/scripts/graph.py find "derive the decryption key of an 
 - Every edge is marked: EXTRACTED when the source states it (a local definition, an import, `self`), INFERRED when only the name matches. INFERRED callers are printed with that mark.
 - Python is read with `ast`, with no install. JavaScript, TypeScript, Go, Rust, Java and Kotlin need `graph.py setup` once: a venv beside the cache with tree-sitter and six grammars, pinned with hashes in `scripts/requirements-graph.txt`. Until then those files are counted in a note under each answer.
 - When a section of the project's core documents (`docs/core/`) holds every word of a `find` query, the answer opens with one `area:` line: that section and up to 5 files or folders it names in backticks, each folder with its count of code files. Without `docs/core/` there is no such line.
-- Documents: Markdown, reStructuredText, AsciiDoc and plain text are read as they are; a text file shaped like a log, a word list, a checksum list or a requirements file keeps only its name. A notebook is read as its markdown cells and its fenced code cells, each line pointing at its cell in the `.ipynb` file. A document the reader converts (Word, pdf, Hangul and the rest) is converted only by the background `index`, 90 seconds a file and 180 seconds a run; the rest wait for the next run, and an answer says how many wait. The result stays in the reader's cache, so a later Read of the document finds it there. The index is locked only while results are stored, so queries and edits go on during a conversion. `status` names each document that could not be read and why; one that timed out is tried again after a day, the others when the file changes. Office lock files (`~$...`) are left out. A heading becomes a section; the text of a section past 3,000 characters goes into parts, each found at its own line; a backticked name or path in it becomes a link to the symbol or file. No model reads the documents.
+- Documents: Markdown, reStructuredText, AsciiDoc and plain text are read as they are; a text file shaped like a log, a word list, a checksum list or a requirements file keeps only its name. A notebook is read as its markdown cells and its fenced code cells, each line pointing at its cell in the `.ipynb` file. A document the reader converts (Word, pdf, Hangul and the rest) is converted only by the background `index`, four at a time, 90 seconds a file and 180 seconds a run; the rest wait for the next run, and an answer says how many wait. The result stays in the reader's cache, so a later Read of the document finds it there. The index is locked only while results are stored, so queries and edits go on during a conversion. `status` names each document that could not be read and why; one that timed out is tried again after a day, the others when the file changes. Office lock files (`~$...`) are left out. A heading becomes a section; the text of a section past 3,000 characters goes into parts, each found at its own line; a backticked name or path in it becomes a link to the symbol or file. Word, pdf and Hangul files have no backticks, so plain text counts too: a code file's name, and in a document that names one, a word shaped like an identifier (`compute_total`, `batchSize`) that only one symbol has. A document that names no code file gets no link from such a word, since a standard's own term may be spelled like a class of the project. A dotted name links only when its owner is known (`Cart.total`, `cart.py`'s `cart.total`), so `result.json` is not a method called `json`. No model reads the documents.
 - Subsystems are Louvain communities over the calls, imports and uses between code files, named by their most common folder and their most connected file. A document joins the subsystem whose code it names most, when it names that code at least twice; `status` counts each subsystem's documents.
 - An answer is cut at 2,400 characters, about 600 tokens.
 - The board page draws the graph under Code map, collapsed until opened: the 40 largest subsystems with the calls between them (size by files, width by calls, dashed when most links are name matches), and one symbol with its callers two calls deep, its tests and the documents naming it. `queue.py serve` reads the index as it stands, without a refresh, through `/api/graph/map` and `/api/graph/around?name=`, and the data goes to the page only: nothing reaches the model's context, so the drawing costs no tokens.

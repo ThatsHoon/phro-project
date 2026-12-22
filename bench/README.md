@@ -8,6 +8,7 @@ Suites that measure the main skills against outside skills doing the same job. R
 bench/
   build.py              build the arms of a suite, score a run
   run.sh                build, run every arm with claude plugin eval, score
+  live/read.py          a real session reads one document of each kind through this checkout (run before a release)
   <skill>/arms.json     the arms: this repository's skill, outside skills, no skill
   <skill>/cases/<case>/
     prompt.md           frontmatter for claude plugin eval and a body holding {invoke}
@@ -15,7 +16,7 @@ bench/
     fixture/            copied into the run's working folder
 ```
 
-Suites: grill, lean, reconstruction, creator, upgrade-uiux. graph and reader are measured by their own benches (retrieval on a copy of this repository; fidelity and tokens on a document corpus), which live outside the repository because they hold real documents.
+Suites: grill, lean, reconstruction, creator. graph and reader are measured by their own benches (retrieval on a copy of this repository; fidelity and tokens on a document corpus), which live outside the repository because they hold real documents.
 
 ## Arms
 
@@ -37,7 +38,6 @@ Outside sources used on 2026-12-18:
 | reconstruction | mattpocock improve-codebase-architecture | mattpocock-skills 1.3.1 (marketplace) |
 | creator | skill-creator, plugin-dev skill-development | anthropics/skills, anthropics/claude-plugins-official |
 | creator | superpowers writing-skills | superpowers 6.4.2 (marketplace) |
-| upgrade-uiux | ui-ux-pro-max, frontend-design | nextlevelbuilder/ui-ux-pro-max-skill, anthropics/skills |
 
 ## Run
 

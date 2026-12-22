@@ -78,7 +78,7 @@ flowchart TD
     subgraph AUTO["Automatic (hooks and background)"]
         S1["1. Index<br/>one SQLite file per checkout,<br/>refreshed before every query"]
         S2["2. Edges and subsystems<br/>EXTRACTED / INFERRED"]
-        S3["3. Document links<br/>sections, backticked names, links"]
+        S3["3. Document links<br/>sections, names, links"]
         S4["4. Standing rule<br/>session start and subagents with a shell"]
         S1 --> S2 --> S3
     end
@@ -103,7 +103,7 @@ Source: [`scripts/graph.py`](../../scripts/graph.py) (function names given below
 
 **2. Edges and subsystems** (`link`, `cluster`). Edges are `calls`, `uses`, `inherits`, `imports` and `mentions`, each marked EXTRACTED or INFERRED. A call through a receiver of unknown type falls back to a name match and is marked INFERRED; a name with more than three candidates gets no edge at all. *Prevents* a common name like `run` linking to every `run` in the repository and burying the real callers. Subsystems come from Louvain clustering (a standard community-detection method that groups nodes with dense links between them) over EXTRACTED edges between code files; each is labelled by its most common folder and its most connected file.
 
-**3. Document links** (`doc_extract`). Each Markdown heading becomes a section; each backticked name or relative link in it becomes a link to the symbol or file it names. No model reads the documents. reStructuredText, AsciiDoc, notebooks and prose `.txt` are read too. Office, pdf and Hangul files go through the plugin's document reader, only in the background index, 90 s a file and 180 s a run; the rest wait for the next run and an answer says how many wait. The converted text stays in the reader's cache for a later Read. A section longer than 3,000 characters is stored in parts, each with its own line, so its whole text is searched. `status` lists documents that could not be read, with the reason. A document joins the subsystem whose code it names at least twice. *Prevents* code changing while the note that names it silently goes stale.
+**3. Document links** (`doc_extract`). Each Markdown heading becomes a section; each backticked name or relative link in it becomes a link to the symbol or file it names. In plain text, which is all a Word or pdf file has, a code file's name links too, and in a document that names one, so does an identifier only one symbol has. No model reads the documents. reStructuredText, AsciiDoc, notebooks and prose `.txt` are read too. Office, pdf and Hangul files go through the plugin's document reader, only in the background index, four at a time, 90 s a file and 180 s a run; the rest wait for the next run and an answer says how many wait. The converted text stays in the reader's cache for a later Read. A section longer than 3,000 characters is stored in parts, each with its own line, so its whole text is searched. `status` lists documents that could not be read, with the reason. A document joins the subsystem whose code it names at least twice. *Prevents* code changing while the note that names it silently goes stale.
 
 **4. Standing rule** (`hook`, `for_subagent`). At session start one process runs the plugin's hooks (it never fails the session), starts the background index and prints the rule, about 115 tokens (about 460 bytes). For scale, the same session start also injects a core-document index of up to 2,500 characters and coding rules of up to 6,000 bytes ([`../reference.md`](../reference.md)). A subagent gets the rule only if it can run a shell and an index exists.
 
@@ -168,10 +168,10 @@ From the capability table in [`../benchmark-design.md`](../benchmark-design.md) 
 
 | Capability | phro graph | graphify | gortex |
 |---|---|---|---|
-| Languages parsed | 7 | about 40 | 257 |
+| Languages parsed | 7 | about 40 | 258 languages and file formats, about 31 of them in depth |
 | Resolution through a language server | no | no | yes |
-| Documents linked to the code they name | yes, M | no | no |
-| Office and pdf files in the graph | yes, through reader | no | no |
+| Documents linked to the code they name | yes, M | partial: Markdown headings are nodes; `# WHY:` comments and ADR or RFC citations link to code | partial: files declared as artifacts, and notes tied to symbols |
+| Office and pdf files in the graph | yes, through reader, no model | docx, xlsx and pdf with extras; a model reads them | no |
 | Images and video | no | yes | no |
 | Impact (what a change touches) | yes | yes | yes |
 | Writes and refactors code | no | no | yes |
@@ -189,7 +189,7 @@ Ahead: documents and office files share one graph with code; edges carry a trust
 - **Other repositories.** No numbers on a repository the builder did not write, on JavaScript, TypeScript or Go code, or at ten times the size.
 - **Resolution.** Calls through variables of unknown type become INFERRED name matches, or nothing past three candidates. Generated code is indexed unless minified or over 1.5 MB.
 - **Subsystem labels.** Labels come from folder and file names and can mislead: in the sample above, `graph.py` sits in a subsystem labelled `scripts/reader (__init__)`, because it calls the reader to convert office files; the label names the folder most of the group's code lives in. Test files are left out of the name since 2026-12-21, after they once gave a code group the label `tests (test_reader_gate)`. Whether subsystems help the agent is not measured.
-- **Office and pdf.** What share of a real repository's office files waits past the 180 s budget is not measured.
+- **Office and pdf.** On a real project with 372 office and pdf files, four runs of the background index converted 338. Only 5 of them name a code file, 15 links in all: real contracts, reports and standards speak of the product, not of its functions, so names alone tie few of them to code.
 - **Privacy.** The script makes no network calls. The index stores symbol names, docstrings, up to 80 body identifiers per symbol and section text in the user's cache; on SQLite 3.43 or newer the full-text table keeps no copy of the text. Secrets written into indexed files would be indexed.
 - **Ranking stability.** The BM25 weights are fixed in code; there is no documented process for checking that a re-tune keeps the held-out scores.
 - **MCP and platforms.** Why there is no MCP server is not documented. Fixes in the history cover Windows and Linux; a test matrix across platforms is not documented.

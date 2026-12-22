@@ -12,8 +12,6 @@ The first suites were small: on creator, reconstruction and upgrade-uiux every a
 - the user's global CLAUDE.md still loads; it is the same for every arm;
 - the worker is Opus; graders run after the arm exits, as scripts on the folder it left, plus a Sonnet judge only where a script cannot decide.
 
-upgrade-uiux needs the browser pane, which only this desktop session has, so its arms run as subagents of this session with the arm's skill path in the brief, as the walk runs did.
-
 ## reconstruction: execute, not plan
 
 Fixture: an order-processing service of about 70 files (Python package, CLI, cron entry, a small Flask API, data files, docs), git-initialised, with 48 tests that pass at the start. Planted:
@@ -56,16 +54,6 @@ Graders (`heldout.json`, none taken from the log):
 Haiku's choice varies between calls, so after the runs every request was sent four more times to every result and to the fixture (`fire5.json` in the output folder) and the firing graders were scored over the five calls.
 
 Arms: phro creator, anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill. 2 runs each.
-
-## upgrade-uiux: an app with states
-
-Fixture: a static multi-page app (sign-in, list with filters, detail, settings, a checkout modal), served on 127.0.0.1, with 40 planted problems, half of which appear only in a state: after sign-in, in dark mode, at 375 px, after a failed submit, while loading, with a long name, after keyboard navigation into the modal.
-
-Task: the arm's review of the whole app, report only.
-
-Graders: each planted problem found, matched by a judge against a key of 40 (as in `bench/upgrade-uiux/walk`); false findings counted; tokens and turns from the run.
-
-Arms: phro upgrade-uiux with the uiux-walker agent, the same skill on a general-purpose agent, ui-ux-pro-max, anthropic frontend-design, no skill. One round gave the source folder as well and became a code review (34 to 39 found by every arm), so the two counted rounds give the URL only. The judge also reports, per problem found, whether its evidence came from the running app.
 
 ## graph documents and reader e-books
 

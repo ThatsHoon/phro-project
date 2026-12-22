@@ -59,6 +59,12 @@ def test_each_failure_named_and_counted():
     assert out.stdout.splitlines()[-1] == "RAN 3 1" and out.returncode == 1, (out.stdout, out.returncode)
 
 
+def test_a_long_file_does_not_run_a_later_conversion_out_of_time():
+    out = run_one(f"import sys\nsys.path.append({str(HERE.parent / 'scripts')!r})\nimport reader\n\n\n"
+                  "def test_a_long_one():\n    reader.STARTED -= 1000\n\n\n"
+                  "def test_b_starts_afresh():\n    import time\n    assert time.monotonic() - reader.STARTED < 100\n")
+    assert "RAN 2 0" in out.stdout, out.stdout + out.stderr
+
 def test_a_file_that_does_not_load_has_no_count():
     out = run_one("raise ImportError('gone')\n")
     assert out.returncode != 0 and "RAN " not in out.stdout and "gone" in out.stderr, (out.stdout, out.stderr)
@@ -100,7 +106,7 @@ def test_listing_counts_tests_without_running_them():
     with contextlib.redirect_stdout(buf):
         run_tests.listing([Path(__file__)])
     line = buf.getvalue().strip()
-    assert line.startswith("test_run_tests.py") and " 6  run_tests.py: each failing" in line, line
+    assert line.startswith("test_run_tests.py") and " 7  run_tests.py: each failing" in line, line
 
 
 def main():

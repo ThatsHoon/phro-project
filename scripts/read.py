@@ -81,7 +81,19 @@ def _not_a_document(raw: bytes) -> bool:
     return True
 
 
-HINT = ("Documents (pdf, hwp, hwpx, docx, xlsx, pptx and other office files): Read opens one as text. To find or check words "
+def _opens_in_a_shell(raw: bytes) -> bool:
+    """True when the hook event is a shell command that may open a document with code of its own."""
+    if b'"Bash"' not in raw and b'"PowerShell"' not in raw:
+        return False
+    exts = {}
+    with open(os.path.join(_HERE, "reader", "exts.py"), encoding="utf-8") as f:
+        exec(f.read(), exts)
+    low = raw.lower()
+    return any(w.encode() in low for w in exts["SHELL_OPENERS"])
+
+
+HINT = ("Documents (pdf, hwp, hwpx, docx, xlsx, pptx and other office files): Read one: its text comes as Markdown (for "
+        "docx, xlsx, pptx, odt and epub Read refuses first, and the note after it names the Markdown to Read). To find or check words "
         "inside one or a folder of them, run `python -I -X utf8 \"{read}\" grep \"<regex>\" <file or folder>`: it prints the "
         "page or section, the line (Read's offset) and the sentence. One at a URL, or a zip of them: the same script's "
         "`fetch <url>` prints a Markdown path to Read per file. WebFetch cannot open these files, so fetch before calling "
@@ -115,7 +127,10 @@ if __name__ == "__main__" and sys.argv[1:] == ["hook"]:
         if _said:
             print(_said)
         sys.exit(0)
-    if _not_a_document(_HOOK_INPUT):
+    if b'"PostToolBatch"' in _HOOK_INPUT:
+        if b"cannot read binary files" not in _HOOK_INPUT:
+            sys.exit(0)
+    elif _not_a_document(_HOOK_INPUT) and not _opens_in_a_shell(_HOOK_INPUT):
         sys.exit(0)
 
 import argparse
@@ -454,7 +469,13 @@ def cmd_hook(a) -> int:
     except (ValueError, RecursionError):
         return 0
     try:
-        out = gate.decide(event)
+        if isinstance(event, dict) and event.get("tool_name") in ("Bash", "PowerShell"):
+            from reader import shell
+            out = shell.said(event)
+        elif isinstance(event, dict) and event.get("hook_event_name") == "PostToolBatch":
+            out = gate.refused(event)
+        else:
+            out = gate.decide(event)
     except Exception as e:
         p = gate.scope(event)
         out = gate._deny(p, "damaged", f"internal error {type(e).__name__}") if p else None

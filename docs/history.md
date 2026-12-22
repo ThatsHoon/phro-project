@@ -1,6 +1,6 @@
 # History
 
-How each part of this plugin was built: its goal, which ideas came from where and how they were combined, what measuring changed, the key decisions and the dates. The seven main skills come first, each with an idea-lineage table; how they compare with outside plugins on the same tasks is in [benchmark.md](benchmark.md). From 2026-12-18 a score counts only graders any arm could pass by doing the task well; graders written from one skill's own method became capability tables ([benchmark-design.md](benchmark-design.md)). A score must also be independent: raising it never costs any skill a strength it has by design, so phro is expected at or above every arm on every scored metric, and a gap is a fault to fix. Measured at 3 runs per arm. Then come the other skills, the skills removed or merged, and the features that are not skills.
+How each part of this plugin was built: its goal, which ideas came from where and how they were combined, what measuring changed, the key decisions and the dates. The main skills come first, each with an idea-lineage table; how they compare with outside plugins on the same tasks is in [benchmark.md](benchmark.md). From 2026-12-18 a score counts only graders any arm could pass by doing the task well; graders written from one skill's own method became capability tables ([benchmark-design.md](benchmark-design.md)). A score must also be independent: raising it never costs any skill a strength it has by design, so phro is expected at or above every arm on every scored metric, and a gap is a fault to fix. Measured at 3 runs per arm. Then come the other skills, the skills removed or merged, and the features that are not skills.
 
 Condensed from the design specs, implementation plans and handoff notes written from November to December 2026; the working notes are kept outside the repository. A section marked "from commit history" had no spec and is rebuilt from its SKILL.md, README section and commit messages. Dates are commit dates. Plugin versions are quoted only where a commit message names one.
 
@@ -181,63 +181,6 @@ Added 2026-12-17, replacing restructure and modularize (0.36.0).
 
 ---
 
-## upgrade-uiux
-
-**Goal**
-Review and improve an interface by walking it in a real browser as a user would, with a menu of guides and items chosen up front, and the fixes the user picks applied and looked at again.
-
-**Idea lineage**
-
-| Idea | Where it came from | How it entered upgrade-uiux | What measuring changed |
-|---|---|---|---|
-| Focused interface guides (accessibility, layout, writing, typography, color, polish, motion, review, variants, stress test, states, build, explain, viewport audit, afk, upskill, integrated review) | jakubkrehel/skills, vendored and pinned: sixteen at 1.23.0 (2026-12-05), seventeen at 1.26.1 (2026-12-18) | `upstream/<name>/guide.md`, read only when selected | |
-| The width list and overflow sweep: both sides of every breakpoint, container-query crossings, 320 to 1920, measured in one page from narrow to wide | jakubkrehel/skills viewport-audit (2026-12-06) | `explore.md`'s Widths pass, which had checked the supported widths, 375 and 320 only | |
-| Look only where something changed, and decide without an image where a number can | walidboulanouar/freefall, a desktop voice agent that sends a frame only when the screen changed and keeps bounded decisions text-only (2026-12-18) | `audit.js`: `audit()` returns a screen's measurements as short lines, `change()` returns whether an action changed anything and where, and the walk zooms on that region | Three walks per side on a planted test app (Sonnet, `bench/upgrade-uiux/walk`), the new side improved between runs. Planted problems found, of 20: old 15, 18, 16 (mean 16.3); new 16, 17, 18 (mean 17.0), plus problems no old run found (a dead Choose button, a refund that changes nothing, a dark icon at 1.14:1). Cost in input-equivalent tokens: old 418k to 608k (mean 541k, 24 turns); new 642k to 826k (mean 759k, 36 turns). The new side does more passes, so it takes more turns; images were never the cost (1 to 3k tokens a run). Every run's first turn was 70.5k tokens before any file was read: the general-purpose subagent's own tools and prompt, re-read on every turn. A narrowly tooled agent starts at 5.4k |
-| Choose skills and items before anything runs | Own | `menu.md` | |
-| Findings are seen in the rendered product, with measured contrast and hit areas as evidence | Own | `explore.md`, which wins over a guide where they disagree about the browser | The eval sandbox has no browser, so the first benchmark could not measure it. A live-app case on 2026-12-18 did: 30.5 of 40 planted problems against 23.5 for no skill |
-
-The outside skills measured against it: ui-ux-pro-max (a searchable database of styles, palettes, font pairings and UX rules, queried by a script) and Anthropic's frontend-design (a bold aesthetic direction that avoids a generic look).
-
-**How it was designed** (from commit history)
-- Added 2026-12-05 as a typed-only skill.
-- Sixteen third-party UI guides (accessibility, layout, writing, typography, color, polish, motion, change review, variants, stress test, state workbench, design build, interface explain, afk, upskill, and an integrated review) are vendored under `upstream/<name>/guide.md`, pinned to one release, with notices in `THIRD_PARTY_NOTICES.md`.
-- `menu.md` asks which skills, then which items in each, then missing inputs, before anything runs. `explore.md` says how to walk, look and measure in the built-in browser or Claude in Chrome: widths, zoom, themes, keyboard, states, motion, and measured contrast and hit areas as the evidence for a finding.
-- Where a guide and `explore.md` disagree about the browser, `explore.md` wins; a guide that was not selected is not read.
-
-**Key decisions**
-- Findings must be visible in the rendered product; a guide's own "user-invoked" limit does not stop a skill the user selected.
-- Run order: standalone skills first, producers (build, state, break, variant) before reviews, the long unattended pass last.
-
-**Added / changed**
-Added 2026-12-05.
-- 2026-12-18: the guides raised from 1.23.0 to 1.26.1, 22 upstream commits. The new `viewport-audit` skill joins the menu in place of `upskill`, which is now typed under Other: a question holds four options, and `upskill` is the one skill that does not look at the interface. `explore.md`'s Widths pass takes viewport-audit's width list, `measure.js` sweep and screenshot checklist. The upstream rule sections that say what counts as a finding (**Show the failure, not the difference**, **Measured, not estimated**, **Voice is the product's, not yours**) apply to every menu item. The MIT notice of the copied guides, missing since 2026-12-05, was added to `THIRD_PARTY_NOTICES.md`.
-- 2026-12-18: `audit.js` and `serve.py`.
-  - **Load by fetch.** A page loads `audit.js` with a one-line fetch from `serve.py`, so the script is never typed into the page, which had cost its size in output tokens. Behind a strict CSP it is pasted once, and `sessionStorage` brings it back after a reload.
-  - **Pass 1 hardened `change()`.** Before this, `change()` compared two snapshots at the moment of the call. Tests on the walk app found eight ways it misled, and each was fixed:
-    - Answers slower than 0.3 s read as none. It now waits up to 4 s and reports the delay.
-    - Feedback below the fold read as none. Offscreen changes are now counted.
-    - A scroll moved every box. Boxes are now kept in page coordinates, except fixed and sticky ones.
-    - A framework redrawing the same content read as a change. Items are now keyed by their path in the tree, not by node.
-    - A toggle that changed only `aria-expanded` read as nothing. State attributes are now compared.
-    - A spinner's rotation changed its box. Boxes under a running animation are now ignored.
-    - A live counter or a carousel read as an answer. They are now learned while the agent thinks: whatever changes between the last call and the next input event, and repeats, is left out.
-    - Clicking a dead button counted as a change, because focus moved onto it. Pointer focus no longer counts.
-  - **Pass 2: the user asked for weaknesses not yet imagined.** Five more came out:
-    - An answer that arrives after the wait. It is now reported on the next call as late.
-    - Text that pushes everything below it down. This is reported as `shifted`, not as change.
-    - Shadow DOM. It is walked.
-    - Canvas, video, iframes and text over images. These are listed as `blind` and `contrastUnknown`, where only the eye decides.
-    - Repeated audit lines and grouped animations. They now print once with a count: 3,000 identical buttons print as one line, and 3,000 spinners as one animation kind.
-  - **Audit diff.** `audit('diff')` prints only what changed, for the dark theme, other widths and fix checks.
-  - **Pass 3: one call measures more.** `focusWalk()` focuses every Tab stop and returns the stops with no visible focus change, in one call instead of a Tab and a check per stop. It refuses to measure a page without keyboard focus, where `:focus` never matches. `screen()` returns the change, the audit and the focus walk together. In dark, `audit()` lists the screens not yet audited in dark, after a run checked dark on one screen of three. `ms` now counts from the input to the first related DOM change, after a run reported 5 s for an answer that came at once.
-  - **The walk runs in a subagent.** `SKILL.md` step 1 hands steps 2 to 6 to one fresh subagent once the menu is answered, so the walk's browser calls do not re-read the conversation that asked for it.
-  - **Speed.** On a 15,000-node page, audit takes 2.1 s and a snapshot 0.6 s. Before rects and styles were read once per pass, audit took 2.9 s.
-- 2026-12-18: `agents/uiux-walker.md`. The walk's first turn read about 70.5k tokens before opening a file, in all four measured runs: the tools and instructions of a general-purpose agent, read again on every turn and more than half of each turn's context. An agent limited to file, shell and browser tools started at 5.4k on the same empty task. The handoff now spawns `<plugin>:uiux-walker` and falls back to `general-purpose` when the Agent tool does not know it. Its effect on a whole walk is not measured yet: a plugin agent loads at session start, so the comparison waits for a reload.
-- 2026-12-18, from the hard benchmark case (a four-page app with 40 planted problems, half only in a state, `bench/hard/README.md`). Given the URL only, the skill found 30.5 of 40 against 23.5 for no skill and 26.5 for the two other skills; with the source folder too, every arm found nearly all of them by reading code, so the source is left out of that case. The walker agent used 43% fewer tokens than a general agent and found 3.5 fewer. The misses no other arm had were consistency problems (one date written several ways, a selected chip that barely differs, a cut name with no way to read it), which no guide item names; `explore.md` gained a Consistency pass for them. It is not measured, since the case that found them is no longer unseen.
-- 2026-12-18. The layout guide reserves an image's box when width, height and aspect-ratio are missing, and when the file is not there to measure it uses the layout width and the ratio its use implies, named as an assumption. The 3-run remeasure first showed the eval sandbox refusing the skill's own guide files and four patterns failing fixes whose comments named the old value; both were fixed for every arm. Static pages 0.99 against no skill 1.00, at the ceiling; image-size 0 of 3 before the rule, 3 of 3 after.
-
----
-
 ## graph (code graph: `scripts/graph.py`)
 
 **Goal**
@@ -331,6 +274,8 @@ A `PreToolUse` hook on `Read` notices that Claude is about to read a document it
 **Added / changed**
 Gate and first formats 2026-11-11. Phases 2a to 4 2026-11-12 to 2026-11-17. Diagrams 2026-11-18, metafiles 2026-11-18, OCR 2026-11-19, audit improvements 2026-11-22, native mpp 2026-11-23, corpus fixes and long-word rule 2026-11-27 to 2026-12-05, `fetch` 2026-12-15. A floating picture in rtf (the `\pict` in a shape's `pib` property) read 2026-12-18, found by the benchmark rerun: no earlier version had read it. The same day an epub's cover page (a spine page with no text that is the guide's cover or shows only the package's cover image) is left out instead of sent as a picture: the benchmark's generated book went from 5,010 to 1,639 tokens; its score fell from 0.97 to 0.89 because the cover had been counted as a picture the book lost (reader 0.10.1).
 Search and Hangul headings, 2026-12-22. A review of the whole reader ran the 588 kept documents (53 refused, nearly all encrypted, cut or mislabelled files) and the generated documents against their answers (nothing lost that the source file holds), so parsing was not where to go on. Two gaps came from use instead. In real sessions since 2026-11-15, 60 Reads went through the reader while 244 commands opened documents with their own scripts, 138 of them to find or check a phrase: `read.py grep` does that for every format, and the session-start hint names it. Replaying 28 of those searches took commands a third as long for answers of about the same size; whether sessions choose it is not measured. And Hangul reports had no structure: of the long hwpx and hwp files in the kept set, 28 of 32 had fewer than three headings, because their authors set headings by size and bold. They are now found that way: on a report kept in both formats, 38 of the 42 found are headings of the Word copy, and of 57 Hangul files of a real project the long ones without structure fell from 12 to 2, both all-table forms, with no false note or sentence added.
+
+The automatic path, 2026-12-22. A pilot with agents on a real project showed a Read of a docx failing with the plugin on: Claude Code (2.1.300 and 2.1.333) refuses the extensions of its own binary list before any `PreToolUse` hook, so docx, xlsx, pptx and epub never reached the reader, while pdf, hwp and hwpx did. The unit tests could not see it, since they call the hook directly. A `PostToolBatch` hook now converts what was refused. The same day a shell command that opens a document with its own code began to be told where the text is, and the graph began to link documents that have no backticks: by a code file's name, and by an identifier only when the document names such a file. The first version linked every identifier, and on a real project more than half of the new links were a telecom standard's own terms that happened to match a class; a guess from the last part of a dotted name was dropped for the same reason (364 of 534 such links were `.json` file names).
 
 ---
 
@@ -464,6 +409,12 @@ Added 2026-11-11. Kept-changed 2026-11-16. Case merge 2026-12-05.
 ---
 
 # Skills removed or merged
+
+## upgrade-uiux
+
+Walked an interface in a real browser with seventeen vendored guides and a menu. Added 2026-12-05, moved on 2026-12-22, on the owner's word, to a repository of its own, phro-uiux, and rebuilt there around using the product as its user would. It had not been typed once outside its own benchmarks, and its measuring script read no color outside `rgb()`. Its design history and measurements went with it.
+
+---
 
 ## daily
 
