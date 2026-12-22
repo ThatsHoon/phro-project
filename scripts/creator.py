@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The record of one thing the creator skill builds, and the two claims it never takes on word. Standard library only.
+"""The record of one thing the creator skill builds, and the two claims it never takes on word.
 
   creator.py open <root> <name> --kind ability|fact|structure --problem "<text>" [--ordered "<the owner's words>"]
         start a record and print what earlier records already tried; with only <root> <name>, print that record.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where work in one project keeps hitting a wall, measured from its Claude Code transcripts. Standard library only.
+"""Where work in one project keeps hitting a wall, measured from its Claude Code transcripts.
 
   walls.py scan <project root> [--days N] [--top 8] [--config DIR]   ranked rows per signal; everything goes to walls.json
   walls.py show <project root> <row id>... [-n 12]                   the evidence of a row: session, line, date, excerpt;

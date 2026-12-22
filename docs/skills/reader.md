@@ -74,7 +74,7 @@ The numbers match the parts below. Part 6 is the allow or deny reply. A run by h
 
 **1 Hook wiring and fast path** ([`read.py`](../../scripts/read.py#L111), [`hooks.json`](../../hooks/hooks.json)). `read.py hook` runs on every `Read`. Before importing anything heavy it finds `file_path` in the event and checks the extension against a data-only table ([`exts.py`](../../scripts/reader/exts.py)). For anything else it exits at once: 84 ms median over 20 runs. *Prevents:* a slow hook on every code file the agent opens.
 
-**2 Gate** ([`gate.py`](../../scripts/reader/gate.py#L785)). The gate resolves the path and lets through files that only carry a document extension: plain text, a `.key` that is a crypto key, a `.vst` that is a Targa image. It denies files over 512 MiB and files whose conversion already timed out once. *Prevents:* binary bytes reaching the model, and the same hang happening twice.
+**2 Gate** ([`gate.py`](../../scripts/reader/gate.py#L791)). The gate resolves the path and lets through files that only carry a document extension: plain text, a `.key` that is a crypto key, a `.vst` that is a Targa image. It denies files over 512 MiB and files whose conversion already timed out once. *Prevents:* binary bytes reaching the model, and the same hang happening twice.
 
 **3 Cache** ([`cache.py`](../../scripts/reader/cache.py#L155)). The key hashes the document's bytes, the reader's version, a digest of the reader's own source, and the pdf, picture and OCR engines in use. Editing the file, updating the reader or installing an OCR engine forces a fresh conversion, so nothing goes stale. A hit needs no conversion and no budget check. *Prevents:* converting the same file twice and serving output from old code.
 
@@ -104,7 +104,7 @@ Every parser returns the same document model, and one renderer writes all the Ma
 | Size | 512 MiB in, 20 MB out | Deny, with a suggestion to ask for a smaller file |
 | Read size | 20,000 tokens a Read | The Read gets a line limit and is told the offset to continue from |
 
-**6 Reply** ([`gate.py`](../../scripts/reader/gate.py#L252)). On success the hook rewrites the Read to `out.md`. A context line, capped near 600 characters, says the view is read-only, names the skill for editing (`anthropic-skills:docx`, `:pptx`, `:xlsx`, `:pdf`), and lists what was cut, left unread or possibly garbled. On failure the hook denies with one reason and one next step: retry by hand, ask for an unprotected copy, or use a named skill. A pdf that fails goes to Claude's own Read instead.
+**6 Reply** ([`gate.py`](../../scripts/reader/gate.py#L258)). On success the hook rewrites the Read to `out.md`. A context line, capped near 600 characters, says the view is read-only, names the skill for editing (`anthropic-skills:docx`, `:pptx`, `:xlsx`, `:pdf`), and lists what was cut, left unread or possibly garbled. On failure the hook denies with one reason and one next step: retry by hand, ask for an unprotected copy, or use a named skill. A pdf that fails goes to Claude's own Read instead.
 
 **Search** ([`grep.py`](../../scripts/reader/grep.py)). `read.py grep "<regex>" <file or folder>` searches the converted text of any format and prints page or section, line and sentence. *Prevents:* a new unzip-and-regex script for every question about a document; in one month of real sessions 244 commands opened documents that way against 60 Reads, and 138 of them were searches.
 
