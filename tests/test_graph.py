@@ -110,6 +110,21 @@ def test_a_javascript_method_every_value_has_is_no_caller():
     assert "web/use.js:3  use  (INFERRED" in out, out
 
 
+def test_a_constant_has_users_documents_and_an_edit_note():
+    root, env = checkout()
+    (root / "pkg/limits.py").write_text("MAX_CART = 5\nlower = 1\nMAX_CART = 6\n\n\ndef f():\n    INNER_ONE = 1\n    return INNER_ONE\n", encoding="utf-8")
+    (root / "pkg/uses.py").write_text("from pkg import limits\nfrom pkg.limits import MAX_CART\n\n\ndef full(n):\n    return n > MAX_CART\n\n\n"
+                                      "def left(n):\n    return limits.MAX_CART - n\n", encoding="utf-8")
+    (root / "docs/spec.txt").write_text("The cart in pkg/limits.py holds at most MAX_CART items, which the shop agreed on last year.\n", encoding="utf-8")
+    code, out = run(root, env, "impact", "MAX_CART")
+    assert code == 0 and out.startswith("pkg/limits.py:1  constant MAX_CART"), out
+    assert "pkg/uses.py:6  full" in out and "pkg/uses.py:10  left" in out and "docs/spec.txt:1" in out, out
+    assert run(root, env, "impact", "INNER_ONE")[0] == 4 and run(root, env, "impact", "lower")[0] == 4
+    code, out = hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "c", "cwd": str(root),
+                                            "tool_input": {"file_path": str(root / "pkg/limits.py"), "old_string": "MAX_CART = 5", "new_string": "MAX_CART = 9"}}))
+    assert "pkg/limits.py::MAX_CART is used in 2 places" in out, out
+
+
 def test_a_variable_of_a_known_class_is_a_stated_caller():
     root, env = checkout()
     (root / "pkg/known.py").write_text("from pkg.core import Cart\n\n\ndef made():\n    c = Cart()\n    return c.total()\n\n\n"

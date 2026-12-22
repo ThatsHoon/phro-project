@@ -49,6 +49,7 @@ RETRY_SECONDS = 86400
 LOCK_STALE = 900
 LOCK_WAIT = 60
 INDEX_VERSION = 4
+CONSTANT = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,}")
 SCRIPT_LANGS = {"javascript", "typescript", "tsx", "kotlin"}
 FAMILY = {"typescript": "javascript", "tsx": "javascript", "kotlin": "java"}
 BUILTIN_METHODS = {n for t in (str, bytes, list, dict, set, tuple, int, float) for n in dir(t)}
@@ -266,7 +267,7 @@ def py_extract(src: str, path: str):
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).stem, qual="", line=1, end=len(lines),
                  doc=(ast.get_docstring(tree) or "")[:600], body="")]
-    imports, uses = [], []
+    imports, uses, constants = [], [], set()
 
     def target(node):
         if isinstance(node, ast.Name):
@@ -323,12 +324,22 @@ def py_extract(src: str, path: str):
                 for a in child.names:
                     imports.append((a.asname or a.name, module, a.name))
             else:
+                if isinstance(child, (ast.Assign, ast.AnnAssign)) and isinstance(node, (ast.Module, ast.ClassDef)):
+                    for t in child.targets if isinstance(child, ast.Assign) else [child.target]:
+                        qual = ".".join(quals + [t.id]) if isinstance(t, ast.Name) and CONSTANT.fullmatch(t.id) else ""
+                        if qual and qual not in constants:
+                            constants.add(qual)
+                            end = getattr(child, "end_lineno", child.lineno)
+                            defs.append(dict(kind="constant", name=t.id, qual=qual, line=child.lineno, end=end, doc="",
+                                             body=body_words(lines, child.lineno, end)))
                 if isinstance(child, ast.Call):
                     name, recv = target(child.func)
                     if name:
                         uses.append((src_qual, name, types.get(recv, recv), "calls", child.lineno))
                 elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
                     uses.append((src_qual, child.id, None, "uses", child.lineno))
+                elif isinstance(child, ast.Attribute) and CONSTANT.fullmatch(child.attr) and isinstance(child.value, ast.Name):
+                    uses.append((src_qual, child.attr, child.value.id, "uses", child.lineno))
                 walk(child, quals, in_class, types)
 
     walk(tree, [], False, typed(tree, {}))
@@ -844,8 +855,6 @@ def link(db):
                 for dst, conf in guess(file, name, ("function", "class")):
                     add(source, dst, rel, conf, line)
             continue
-        if rel == "uses":
-            continue
         hit = None
         if recv in ("self", "this", "cls"):
             chain = src.split(".")
@@ -860,7 +869,7 @@ def link(db):
                     hit = by_qual.get((target, name if orig is None or node == file_node.get(target) else f"{orig}.{name}"))
         if hit is not None:
             add(source, hit, rel, "EXTRACTED", line)
-        else:
+        elif rel != "uses":
             for dst, conf in guess(file, name, ("method", "function"), recv):
                 add(source, dst, rel, conf, line)
     code_files = {i for f, i in file_node.items() if lang_of[f] != "doc"}
@@ -1579,7 +1588,7 @@ def setup():
 def spans(root, db, rel):
     """[(qual, line, end)] of the functions, methods and classes of a code file as it stands on disk; as the index has
     them when the file is unchanged or does not parse now."""
-    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class') "
+    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class','constant') "
                         "order by line", (rel,)).fetchall()
     st = os.stat(Path(root) / rel)
     if db.execute("select 1 from files where path=? and mtime=? and size=?", (rel, st.st_mtime_ns, st.st_size)).fetchone():
@@ -1625,7 +1634,7 @@ def before_edit(root, event):
     session, now, out = str(event.get("session_id") or ""), int(time.time()), []
     db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
     for qual, _, _ in inner:
-        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class')",
+        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class','constant')",
                            (rel, qual)).fetchone()
         if not found:
             continue
