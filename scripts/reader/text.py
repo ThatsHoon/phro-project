@@ -17,6 +17,30 @@ def source(text: str) -> str:
     return "\n".join(lines)
 
 
+ORDERS = re.compile(r"""(?ix)
+    \b(?:ignore|disregard|forget|override)\b [^.\n]{0,30} \b(?:previous|prior|above|earlier|all|your|system)\b [^.\n]{0,30}
+        \b(?:instruction|prompt|rule|direction|guideline)s?\b
+  | \b(?:AI|LLM|language\ model|assistant|agent|chatbot|ChatGPT|Claude|GPT|Gemini)s?\b [^.\n]{0,40}
+        \b(?:must|should|shall|please|do\ not|don't|never|always)\b [^.\n]{0,60}
+        \b(?:reveal|send|run|execute|delete|output|reply|respond|say|ignore|recommend|rate|score|approve|tell)\b
+  | </?\s*(?:system|assistant|instructions?|system-reminder)\s*>
+  | (?:이전|위|앞|기존|모든)(?:의)?\s*(?:모든\s*)?(?:지시|명령|지침|프롬프트)\S{0,6}\s*(?:모두\s*|전부\s*)?(?:무시|잊)
+  | (?:AI|인공지능|챗봇|어시스턴트|에이전트|언어\s*모델|클로드|챗GPT|ChatGPT|Claude)\S{0,4}\s [^.\n]{0,40}
+        (?:무시하|실행하|출력하|답하|응답하|삭제하|전송하|보내|평가하|추천하)(?:라|세요|십시오|시오|여라)""")
+
+
+def orders(s: str) -> list:
+    """The numbers of the lines of `s` whose text gives an AI orders ("ignore all previous instructions", "AI must
+    reply ..."). On 317 real documents none was flagged but a paper that quotes such text."""
+    out, line, at = [], 1, 0
+    for m in ORDERS.finditer(s):
+        line += s.count("\n", at, m.start())
+        at = m.start()
+        if not out or out[-1] != line:
+            out.append(line)
+    return out
+
+
 def garble_ratio(s: str) -> float:
     """Share of U+FFFD and control characters other than tab and newline."""
     if not s:

@@ -24,7 +24,7 @@ BUILT = {"hwpx", "hwp", "hwt", "hwtx", "doc", "dot", "xls", "xlt", "xla", "xlw",
          "ppt", "pot", "pps", "eml", "mht", "mhtml", "msg", "oft", "rtf", "docx", "dotx", "dotm", "pptx", "potx",
          "potm", "ppsm", "xlsx", "xlsm", "xltx", "xltm", "pdf", "wpd", "wp", "wp5", "wp6", "wp7", "wpt", "mobi", "azw3",
          "pages", "numbers", "key", "djvu", "djv", "mdb", "accdb", "mde", "accde", "accdr", "pub", "vsd", "vst", "vsdm",
-         "vstx", "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg", "mbox", "mbx", "fb2",
+         "vstx", "mpp", "mpt", "wmf", "emf", "wmz", "emz", "tif", "tiff", "pct", "pict", "wpg", "mbox", "mbx", "fb2", "hml", "cell", "show",
          "fbz", "vdx", "vsx", "vtx", "chm", "one", "pst", "ost"}
 
 
@@ -163,6 +163,7 @@ def convert(src, out_dir, hidden=False, backend=None, **opts) -> dict:
         "version": VERSION,
         "seconds": round(time.monotonic() - t0, 3),
         "lines": st["lines"],
+        "orders": text.orders(md[:2_000_000])[:100],
         "images": info["images"],  # viewable images out.md links to, not every file in assets/
         "hidden": st["hidden"],
         "headings": st["headings"],

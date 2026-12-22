@@ -476,7 +476,7 @@ def test_fetch_unpacks_a_korean_zip_and_converts_each_file():
         read.main(["convert", str(got[1])])
     assert "입찰 참가자격" in Path(out.getvalue().strip()).read_text(encoding="utf-8")
     said = json.loads(read._hint(b'{"hook_event_name": "SubagentStart"}'))["hookSpecificOutput"]["additionalContext"]
-    assert "fetch <url>" in said and read._hint(b'{"hook_event_name": "SessionStart"}') == said and read._hint(b'{"hook_event_name": "Stop"}') is None
+    assert "fetch <url or zip>" in said and read._hint(b'{"hook_event_name": "SessionStart"}') == said and read._hint(b'{"hook_event_name": "Stop"}') is None
     assert read._hint(b'{"hook_event_name": "SubagentStart", "agent_type": "Explore"}'), "an agent that can fetch hears how"
     assert read._hint(b'{"hook_event_name": "SubagentStart", "agent_type": "kit:nowhere"}'), "an unknown agent may have every tool"
     tools = Path(tempfile.mkdtemp()) / ".claude/agents"
