@@ -3,7 +3,7 @@
 A Read hook that converts office, Hangul, legacy and e-book files to Markdown on the local machine. A Claude Code agent can then read them with tables and structure intact, usually with fewer tokens.
 
 **In one minute**
-- The agent calls `Read` on a `.hwp`, `.docx`, `.xls`, `.pdf` or one of 111 extensions. A hook converts the file, caches the result and points the Read at the Markdown. Nobody has to call anything by hand.
+- The agent calls `Read` on a `.hwp`, `.docx`, `.xls`, `.pdf` or one of 114 extensions. A hook converts the file, caches the result and points the Read at the Markdown. Nobody has to call anything by hand.
 - It reads only. Editing and creating office files stays with Claude's built-in document skills, and every converted Read names the right one.
 - On a corpus of 338 public and real files, 311 convert. On 13 generated test files (one per format, content known), fidelity averages 0.92 against 0.83 for the best other route per format.
 - Costs: one Python start per Read (84 ms median), nothing else in a session that reads no document. It installs nothing without the user's yes.
@@ -14,6 +14,7 @@ A Read hook that converts office, Hangul, legacy and e-book files to Markdown on
 - Every built format runs on the Python standard library alone, on Windows, macOS and Linux.
 - Optional extras, never installed without asking: pypdfium2 for better pdf tables, scans and forms (`read.py setup`, a pinned 4.2 MB download into a plugin-managed venv), and an image venv that draws metafile pictures on macOS and Linux (`read.py setup --for image`). Windows draws them with the system's GDI+.
 - OCR uses Windows OCR or a Tesseract already on the machine. Nothing is installed for it.
+- A zip of documents on disk: `read.py fetch <zip>` unpacks it to the cache and converts each file.
 - To turn the reader off for chosen extensions, set `PHRO_READER_OFF=pdf,docx`. Those files go back to Claude's own Read.
 
 ## 1. The problem
@@ -78,11 +79,11 @@ The numbers match the parts below. Part 6 is the allow or deny reply. A run by h
 
 **3 Cache** ([`cache.py`](../../scripts/reader/cache.py#L155)). The key hashes the document's bytes, the reader's version, a digest of the reader's own source, and the pdf, picture and OCR engines in use. Editing the file, updating the reader or installing an OCR engine forces a fresh conversion, so nothing goes stale. A hit needs no conversion and no budget check. *Prevents:* converting the same file twice and serving output from old code.
 
-**4 Convert** ([`__init__.py`](../../scripts/reader/__init__.py#L47), [`markdown.py`](../../scripts/reader/markdown.py#L1453)). The conversion runs in a child process, so a crash cannot take the hook down. It refuses files that wear a document extension but are something else by their first bytes (SQLite caches, JPEGs, executables, Office lock files). It then calls the parser for the extension. 30 parser modules cover the 111 extensions:
+**4 Convert** ([`__init__.py`](../../scripts/reader/__init__.py#L47), [`markdown.py`](../../scripts/reader/markdown.py#L1453)). The conversion runs in a child process, so a crash cannot take the hook down. It refuses files that wear a document extension but are something else by their first bytes (SQLite caches, JPEGs, executables, Office lock files). It then calls the parser for the extension. 31 parser modules cover the 114 extensions:
 
 | Family | What the agent gets |
 |---|---|
-| Hangul: hwp (HWP 5 and 3.x), hwpx | Text, tables, notes, equations as TeX, charts. An equation is read by the rules Hancom prints it by (`4^n-1` is 4^(n-1)), a note keeps the letter of its number (`[^문1]`), and a master page's text joins the headers. Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
+| Hangul: hwp (HWP 5 and 3.x), hwpx, hml | Text, tables, notes, equations as TeX, charts. An equation is read by the rules Hancom prints it by (`4^n-1` is 4^(n-1)), a note keeps the letter of its number (`[^문1]`), and a master page's text joins the headers. Distribution documents are decrypted with the key the file carries. Password and DRM files are denied. |
 | Office: docx, pptx, xlsx and variants, plus legacy doc, xls, ppt, xlsb | Tracked changes, comments, speaker notes, equations as TeX, SmartArt text, embedded charts. A cell shows its cached value. |
 | pdf | Text per page from a standard-library parser, or pypdfium2 when installed. Scanned pages go through OCR (below). |
 | Long tail: OpenDocument, Visio, Access, Publisher, Project, WordPerfect, iWork, DjVu, mail stores, e-books | Access gives schemas and saved SQL, never run. Project gives tasks, resources and calendars. Visio and other connected shapes become Mermaid. |
@@ -189,7 +190,7 @@ The OCR row follows the code (part 4). The table in benchmark-design.md still sa
 
 - **Malformed input:** zip members are capped at 1 GiB in total and at a 200:1 expansion ratio for members over 1 MiB. Nesting depth, compound-file streams, records and sheet cells all have caps. Each conversion runs in its own process under a deadline.
 - **Active content:** nothing in a document runs. VBA and other script source go to an asset file, not the main text. Access queries are shown, not executed. pdfium has no JavaScript engine.
-- **Prompt injection:** hidden text, sheets and slides are left out and counted. Visible text reaches the agent as written, and there is no filter for instructions inside a document.
+- **Prompt injection:** hidden text, sheets and slides are left out and counted. Visible text reaches the agent as written; lines that give an AI orders are named in the Read's context as the document's words, not removed.
 - **Cache:** the converted text is stored in plain form under `%LOCALAPPDATA%\phro-project\reader\` on Windows and `~/.cache/phro-project/reader/` elsewhere. Entries unused for 30 days are pruned, at most once a day. There is no encryption.
 - **fetch:** the code applies no host or scheme filter to the URL. It sends a fixed generic User-Agent and caps the download at 200 MB.
 
@@ -197,7 +198,7 @@ The OCR row follows the code (part 4). The table in benchmark-design.md still sa
 
 - **No model-driven comparison.** Nobody has measured how well an agent answers questions about a document read through this reader versus the Anthropic skills. A proposed run (2 arms × 20 files, about $8 at API prices) has not happened.
 - **Small generated sample:** one file per format. Sheets sit at 1.00 on both sides, which decides nothing.
-- **Coverage:** about 30 of the 111 extensions have a bench line. The rest rest on the unit tests and the corpus rounds.
+- **Coverage:** about 30 of the 114 extensions have a bench line. The rest rest on the unit tests and the corpus rounds.
 - **Not documented:** a comparison with pandoc; the fidelity weights; reader quality without OCR on macOS and Linux; OCR accuracy; the 84 ms fast path under slow antivirus scanning; an option to drop e-book pictures (none exists; `PHRO_READER_OFF` works per extension only).
-- **Not read:** DRM Kindle books, KFX and Topaz; iWork bundles saved as folders; Project views and time-phased data; indirect DjVu. Protected files of any format: no password is tried and DRM is not removed.
+- **Not read:** DRM Kindle books, KFX and Topaz; iWork bundles saved as folders; Project views and time-phased data; DjVu scans without a text layer. Protected files of any format: no password is tried and DRM is not removed.
 - **Private corpus:** a round over about 13,000 private documents moved 55 files from unsupported to ok and 32 from damaged to ok. The total failure count is not given, and those files cannot be shared to rerun.
