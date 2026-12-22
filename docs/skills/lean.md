@@ -55,7 +55,7 @@ flowchart TD
     G -->|no| I[Read-only subagent:<br/>Report only]
 ```
 
-This part is code (`scripts/lean.py`). It reads the sections from the rule file unchanged, so that file is the only copy. On the current file, the main-session text is 5,941 bytes, the subagent text 4,000 bytes and Report alone 797 bytes. Tests hold the caps at 6,000 and 4,000 bytes.
+This part is code (`scripts/lean.py`). It reads the sections from the rule file unchanged, so that file is the only copy. On the current file, the main-session text is 5,900 bytes, the subagent text 3,984 bytes and Report alone 822 bytes. Tests hold the caps at 6,000 and 4,000 bytes.
 
 ## What the agent does with them
 

@@ -41,6 +41,10 @@ HISTORY = re.compile(r"변경\s*이력|개정\s*이력|수정\s*이력|업데이
 DATE = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}[-./]\d{1,2}(?!\d)")
 DATE_OR_MONTH = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}(?!\d)|(?<!\d)20\d\d년 \d{1,2}월")
 BY_USER = re.compile(r"사용자가 다시|the (?:user|owner) (?:decides|says|reopens|asks|sets)", re.I)
+SESSION_RULE = re.compile(r"\((?:session|세션)\s*:([^()]*)\)", re.I)
+DROP_WHEN = re.compile(r"(?:drop when|없앨 조건)\s*:?\s*\S", re.I)
+CLOSED = re.compile(r"닫았다|닫혔다|닫힌 (?:채|축|실험)|불가능하다|영구 보류|\b(?:ruled out|dead end|impossible|cannot be done)\b", re.I)
+GOAL_ID = re.compile(r"\bG[1-9]\d*(?!\d)")
 CHAIN = re.compile(r"\bv\d+\s*(?:->|→)\s*v\d+", re.I)
 TICKED = re.compile(r"`([^`\n]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -162,7 +166,9 @@ FIX = {
     "unquoted-drop": "put the user's words that dropped it under the item on an indented `>` line, or make it live again when the user did not say so",
     "moved-target": "put the figure back, or put the user's words that changed it under the item on an indented `>` line; a figure that is only progress leaves the item",
     "unproven-done": "write it as `[G<n> done] title` with an indented `proof:` line naming the file, run or commit that shows it, or make it live again; after the next stamp the item can go",
-    "bare-ban": "when the user ruled it out, quote them on an indented `>` line; otherwise it is an attempt: add an indented `tried:` line (what, with which model or tool, the month as 2026-12) and a `reopen:` line naming a fact that would change the result, not the user; when neither is known, delete the item",
+    "bare-ban": "when the user ruled it out, quote them on an indented `>` line; otherwise it is an attempt: add an indented `tried:` line (what, with which model or tool, the month as 2026-12) and a `reopen:` line naming a fact that would change the result, not the user; when neither is known, look in the queue's decisions, the memory folder and git, never write words you did not find there, and if nothing turns up keep the item, add an indented `unconfirmed:` line saying what is not known, and ask the user",
+    "closed-here": "a closed path belongs in goals.md: write it there as `[G<n> x]` with the user's words, or with `tried:` and `reopen:`, and name that id on this line; reword the line when it only says how the product behaves",
+    "bare-rule": "a rule a session added says why it is there and when it goes: `(session: <why>; drop when: <fact>)`",
     "goal-changed": "restore the user's words, or pass --accept-goal after the user said so",
 }
 
@@ -211,7 +217,7 @@ def goal_findings(manifest, text):
                 out.append(("unproven-done", where, gid))
         elif was_live and not said_now:
             out.append(("unquoted-drop", where, gid))
-        elif not goal["quote"] and not (DATE_OR_MONTH.search(goal["tried"]) and goal["reopen"] and not BY_USER.search(goal["reopen"])):
+        elif not goal["quote"] and not goal["unconfirmed"] and not (DATE_OR_MONTH.search(goal["tried"]) and goal["reopen"] and not BY_USER.search(goal["reopen"])):
             out.append(("bare-ban", where, gid))
     for gid, was in known.items():
         if was["state"] == "live" and gid not in found:
@@ -269,6 +275,10 @@ def lint(root, accept_goal=False):
                 out.append(("history", where, "state what is true now, the record belongs elsewhere"))
             if DATE.search(line) and not (name == "goals.md" and goals.FIELD.match(line)):
                 out.append(("dated", where, DATE.search(line).group(0)))
+            if name not in ("goals.md", "README.md") and CLOSED.search(line) and not GOAL_ID.search(line):
+                out.append(("closed-here", where, CLOSED.search(line).group(0)))
+            if name == "README.md" and any(not DROP_WHEN.search(why) for why in SESSION_RULE.findall(line)):
+                out.append(("bare-rule", where, SESSION_RULE.search(line).group(0)[:80]))
         out += path_findings(root, path, text)
     goal_file = core / "goals.md"
     if goal_file.exists():
@@ -356,6 +366,8 @@ def session_text(root, source=None, session_id=None, opened_in=None):
              "When the user changes a goal or a design here, or rules something out, update that doc in the same step."]
     if (core / "structure.md").exists():
         parts[0] += " New files go where docs/core/structure.md says."
+    if SESSION_RULE.search(text):
+        parts[0] += " A work rule marked `(session: ...)` was added by a session, not the user: follow it, but when its condition holds or it stands in the way of a better result, change or drop it and tell the user."
     if opened_in and Path(opened_in).resolve() != Path(root).resolve():
         parts[0] += f" This session was opened in another folder of the project: read and edit these documents in {core.resolve().as_posix()}, and no other copy."
     if len(text) > INDEX_CHARS:

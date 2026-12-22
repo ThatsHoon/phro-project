@@ -84,6 +84,8 @@ def demo():
         "moved-target": lambda d: (compass.stamp(d, []), write(d, "docs/core/goals.md", GOALS.replace("지급 전에", "3일 안에"))),
         "unproven-done": lambda d: write(d, "docs/core/goals.md", GOALS.replace("[G1]", "[G1 done]")),
         "bare-ban": lambda d: write(d, "docs/core/goals.md", GOALS + "- [G2 x] 환불: 불가능하다\n"),
+        "closed-here": lambda d: write(d, "docs/core/features/app.md", "정산은 자동 재시도 축을 닫았다\n"),
+        "bare-rule": lambda d: write(d, "docs/core/README.md", "# 핵심\n\n- `goals.md`\n- `features/app.md`\n- 초안 뒤에 검토한다. (세션: 두 번 빠졌다)\n"),
         "unquoted-drop": lambda d: (compass.stamp(d, []), write(d, "docs/core/goals.md", GOALS.replace("[G1]", "[G1 x]"))),
     }
     for kind, plant in planted.items():
@@ -400,6 +402,16 @@ def goal_ids():
         assert kinds_of(put(ban + tried)) == {"bare-ban"} and kinds_of(put(ban + tried + "  - 재검토 조건: 사용자가 다시 정할 때\n")) == {"bare-ban"}
         assert put(ban + tried + "  - 재검토 조건: 결제사가 API를 열 때\n") == [], "what was tried, when, and the fact that would change it"
         assert put(ban + '  > "결제망은 만들지 말자"\n') == [], "the user's own decision needs no condition"
+        assert put(ban + "  - 확인 필요: 사용자가 정했는지 기록을 못 찾았다\n") == [], "an item of unknown origin stays without an invented quote"
+        listed = compass.goals.listing(compass.goals.read(d), 4)
+        assert "Ask them before" in listed and "기록을 못 찾았다" in listed and "propose it again" not in listed, listed
+        write(d, "docs/core/features/app.md", "정산은 자동 재시도 축을 닫았다(G3)\n")
+        assert compass.lint(d) == [], "a closed path that names its goal id is fine"
+        rule = "# 핵심\n\n- `goals.md`\n- `features/app.md`\n- 초안 뒤에 검토한다."
+        write(d, "docs/core/README.md", rule + "\n")
+        assert "added by a session" not in compass.session_text(d), "an unmarked rule stays the user's"
+        write(d, "docs/core/README.md", rule + " (세션: 두 번 빠졌다; 없앨 조건: hook이 검토할 때)\n")
+        assert compass.lint(d) == [] and "added by a session" in compass.session_text(d)
 
 
 def kinds_of(found):

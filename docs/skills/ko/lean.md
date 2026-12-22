@@ -55,7 +55,7 @@ flowchart TD
     G -->|아니오| I["읽기 전용 subagent:<br/>Report만"]
 ```
 
-이 부분은 코드(`scripts/lean.py`)다. rule 파일에서 section을 그대로 읽으므로 그 파일이 유일한 사본이다. 현재 파일 기준으로 메인 세션 텍스트는 5,941 bytes, subagent 텍스트는 4,000 bytes, Report만은 797 bytes다. 테스트가 상한을 6,000 bytes와 4,000 bytes로 묶어 둔다.
+이 부분은 코드(`scripts/lean.py`)다. rule 파일에서 section을 그대로 읽으므로 그 파일이 유일한 사본이다. 현재 파일 기준으로 메인 세션 텍스트는 5,900 bytes, subagent 텍스트는 3,984 bytes, Report만은 822 bytes다. 테스트가 상한을 6,000 bytes와 4,000 bytes로 묶어 둔다.
 
 ## agent가 규칙으로 하는 일
 

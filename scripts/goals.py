@@ -4,7 +4,7 @@ A goal is a list item with no indent, after the first section: `- [G12] title: d
 `[G12 x]` is one that is off the table; an id the file no longer holds is done. Indented lines under an item belong to it. One
 that starts with `>` holds the user's words, and `tried:`, `reopen:` and `proof:` (or their Korean names) hold what was tried and when,
 the fact that would open it again, and what shows a goal was reached. An `x` item with the user's words is their decision. One
-without them is only an attempt that failed, and forbids nothing.
+without them is only an attempt that failed, and forbids nothing. `unconfirmed:` (`확인 필요:`) marks an `x` item whose origin nobody has found.
 """
 import json
 import re
@@ -14,8 +14,8 @@ import once
 
 FILE = Path("docs/core/goals.md")
 ITEM = re.compile(r"[-*] (?:\[G([1-9]\d*)(?: (x|done))?\] )?(.+)")
-FIELD = re.compile(r"\s+(?:[-*] )?(tried|reopen|proof|시도|재검토 조건|근거)\s*[:：]\s*(.+)", re.I)
-FIELDS = {"시도": "tried", "재검토 조건": "reopen", "근거": "proof"}
+FIELD = re.compile(r"\s+(?:[-*] )?(tried|reopen|proof|unconfirmed|시도|재검토 조건|근거|확인 필요)\s*[:：]\s*(.+)", re.I)
+FIELDS = {"시도": "tried", "재검토 조건": "reopen", "근거": "proof", "확인 필요": "unconfirmed"}
 STATES = {None: "live", "x": "dropped", "done": "done"}
 FIGURE = re.compile(r"\d+(?:[.,]\d+)*")
 TITLE_CHARS, TEXT_CHARS, NOTE_CHARS = 60, 200, 120
@@ -32,7 +32,7 @@ def parse(text):
             continue
         match = ITEM.match(line) if sections > 1 else None
         if match:
-            item = {"state": STATES[match[2]], "text": match[3].strip(), "quote": "", "tried": "", "reopen": "", "proof": "", "line": number}
+            item = {"state": STATES[match[2]], "text": match[3].strip(), "quote": "", "tried": "", "reopen": "", "proof": "", "unconfirmed": "", "line": number}
             if not match[1]:
                 bare.append((number, item["text"]))
             elif f"G{match[1]}" in found:
@@ -84,16 +84,21 @@ def next_number(found, recorded=1):
     return max([recorded, *(int(gid[1:]) + 1 for gid in found)])
 
 
+def origin(goal):
+    return "user" if goal["quote"] else "unknown" if goal["unconfirmed"] else "attempt"
+
+
 def shut(found):
     """What is off the table, the user's decisions apart from attempts that failed, each with what would open it again."""
     out = []
-    for heading, by_user in (("Off the table by the user's decision. Only they open one again, so when the facts behind it have changed, tell them:", True),
-                             ("Tried and not working at the time. This forbids nothing: when the condition holds, or a newer model or method is at hand, propose it again:", False)):
-        rows = [(gid, goal) for gid, goal in found.items() if goal["state"] == "dropped" and bool(goal["quote"]) == by_user]
+    for heading, kind in (("Off the table by the user's decision. Only they open one again, so when the facts behind it have changed, tell them:", "user"),
+                             ("Tried and not working at the time. This forbids nothing: when the condition holds, or a newer model or method is at hand, propose it again:", "attempt"),
+                          ("Off the table, but whether the user decided it is not known. Ask them before the work turns on one, and keep it until they answer:", "unknown")):
+        rows = [(gid, goal) for gid, goal in found.items() if goal["state"] == "dropped" and origin(goal) == kind]
         if rows:
             out.append(heading)
             for gid, goal in rows[:SHUT]:
-                notes = [f"{name} {cut(goal[key], NOTE_CHARS)}" for name, key in (("tried:", "tried"), ("again when:", "reopen")) if goal[key]]
+                notes = [f"{name} {cut(goal[key], NOTE_CHARS)}" for name, key in (("tried:", "tried"), ("again when:", "reopen"), ("not known:", "unconfirmed")) if goal[key]]
                 out.append(f"- {gid} {title(goal)}" + (f" ({'; '.join(notes)})" if notes else ""))
             if len(rows) > SHUT:
                 out.append(f"- and {len(rows) - SHUT} more in {FILE.as_posix()}")
@@ -110,7 +115,7 @@ def listing(found, number):
 
 
 def snapshot(found):
-    return {gid: [goal["state"], *(goal[key] for key in ("text", "quote", "tried", "reopen", "proof"))] for gid, goal in found.items()}
+    return {gid: [goal["state"], *(goal[key] for key in ("text", "quote", "tried", "reopen", "proof")), *filter(None, [goal["unconfirmed"]])] for gid, goal in found.items()}
 
 
 def changes(before, now):
@@ -124,7 +129,7 @@ def changes(before, now):
         elif status == "done":
             word = "reached"
         else:
-            word = "dropped by the user, stop work that serves only it" if row[2] else "tried and did not work, not forbidden"
+            word = "dropped by the user, stop work that serves only it" if row[2] else "off the table, by whom is not known, so ask the user" if row[6:] else "tried and did not work, not forbidden"
         note = f" (again when: {cut(row[4], NOTE_CHARS)})" if status == "dropped" and row[4] else ""
         lines.append(f"- {gid} {word}: {cut(row[1], TEXT_CHARS)}{note}")
     lines += [f"- {gid} is no longer listed, so it is done: {cut(row[1], TITLE_CHARS)}" for gid, row in before.items() if gid not in now and row[0] == "live"]

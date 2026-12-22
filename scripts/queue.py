@@ -728,7 +728,7 @@ def cmd_sessions(a):
 
 RULE = ("Owner decisions go through the queue; Q below is `{queue}`. When you need one, run `Q ask {root} --session {sid}` "
         "(--help lists its options) and also ask in chat in one line naming the ticket id. Give --default \"<what you will do without an answer>\" "
-        "whenever going on is reasonable, and go on with it; without a default the ticket blocks, so stop after asking. "
+        "whenever going on is reasonable, and go on with it; without a default the ticket blocks the work that hangs on it: go on with the rest, and stop only when nothing else is left. "
         "Record whichever answer comes first with `Q decide {root} <id> --text <answer>`, and close a ticket you went past with `Q done {root} <id>`. "
         "An answer that names no ticket id while this session owns no waiting ticket: ask the owner for the id in one line. "
         "In a run nobody watches, or work that will span sessions, record each fork, revert, finished unit and stop with `Q log` (see its --help). "

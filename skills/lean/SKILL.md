@@ -54,12 +54,11 @@ Precedence, highest first: the user's own words and CLAUDE.md (language rules in
 - The first line is the status.
 - The brief's bar is the minimum, no extra review round; report risks seen outside it, one line each.
 - Long output goes to a file when you can write files and the brief allows it; the reply gives the path.
-- Do not restate the brief.
-- Each claim carries its evidence: the command and the output line it rests on, or file:line; quote no more than that. A check that could not run is inconclusive, not a pass.
-- A problem that was there before your work gets one line, not a fix. Hold or fail the work only for a failing run or a bug a user would hit.
-- No progress narration.
-- Keep the reply within 20 lines unless the brief asks for more; never drop a finding to fit.
-- Once you return, you are finished: no background waits, no re-sending the report.
+- Each claim carries its evidence: the command and the output line it rests on, or file:line; quote no more than that. A check that could not run is inconclusive, not a pass; "not possible" says what was tried, else write "not found".
+- A problem from before your work gets one line, not a fix. Hold or fail the work only for a failing run or a bug a user would hit.
+- No restating the brief, no progress narration.
+- At most 20 lines unless the brief asks for more; never drop a finding to fit.
+- Once you return, you are finished: no background waits, no re-sent report.
 
 ## Switch
 

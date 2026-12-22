@@ -1,4 +1,4 @@
-# A run nobody watches (creator step 5)
+# A run nobody watches (place.md step 4, row "Scheduled run or loop")
 
 A scheduled task, a `/loop`, or a pass repeated until a condition holds. Left alone, an agent drifts from the goal, counts time spent as progress, keeps what might help, and reinterprets the goal to call it met. The prompt below is the contract that stops each of those; write it before the first pass.
 
@@ -14,13 +14,13 @@ All four hold, or the run goes on only while someone watches it:
 ## The prompt
 
 - **Goal** in one line, and the **finish condition** as a check that passes or fails: a command, a file state, a count. A duration is not a finish condition. A run with no end, such as a daily refresh, names the check each pass ends on.
-- **Nothing to do**: what it looks at first, and the one line it ends with when nothing changed. Most passes should end there.
+- **Nothing to do**: what it looks at first, and the one line it ends with when nothing changed. Before that line it checks whether the condition of an earlier dead end holds now.
 - **Without asking**: reversible work inside named paths, servers and commands. **Stops and asks** through a queue ticket with `--default`: an irreversible step, new data, an account or terms, a change of direction, a stop rule firing.
 - **Claim before work**: a step another pass or session could also take is claimed first, where every run looks: `queue.py move <id> doing --session <id>`, or a dated marker on the plan line. A claim older than one pass's budget is free again.
 - **Budget** per pass, in minutes or steps. At the budget, the pass stops at a safe point and records where it stopped.
 - **One change, one check, one trail row.** A change that did not move the check is reverted, not left to ride. A plateau means a new approach, never a looser check.
 - **Evidence between steps**: each step hands the next the file, the number with its key, or the command. A step that cannot show its output stops the run instead of passing it on.
-- **Dead end**: the run stops with what was tried and why it cannot go on, in a ticket, rather than spinning or redefining done.
+- **Dead end**: after an approach on a different principle has failed too, the item goes into a ticket with what was tried, with which model or tool, the month and the fact that would open it again. The run then takes the next item, and stops when none is left; it never spins or redefines done.
 - **Report**: at most 5 lines, what changed and what waits on the owner.
 
 ## A run that improves a number
