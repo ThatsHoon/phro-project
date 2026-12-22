@@ -1,6 +1,0 @@
-{"skill": "upgrade-uiux", "note": "upgrade-uiux is user-typed in real use; the bench copy drops disable-model-invocation so the run can call it, and the prompt answers its menu in advance.", "arms": [
-  {"name": "phro-upgrade-uiux", "type": "skill", "source": "{repo}/skills/upgrade-uiux", "as": "upgrade-uiux", "invocable": true, "invoke": "Use the upgrade-uiux skill. My menu answers, so do not ask: run better-interface with every item, on the file below; apply every fix you recommend and edit the file directly."},
-  {"name": "ui-ux-pro-max", "type": "skill", "source": "{vendor}/nextlevelbuilder__ui-ux-pro-max-skill/.claude/skills/ui-ux-pro-max", "as": "ui-ux-pro-max", "invoke": "Use the ui-ux-pro-max skill."},
-  {"name": "anthropic-frontend-design", "type": "skill", "source": "{vendor}/anthropics__skills/skills/frontend-design", "as": "frontend-design", "invoke": "Use the frontend-design skill."},
-  {"name": "none", "type": "none", "invoke": ""}
-]}

@@ -1,6 +1,6 @@
 # Benchmark
 
-The seven main skills measured against outside plugins that do the same job, on the same tasks, on 2026-12-18. How each skill was built and where its ideas came from is in [history.md](history.md); the suites and how to rerun them are in [`bench/`](../bench/README.md).
+The six main skills measured against outside plugins that do the same job, on the same tasks, on 2026-12-18. How each skill was built and where its ideas came from is in [history.md](history.md); the suites and how to rerun them are in [`bench/`](../bench/README.md).
 
 ## Scoreboard
 
@@ -10,13 +10,14 @@ The seven main skills measured against outside plugins that do the same job, on 
 | lean | ponytail, karpathy-guidelines, caveman, no rules | **Tied on the task, ahead on code discipline**: task graders 1.00 for phro, ponytail and karpathy, caveman 0.97, no rules 0.93; among the arms that instruct minimal code, 1.00 against ponytail 0.83, karpathy 0.54 (no rules 0.67) | Leaves a test behind after a fix; no extra module or loop | |
 | reconstruction | mattpocock improve-codebase-architecture, no skill | **Ahead on the move**: moving a real repository, 7.0 of 7 graders in all 3 runs against 6.7 and 6.3; the plan case 1.00 for all | A concrete target layout every run; tests pinning behaviour before a move; every path its documents name exists after it | Costs most: about 3 times the others' cost and time on the move |
 | creator | anthropic skill-creator, plugin-dev skill-development, superpowers writing-skills, no skill | **Tied on firing, ahead on the rest**: on 24 overlapping skills the new skill's firing score 0.81 against 0.82 to 0.83, within one run's swing; one new skill, neighbours unharmed, joined to release and listing size 0.75 against 0.50 to 0.58 | Joins the new skill to its neighbour and keeps the listing small | Firing on unseen requests is no better than the model alone |
-| upgrade-uiux | ui-ux-pro-max, anthropic frontend-design, no skill | **Ahead on a live app, tied at the ceiling on static pages**: 30.5 of 40 planted problems against 26.5, 26.5, 23.5; static 0.99 against no skill 1.00, ui-ux-pro-max 0.96, frontend-design 0.94 | In a running app: 4 more problems than either other skill, from states and motion its guides name | Visual-consistency problems no guide named |
 | graph | graphify, gortex, grep | **Ahead on code and on documents** | Unseen code queries: right file first 8 of 10 (graphify 3, grep 1) at a sixth of graphify's tokens; 20 unseen document queries: first 10 (grep 8), in the first five 18 (grep 15) | A document that describes code ranks under that code: 2 of 20 document queries missed the first five |
 | reader | the best route per format from the November bench | **Ahead on most formats** | docx 0.97 against 0.71, epub 0.89 against 0.76, pdf 0.92 against 0.68; sheets 34% fewer tokens | epub, mobi and azw3 use 1.6 to 1.9 times the pick's tokens, for the picture the pick drops |
 
 Scores count only graders that any arm could pass by doing the task well; graders written from one skill's own method moved to the capability tables in [benchmark-design.md](benchmark-design.md), which also lists where a harder common case is still needed. "Ahead" means the highest mean pass rate of those graders on these cases, not proof of a better skill in general: each suite has 1 to 5 cases and 2 or 3 runs per case. A difference of one grader in one case moves a score by about 0.03 to 0.10.
 
 ## How it was measured
+
+upgrade-uiux ran in the same rounds. It left this plugin on 2026-12-22 and its results went with it; the lines below that name it describe the rounds as they ran.
 
 - Five skills (grill, lean, reconstruction, creator, upgrade-uiux) ran under `claude plugin eval` with Opus as the worker and Sonnet as the judge. Each arm is a plugin holding only that arm's skill (or its rules as an appended system prompt, for lean and the rulesets), with the same cases. A case is a prompt, a fixture copied into the working folder, and graders: regex and tool-use graders where the answer is checkable in a file, an LLM judge otherwise, and boundary graders named `b-*`. A `fired` indicator shows that the arm's skill was really called; it is not scored.
 - graph and reader are scripts, not prompts, so they were measured by their own benches: retrieval on a copy of this repository, and fidelity and calibrated tokens on a corpus of generated, public and real documents.
@@ -130,42 +131,6 @@ A plugin of 24 skills whose descriptions overlap (weekly-report, release, change
 - Every arm grew the skill listing past the limit of 15% (8,870 characters against 7,713): phro to 9,091 and 9,152, the others to 9,082 to 9,961.
 - creator's own firing check did run: phro measured 22 of 22 on the log's requests and 6 of 6 on requests held back while writing (Sonnet, stub bodies); no skill measured 11 of 12, then 14 of 14, on the log with Haiku. On requests neither had seen, both fired on about 0.78. A check on the prompts the description was written from, or on another model than the one that will choose, overstates firing.
 - phro cost 1.8 times no skill.
-
-## upgrade-uiux
-
-| Arm | Score | orders-dashboard | pricing-page | settings-page | Turns | Cost a run |
-|---|---|---|---|---|---|---|
-| no skill | 0.98 | 0.94 | 1.00 | 1.00 | 3 | $0.21 |
-| anthropic frontend-design | 0.96 | 0.89 | 1.00 | 1.00 | 5 | $0.33 |
-| phro-upgrade-uiux | 0.94 | 0.89 | 0.94 | 1.00 | 16 | $0.57 |
-| ui-ux-pro-max | 0.94 | 0.89 | 1.00 | 0.94 | 6 | $0.39 |
-
-Cases: three static pages with planted problems (low contrast, an icon-only link, a div posing as a dialog, an error not tied to its field, a money column without tabular figures, an image without a size, an endless animation, unlimited line length, mismatched display fonts, missing labels and focus styles). phro ran its whole menu ("better-interface with every item") and applied every fix.
-
-phro missed one thing the others caught: the chart image was left without a reserved size in 2 of 2 runs (and 3 of 3 in a rerun). None of the sixteen guides it carries names layout shift, and without a browser its walk rule marks rendered checks "not verified" instead of fixing a problem predicted from the source. A line adding layout shift to its measurements did not change that in the rerun and was reverted. The skill's core, walking the product in a real browser and measuring contrast and hit areas there, could not run: the eval has no browser. ui-ux-pro-max ran without its search script for the same reason (no shell).
-
-A grader that accepted only a reduced-motion rule was widened after the run, since removing the animation is also a correct fix; the saved final files were rescored.
-
-### Hard case: a live app in a browser
-
-The static pages above could not show the skill's core, so a second case was built for it: a four-page order dashboard (sign-in, orders with a new-order dialog, order detail, settings) served on localhost, with 40 planted problems. Twenty show on first load; twenty only in a state (dark mode, 375 px, keyboard, a failed submit, while loading, after a double click, a long customer name, going back). The key also lists eight things that look wrong but are fine, to count false findings. Every arm reviewed the running app with the built-in browser, report only, Sonnet as the worker; a Sonnet judge matched each report to the key and counted, for each problem found, whether its evidence came from the running app.
-
-The first round gave the arms the source folder too. Every arm then found nearly every problem by reading the code (34 to 39 of 40), so the source turned the case into a code review; what still differed was evidence from the running app (phro 34 of its 35, frontend-design 12 of 39, no skill 5 of 34). The rounds that count gave the URL only, two runs per arm:
-
-| Arm | Found (of 40) | First-load (of 20) | State-only (of 20) | False findings | Tokens a run |
-|---|---|---|---|---|---|
-| **phro-upgrade-uiux** | **30.5** (29, 32) | 16.5 | **14.0** | 1 | 162k |
-| phro-upgrade-uiux, walker agent | 27.0 (29, 25) | 15.5 | 11.5 | 0.5 | **93k** |
-| ui-ux-pro-max | 26.5 (26, 27) | 12.5 | 14.0 | 1 | 140k |
-| anthropic frontend-design | 26.5 (27, 26) | 13.5 | 13.0 | 1 | 142k |
-| no skill | 23.5 (23, 24) | 13.5 | 10.0 | 1.5 | 118k |
-
-- phro found 7 more problems than no skill and 4 more than the other skills. It found these in both runs where no skill found them in neither: images without alt text, the endless pulse with no reduced-motion rule, an over-long line, and a sign-in error that vanishes in 1.5 s. Its guides name each of these.
-- phro missed what no skill caught: mixed date formats, a selected filter chip that barely differs, and a long customer name cut without a tooltip (0 of 2 runs, no skill 2 of 2). These are visual-consistency problems that no checklist item names, and the walk went past them.
-- The walker agent (the skill's own subagent, with fewer tools) used 43% fewer tokens than the skill run by a general agent and found 3.5 fewer problems: headings, a generic settings error and the modal at 375 px, among others.
-- Filters reset after going back to the list (P38) was missed by four of five arms in every run.
-- After these runs a `Consistency` pass (like values written one way, the selected item told apart, cut text readable) was added to the walk. It was not measured: this case's answers are now known, so a rerun on it would not be a fair test.
-- Two runs per arm: the run-to-run spread (up to 4 problems) is as large as some gaps in the table.
 
 ## graph
 

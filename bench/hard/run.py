@@ -5,14 +5,12 @@
   run.py grade <skill> <arm> <run>             graders on a finished run -> grade.json
   run.py fire <plugin_dir> <prompts.json> <out.json> [--model M]
                                                which skill each prompt starts, one fresh headless session each
-  run.py judge <key.md> <report.md> <out.json> uiux: which planted problems a report found, by a Sonnet judge
   run.py table <skill>                         per arm: mean score of each grader, cost, turns
 
 No user plugins, hooks or MCP servers load in a run (--setting-sources project, --strict-mcp-config); the arm's plugin
 comes in with --plugin-dir. There is no OS sandbox: tools are limited to file tools and python, git and node commands.
 """
 import json
-import re
 import os
 import shutil
 import subprocess
@@ -227,28 +225,6 @@ def grade(skill, arm_name, idx):
     return 0
 
 
-def judge(key, report, out_file):
-    prompt = ("You grade a UI/UX review report against a key of planted problems.\n\nKEY:\n"
-              + Path(key).read_text(encoding="utf-8") + "\n\nREPORT:\n" + Path(report).read_text(encoding="utf-8")
-              + "\n\nFor each problem id in the key, decide whether the report found it, using the key's 'counts as "
-              "found' column: generous to wording, strict to substance. Then count findings in the report that match "
-              "none of the key's problems and are not real problems (the key lists deliberate non-problems). "
-              "Of the found ids, list in 'live' those whose report entry gives evidence seen or measured in the running app "
-              "(a rendered value, a screenshot, a measured size, contrast or behaviour), not only a reading of the source. "
-              'Reply with JSON only: {"found": ["P01", ...], "live": ["P01", ...], "false_findings": <int>, "notes": "<one line>"}')
-    for _ in range(3):
-        p = subprocess.run([CLAUDE, "-p", "--model", "sonnet", *ISOLATE, "--max-turns", "1", "--output-format", "json"],
-                           input=prompt.encode("utf-8"), capture_output=True, timeout=600, creationflags=NO_WINDOW)
-        text = json.loads(p.stdout)["result"]
-        data = json.JSONDecoder().raw_decode(text[text.index("{"):])[0]
-        ids = data.get("found", []) + data.get("live", [])
-        if ids and all(re.fullmatch(r"P\d\d", i) for i in ids) and "placeholder" not in data.get("notes", ""):
-            break
-    Path(out_file).write_text(json.dumps(data, indent=1), encoding="utf-8")
-    print(f"JUDGE\t{len(data['found'])} found\t{len(data.get('live', []))} live\t{data['false_findings']} false\t{out_file}")
-    return 0
-
-
 def table(skill):
     rows = {}
     for gfile in sorted((OUT / skill / "runs").glob("*/r*/grade.json")):
@@ -285,8 +261,6 @@ def main(argv):
     if cmd == "fire":
         fire(rest[0], rest[1], rest[2], model or "haiku")
         return 0
-    if cmd == "judge":
-        return judge(*rest[:3])
     if cmd == "table":
         return table(rest[0])
     print(__doc__)
