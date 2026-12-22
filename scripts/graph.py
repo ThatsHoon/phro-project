@@ -70,6 +70,7 @@ LOOSE_FILES = 20_000
 BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
+BELOW_FILES = 12
 EDIT_CALLERS = 6
 CALLER_LINES = 14
 CALLERS_SHOWN = 80
@@ -1252,7 +1253,8 @@ def find(root, query, limit):
     if not db.execute("select 1 from nodes limit 1").fetchone():
         print("The index is not built yet (a first build runs in the background); retry in a minute.")
         return 2
-    rows = search(db, query, limit)
+    ranked = search(db, query, limit + BELOW_FILES * PER_FILE)
+    rows = ranked[:limit]
     if not rows:
         unread = db.execute("select count(*) from unread").fetchone()[0]
         more = [f"note: {unread} file{'s' if unread > 1 else ''} could not be read; `graph.py status` says why"] if unread else []
@@ -1264,7 +1266,19 @@ def find(root, query, limit):
         doc = (sentence(db, root, r, terms) if r[1] in ("file", "section", "part") else "") or re.sub(r"\s+", " ", r[6] or "")[:90]
         lines.append(where(db, r) + (f"  - {doc}" if doc else ""))
     print(clip(lines + note(db, state)))
+    shown = {r[4] for r in rows}
+    below = list(dict.fromkeys(r[4] for r in ranked[limit:] if r[4] not in shown))[:BELOW_FILES]
+    if below:
+        print("also: " + by_folder(below))
     return 0
+
+
+def by_folder(paths):
+    folders = {}
+    for p in paths:
+        folder, _, name = p.rpartition("/")
+        folders.setdefault(folder, []).append(name)
+    return "; ".join((f"{f}/: " if f else "") + ", ".join(names) for f, names in folders.items())
 
 
 def grouped(rows, most):

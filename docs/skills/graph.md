@@ -113,7 +113,8 @@ Source: [`scripts/graph.py`](../../scripts/graph.py) (function names given below
 - `impact <name | path::name>`: definition and subsystem, every direct caller in code and tests (a line a file past 14, up to 80; `--all` for the rest), callers up to two calls away, tests that reach it, documents naming it. A name several symbols share exits with the candidates.
 - `impact <document | path::heading | code file>`: what a document names, what links to it, its gone paths; for a code file, who imports it.
 - `find "<words>"`: an exact symbol match first, then full-text ranking (SQLite FTS5 with BM25, weighted toward names, then docstrings, then body words and paths). Tests and documents rank below code, two hits per file at most. Non-ASCII words match by prefix, so a Korean word with a particle attached still hits. A document's line shows the sentence that matched (`sentence`), at most 160 characters.
-- Every answer is cut at 2,400 characters.
+- Under a `find` by words, one `also:` line names up to 12 more files ranked below the 8 places shown, grouped by folder (`by_folder`). An exact name keeps its short answer.
+- Every answer is cut at 2,400 characters; the `also:` line comes after the cut.
 
 **6. Edit hook** (`before_edit`, `before_doc_edit`). Before Claude Code runs Edit, the hook finds the innermost symbol the replaced text falls in and prints up to 6 callers and 3 document sections, once per symbol per session. On a document edit it lists gone paths in the new text. An edit with nothing to report prints nothing. *Prevents* the failure the rule alone did not: the rule reached every session for 13 days and no session other than the builder's ran `find` or `impact` ([`../history.md`](../history.md)). The note puts callers in front of the agent at the moment it acts. The plugin's `creator`, `grill` and `reconstruction` skills also call it; it works without them.
 

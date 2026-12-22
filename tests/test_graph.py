@@ -663,6 +663,21 @@ def test_words_deep_in_a_long_section_are_found_at_their_own_line():
     assert "document, 2 sections" in out, out
 
 
+
+def test_find_names_the_files_ranked_below_the_answer():
+    root, env = checkout()
+    for n in range(30):
+        (root / f"pkg/shelf{n:02}.py").write_text(f"def shelf_{n:02}():\n    return 'walrusbin stock'\n", encoding="utf-8")
+    run(root, env, "index")
+    code, out = run(root, env, "find", "walrusbin stock")
+    tail = [l for l in out.splitlines() if l.startswith("also: ")]
+    assert code == 0 and len(tail) == 1, out
+    shown = {l.split(":")[0] for l in out.splitlines() if l.startswith("pkg/")}
+    below = tail[0].removeprefix("also: pkg/: ").split(", ")
+    assert len(shown) == 8 and len(below) == 12 and not {f"pkg/{b}" for b in below} & shown, out
+    assert "also: " not in run(root, env, "find", "shelf_03")[1], "an exact name keeps its short answer"
+    assert "also: " not in run(root, env, "find", "tax included")[1], "nothing is ranked below"
+
 def test_find_shows_the_sentence_that_matched_in_a_document():
     root, env = checkout()
     env["PHRO_READER_CACHE"] = str(Path(env["PHRO_GRAPH_DIR"]).parent / "reader")

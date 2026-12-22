@@ -113,7 +113,8 @@ flowchart TD
 - `impact <name | path::name>`: 정의와 subsystem, 코드와 테스트로 나눈 직접 호출자, 최대 두 단계 떨어진 호출자, 그것에 닿는 테스트, 그것을 언급하는 문서. 여러 symbol이 같은 이름을 쓰면 후보를 보여 주고 끝낸다.
 - `impact <document | path::heading | code file>`: 문서가 가리키는 것, 그 문서로 링크하는 것, gone path. 코드 파일이면 그것을 import하는 곳.
 - `find "<words>"`: 정확히 일치하는 symbol을 먼저 보여 주고, 이어서 full-text ranking(SQLite FTS5와 BM25, 이름에 가장 큰 가중치를 주고 그다음 docstring, 그다음 본문 단어와 경로)을 적용한다. 테스트와 문서는 코드보다 아래에 놓이고, 파일당 최대 두 건만 나온다. ASCII가 아닌 단어는 prefix로 일치시키므로 조사가 붙은 한국어 단어도 걸린다. 문서 줄에는 일치한 문장을 최대 160자로 보여 준다(`sentence`).
-- 모든 답은 2,400자에서 잘린다.
+- 단어로 찾은 `find`에는 보여 준 8곳보다 순위가 낮은 파일을 최대 12개까지 `also:` 한 줄에 폴더별로 덧붙인다(`by_folder`). 정확한 이름으로 찾은 답은 짧게 둔다.
+- 모든 답은 2,400자에서 잘린다. `also:` 줄은 그 뒤에 붙는다.
 
 **6. Edit hook** (`before_edit`, `before_doc_edit`). Claude Code가 Edit을 실행하기 전에, hook이 바뀌는 텍스트를 감싸는 가장 안쪽 symbol을 찾아 호출자 최대 6개와 문서 섹션 최대 3개를 출력한다. 세션당 symbol마다 한 번이다. 문서를 고칠 때는 새 텍스트에 있는 gone path를 나열한다. 알릴 것이 없는 edit에서는 아무것도 출력하지 않는다. 규칙만으로는 막지 못한 실패를 *막는다*. 규칙은 13일 동안 모든 세션에 전달됐지만 만든 사람의 세션 말고는 `find`나 `impact`를 실행한 세션이 없었다([`../history.md`](../../history.md)). 이 메모는 에이전트가 행동하는 바로 그 순간에 호출자를 눈앞에 보여 준다. plugin의 `creator`, `grill`, `reconstruction` skill도 이것을 호출하지만, 그 skill 없이도 동작한다.
 
