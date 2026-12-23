@@ -274,8 +274,23 @@ phro with the [copies note](skills/graph.md) ran the code question 3 more times 
 
 - **The note did not do what it was made for.** The `diff` and checksum commands it should replace stayed at about 8 a run. In two of the three runs the agent compared the copies before it opened one, so the note came late; in the third it came first, and the agent still ran 8 comparisons to see which lines differ.
 - **The runs cost 16% less with 34% fewer input tokens, but nothing ties that to the note**: 2 and 3 runs, made at different times. The share of facts did not change, and wrong claims went from 0 to 4.
-- **The note was changed after these runs, and no model has run with the new form.** It now also comes with a `diff`, a checksum or a `find` that names copies, and it shows the lines that differ. Replayed on the 12 saved runs of this question, it comes before the first comparison in 7 (4 with the form measured here), with it in 3 and after it in 2. The lines it shows match `diff` for all 16 pairs of files. It costs about 1,900 to 2,900 tokens a run. Whether agents then compare less is not known.
 - The note before an edit was not tested: these questions change no file.
+
+**The changed note (2026-12-23).** The note now also comes with a `diff`, a checksum or a `find` that names copies, and it shows the lines that differ. Replayed on the 12 saved runs of this question, it comes before the first comparison in 7 (4 with the form measured above), with it in 3 and after it in 2; the lines it shows match `diff` for all 16 pairs of files. Three more runs with it cost $5.78, on the same model version. All answers were graded again together, blind, by a stricter reading than above, so only compare marks within this table.
+
+| Arm | Runs | Facts | Wrong claims | Cost a run | Input tokens a run | Compare commands a run |
+|---|---|---|---|---|---|---|
+| no tool | 2 | 17 of 24 (71%) | 2 | $2.37 | 2,869k | 5.5 |
+| graphify | 2 | 18 of 24 (75%) | 6 | $1.81 | 1,831k | 5.5 |
+| gortex | 2 | 19 of 24 (79%) | 6 | **$1.42** | **1,401k** | 6 |
+| phro before the note | 2 | 19 of 24 (79%) | 1 | $2.34 | 2,724k | 8 |
+| phro, first note | 3 | 29 of 36 (81%) | 4 | $1.97 | 1,792k | 7.7 |
+| phro, changed note | 2 (3 for the last column) | 18 of 24 (75%) | 6 | $2.07 | 2,441k | **1.7** |
+
+- **The note now does its job.** The three runs made 2, 1 and 2 comparisons; the other 11 runs made 3 to 10. Every one left covers a pair whose difference is too large for the note to print, and none was spent on line ends.
+- **It saves no money and does not raise the marks.** Cost and tokens lie within the spread of the other phro runs.
+- **Wrong claims did not fall: 6 in two runs.** Both runs wrongly said that the Kotlin port keeps old frames when the clock restarts, and neither had opened the Kotlin file. Of the 13 graded runs, 5 of the 6 that did not open it made this mistake, and 1 of the 7 that did. The note leaves that file out, because it names a file in another language only when 3 names match, and this one shares none with its Python original.
+- The third run gave no answer: a simulation script the agent wrote ran past the 30-minute limit. Its comparisons were over by then and are counted; its answer and cost are not.
 
 ## Remeasure at 3 runs (2026-12-18)
 
