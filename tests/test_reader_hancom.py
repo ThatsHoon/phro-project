@@ -171,6 +171,13 @@ def test_alt_text_drops_the_camera_lines_and_the_blank_lines_between():
     assert hancom.alt_text("카메라 모델 : EOS-1D를 고르는 법") == "카메라 모델 : EOS-1D를 고르는 법", "without Hancom's lead the author wrote it"
 
 
+def test_alt_text_keeps_what_the_author_wrote_like_a_camera_line():
+    for text in ("대비: 원본보다 밝게 조정함", "프로그램 이름: 예약 시스템 화면", "선명도 : 높음"):
+        assert hancom.alt_text("그림입니다. " + text) == text and hancom.alt_text("그림입니다.\r\n" + text) == text, text
+    size = "그림입니다.\r\n원본 그림의 이름: a.jpg\r\n원본 그림의 크기: 가로 10pixel, 세로 7pixel\r\n"
+    assert hancom.alt_text(size + "대비: 원본보다 밝다") == "대비: 원본보다 밝다"
+
+
 def test_props_reads_hancoms_property_string():
     p = hancom.props("CommonSet:set:60:Name:wstring:2:c1 Caption:wstring:5:a: b  Value:int:1 Enabled:bool:1")
     assert p == {"Name": "c1", "Caption": "a: b ", "Value": "1", "Enabled": "1"}, p
