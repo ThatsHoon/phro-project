@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -162,6 +163,82 @@ def test_a_change_made_by_a_command_is_told_like_an_edit():
     assert "core.py::price is used" in said and "Cart" not in said.split("core.py::price")[0] and "core.py::Cart" not in said, said
     run(root, env, "index")
     assert bash("python fix.py", "s2") == "", "a change the index already holds was made before"
+
+
+def after_command(root, env, command="python fix.py", session="s1"):
+    return searched(root, env, ("Bash", {"command": command}, {"stdout": ""}), session=session)
+
+
+def swap(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def test_a_function_a_command_renames_or_deletes_is_told_where_its_name_is_left():
+    root, env = checkout()
+    run(root, env, "index")
+    core = root / "pkg/core.py"
+    text = core.read_text(encoding="utf-8")
+    swap(core, "def price", "def cost")
+    said = after_command(root, env)
+    assert "pkg/core.py::price is gone" in said and "pkg/api.py:5  checkout" in said and "docs/guide.md" in said, said
+    core.write_text(text[text.index("class Cart"):], encoding="utf-8")
+    assert "pkg/core.py::price is gone" in after_command(root, env, session="s2")
+    core.write_text(text, encoding="utf-8")
+    for path in root.rglob("*"):
+        if path.is_file():
+            path.write_text(re.sub(r"\bprice\b", "cost", path.read_text(encoding="utf-8")), encoding="utf-8")
+    assert "is gone" not in after_command(root, env, session="s3"), "a rename that reached every place leaves nothing to tell"
+
+
+def test_a_change_by_a_command_is_told_without_a_commit_to_compare_with():
+    root, env = checkout()
+    committed(root)
+    (root / "pkg/newer.py").write_text("def made_new(x):\n    return x\n\n\ndef use_new():\n    return made_new(1)\n", encoding="utf-8")
+    run(root, env, "index")
+    swap(root / "pkg/newer.py", "return x", "return x + 1")
+    said = after_command(root, env)
+    assert "pkg/newer.py::made_new is used in 1 places" in said and "use_new is" not in said, said
+    swap(root / "pkg/core.py", "x * 2", "x * 3")
+    committed(root)
+    assert "pkg/core.py::price is used in" in after_command(root, env, "python fix.py && git commit -qam x")
+
+
+def test_a_change_the_same_command_indexed_is_told_and_one_from_before_the_session_is_not():
+    root, env = checkout()
+    run(root, env, "index")
+    swap(root / "pkg/core.py", "x * 2", "x * 3")
+    os.utime(root / "pkg/core.py", (time.time() - 60,) * 2)
+    hook(root, env, json.dumps({"hook_event_name": "SessionStart", "session_id": "s1", "cwd": str(root)}))
+    run(root, env, "find", "price")
+    assert after_command(root, env) == "", "changed before the session began"
+    swap(root / "pkg/core.py", "x * 3", "x * 4")
+    run(root, env, "find", "price")
+    assert "pkg/core.py::price is used in" in after_command(root, env, "python fix.py && python graph.py find price")
+    assert after_command(root, env) == "", "told once"
+
+
+def test_a_command_that_changes_many_files_is_told_in_parts_and_nothing_is_lost():
+    root, env = checkout()
+    for k in range(15):
+        (root / f"pkg/many{k:02}.py").write_text(f"def fn_{k:02}(x):\n    return x\n\n\ndef go_{k:02}():\n    return fn_{k:02}(1)\n", encoding="utf-8")
+    run(root, env, "index")
+    for k in range(15):
+        swap(root / f"pkg/many{k:02}.py", "return x", "return x + 1")
+    told = [re.findall(r"::(fn_\d+) is used", after_command(root, env)) for _ in range(4)]
+    assert [len(t) for t in told] == [6, 6, 3, 0] and len({n for t in told for n in t}) == 15, told
+
+
+def test_the_note_after_a_command_leaves_the_git_index_alone():
+    root, env = copied()
+    committed(root)
+    swap(root / "a/crash_rules.py", "speed > 3 ", "speed > 4 ")
+    for path in (root / "pkg").glob("*.py"):
+        os.utime(path, (1e9, 1e9))
+    index = (root / ".git/index").read_bytes()
+    assert "b/crash_rules.py" in after_command(root, env)
+    assert (root / ".git/index").read_bytes() == index
 
 
 def test_a_variable_of_a_known_class_is_a_stated_caller():

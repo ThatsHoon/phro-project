@@ -96,6 +96,7 @@ WRITES = re.compile(r">|\b(?:python3?|py|node|npx|ruby|perl|sed\s+-\w*i|tee|patc
 HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 DIFF_SECONDS = 3
 CHANGED_TOLD = 6
+CHANGED_SECONDS = 5
 RUNS_FIND = re.compile(r"\bgraph\.py[\"']?\s+find\b")
 FOUND_FILE = re.compile(r"^(\S.*?):\d+ ", re.M)
 OPENS = re.compile(r"\b(?:cat|sed\s+-n|head|tail|Get-Content)\b")
@@ -131,6 +132,7 @@ create table if not exists clusters(id integer primary key, label text, size int
 create table if not exists meta(key text primary key, value text);
 create table if not exists unread(path text primary key, why text, at integer);
 create table if not exists converted(path text primary key, text text);
+create table if not exists bodies(file text, qual text, digest text, at real, primary key(file, qual));
 create table if not exists told(session text, symbol text, at integer, primary key(session, symbol));
 """
 FTS_KEEPS_TEXT = sqlite3.sqlite_version_info < (3, 43)
@@ -677,13 +679,38 @@ def extract(root: Path, rel: str, kind: str):
                 return doc_extract("", rel)
             return doc_extract(src, rel)
         lang = CODE[os.path.splitext(rel)[1].lower()]
-        if lang == "python":
-            return py_extract(src, rel)
-        return ts_extract(src, rel, lang) or "skip"
+        got = py_extract(src, rel) if lang == "python" else ts_extract(src, rel, lang)
+        if not got:
+            return "skip"
+        own_text(src, got[0][1:])
+        return got
     except (OSError, SyntaxError, ValueError, RecursionError) as e:
         if kind != "code":
             raise Unread(f"does not parse: {type(e).__name__}") from None
         return None
+
+
+def own_text(src, defs):
+    """Give each symbol the digest of its own text: its lines that no symbol inside it holds, without blank lines and line
+    ends. Symbols that share a name in one file share a digest."""
+    lines, parts, open_ = src.replace("\r\n", "\n").split("\n"), {}, []
+    for d in sorted(defs, key=lambda d: (d["line"], -d["end"])):
+        while open_ and open_[-1][0]["end"] < d["line"]:
+            open_.pop()
+        held = [False] * (d["end"] - d["line"] + 1)
+        if open_ and (open_[-1][0]["line"], open_[-1][0]["end"]) == (d["line"], d["end"]):
+            held = open_[-1][1]
+        elif open_:
+            outer, mask = open_[-1]
+            for n in range(d["line"], min(d["end"], outer["end"]) + 1):
+                mask[n - outer["line"]] = True
+        parts.setdefault(d["qual"], []).append((d, held))
+        open_.append((d, held))
+    for qual, found in parts.items():
+        text = "\n".join(x.rstrip() for d, held in found for x, inside in zip(lines[d["line"] - 1:d["end"]], held)
+                         if x.strip() and not inside)
+        for d, _ in found:
+            d["own"] = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
 
 
 def drop_file(db, rel):
@@ -709,6 +736,12 @@ def store(db, rel, stat, kind, result):
                          (d["kind"], d["name"], d["qual"], rel, d["line"], d["end"], d["doc"]))
         db.execute("insert into fts(rowid, name, qual, doc, body, path) values(?,?,?,?,?,?)",
                    (cur.lastrowid, f"{d['name']} {words(d['name'])}", d["qual"], d["doc"], d["body"], rel))
+    if kind == "code":
+        had = dict(db.execute("select qual, digest from bodies where file=?", (rel,)))
+        now = {d["qual"]: d["own"] for d in defs[1:]}
+        db.executemany("delete from bodies where file=? and qual=?", [(rel, q) for q in had if q not in now])
+        db.executemany("insert or replace into bodies values(?,?,?,?)",
+                       [(rel, q, own, stat[0] / 1e9 if q in had else 0) for q, own in now.items() if had.get(q) != own])
     db.executemany("insert into imports values(?,?,?,?)", [(rel, *i) for i in imports])
     db.executemany("insert into uses values(?,?,?,?,?,?)", [(rel, *u) for u in uses])
 
@@ -1075,6 +1108,7 @@ def read_text(root: Path, full: bool):
             read = [(*t, result) for t, result in zip(todo, attempts(root, todo))]
             for rel in gone:
                 drop_file(db, rel)
+                db.execute("delete from bodies where file=?", (rel,))
             skipped = 0
             for rel, stat, kind, result in read:
                 skipped += result == "skip"
@@ -1651,26 +1685,39 @@ def setup():
     return 0
 
 
-def spans(root, db, rel):
-    """[(qual, line, end)] of the functions, methods and classes of a code file as it stands on disk; as the index has
-    them when the file is unchanged or does not parse now."""
-    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class','constant') "
-                        "order by line", (rel,)).fetchall()
-    st = os.stat(Path(root) / rel)
-    if db.execute("select 1 from files where path=? and mtime=? and size=?", (rel, st.st_mtime_ns, st.st_size)).fetchone():
-        return stored
+def on_disk(root, rel):
+    """[(qual, line, end, digest of its own text)] of the functions, methods and classes of a code file as it stands on
+    disk, or None when it does not parse now."""
     if rel.endswith(".py"):
         got = extract(Path(root), rel, "code")
-        return [(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if got else stored
+        return [(d["qual"], d["line"], d["end"], d["own"]) for d in got[0][1:]] if isinstance(got, tuple) else None
     if not venv_python().is_file():
-        return stored
+        return None
     try:
         r = subprocess.run([str(venv_python()), "-I", "-X", "utf8", str(Path(__file__).resolve()), "spans", rel, "--root",
                             str(root)], capture_output=True, timeout=SPANS_SECONDS, creationflags=NO_WINDOW,
                            env=dict(os.environ, **{CHILD: "1"}))
-        return [tuple(x) for x in json.loads(r.stdout)] or stored
+        got = json.loads(r.stdout)
+        return None if got is None else [tuple(x) for x in got]
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return stored
+        return None
+
+
+def spans(root, db, rel):
+    """[(qual, line, end)] of the symbols of a code file as it stands on disk; as the index has them when the file is
+    unchanged or does not parse now."""
+    st = os.stat(Path(root) / rel)
+    same = db.execute("select 1 from files where path=? and mtime=? and size=?", (rel, st.st_mtime_ns, st.st_size)).fetchone()
+    now = None if same else on_disk(root, rel)
+    return [x[:3] for x in now] if now else db.execute(
+        "select qual, line, end from nodes where file=? and kind in ('function','method','class','constant') order by line",
+        (rel,)).fetchall()
+
+
+def innermost(found, first, last):
+    """The symbols of `found` the lines first to last fall in, without those that hold another of them."""
+    hit = [r for r in found if r[1] <= last and r[2] >= first]
+    return [r[0] for r in hit if not any(r[1] <= o[1] and o[2] <= r[2] and r[1:] != o[1:] for o in hit)]
 
 
 def family(suffix):
@@ -1848,85 +1895,145 @@ def before_edit(root, event):
     first = src.count("\n", 0, at) + 1
     last = first + old.count("\n")
     session = str(event.get("session_id") or "")
-    out = [x for note in change_notes(root, db, rel, [(first, last, old)], session, "this edit") for x in note]
+    now, out = int(time.time()), []
+    inner = innermost(spans(root, db, rel), first, last)
+    db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
+    for key, note in change_notes(root, db, rel, dict.fromkeys(inner, False), copies(root, db, rel),
+                                  [(old, inner[0] if inner else "")], session, "this edit"):
+        db.execute("insert or ignore into told values(?,?,?)", (session, key, now))
+        out += note
     db.commit()
     say(out)
 
 
-def change_notes(root, db, rel, changes, session, what):
-    """One note, a list of lines, for the copies of `rel` that still hold a changed text and one for each symbol a change
-    falls in that code uses or documents name, each once a session. `changes` holds (first line, last line, old text)."""
-    inner, held = {}, []
-    all_spans = spans(root, db, rel)
-    for first, last, old in changes:
-        hit = [r for r in all_spans if r[1] <= last and r[2] >= first]
-        own = [r for r in hit if not any(r[1] <= o[1] and o[2] <= r[2] and r[1:] != o[1:] for o in hit)]
-        inner.update(dict.fromkeys(r[0] for r in own))
-        if old.strip():
-            held.append((old, own[0][0] if own else ""))
-    now, notes, same, place = int(time.time()), [], [], ""
-    db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
-    for p, how in copies(root, db, rel) if held else []:
+def change_notes(root, db, rel, symbols, alike, held, session, what):
+    """(key, note) for the copies `alike` of `rel` that still hold a changed text, and for each changed symbol that code uses
+    or documents name; those the session was told are left out, and the caller records the key of each note it shows.
+    `symbols` is {qual: whether it is gone from the file}, `held` [(old text, the symbol it was in)]. A symbol that is
+    gone is told only with the files that still hold its name."""
+    told = lambda key: db.execute("select 1 from told where session=? and symbol=?", (session, key)).fetchone()
+    same, place = [], ""
+    for p, how in alike:
         with contextlib.suppress(OSError):
             if Path(p).suffix == Path(rel).suffix:
                 text = (Path(root) / p).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-                at = next((q for old, q in held if old in text), None)
+                at = next((q for old, q in held if old.strip() and old in text), None)
                 if at is not None:
                     place = place if same else at
                     same.append((p, how))
-    if same and db.execute("insert or ignore into told values(?,?,?)", (session, f"copy:{rel}::{place}", now)).rowcount:
-        notes.append([f"Code graph: the text {what} changes in {rel} is also in its copies; change them too if it should hold there:",
-                      *copy_lines(same)])
-    for qual in inner:
-        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class','constant')",
-                           (rel, qual)).fetchone()
+    if same and not told(f"copy:{rel}::{place}"):
+        yield f"copy:{rel}::{place}", [
+            f"Code graph: the text {what} changes in {rel} is also in its copies; change them too if it should hold there:",
+            *copy_lines(same)]
+    texts = {}
+
+    def holds(file, name):
+        if file not in texts:
+            try:
+                texts[file] = (Path(root) / file).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                texts[file] = ""
+        return os.path.splitext(file)[1].lower() not in {**CODE, **dict.fromkeys(TEXT_DOCS)} or re.search(
+            rf"(?<!\w){re.escape(name)}(?!\w)", texts[file])
+
+    for qual, gone in symbols.items():
+        key = f"{rel}::{qual}" + (" gone" if gone else "")
+        found = None if told(key) else db.execute(
+            "select id, name from nodes where file=? and qual=? and kind in ('function','method','class','constant')",
+            (rel, qual)).fetchone()
         if not found:
             continue
-        node = found[0]
+        node, name = found
         callers = db.execute(
             "select n.file, e.line, n.qual, e.conf from edges e join nodes n on n.id=e.src where e.dst=? and e.src!=? "
             "and e.rel in ('calls','uses','inherits') and n.kind!='section' order by e.conf, n.file, e.line",
             (node, node)).fetchall()
         docs = db.execute(
             "select distinct n.file, n.line, n.qual from edges e join nodes n on n.id=e.src where e.dst=? "
-            "and e.rel='mentions' order by e.conf, n.file, n.line limit ?", (node, EDIT_DOCS)).fetchall()
-        if not (callers or docs) or db.execute("insert or ignore into told values(?,?,?)",
-                                               (session, f"{rel}::{qual}", now)).rowcount == 0:
+            "and e.rel='mentions' order by e.conf, n.file, n.line", (node,)).fetchall()
+        if gone:
+            callers, docs = [c for c in callers if holds(c[0], name)], [d for d in docs if holds(d[0], name)]
+        if not (callers or docs):
             continue
-        note = [f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after {what}:" if callers
-                else f"Code graph: documents name {rel}::{qual}; check they still hold after {what}:"]
+        if gone:
+            head = f"{rel}::{qual} is gone from the file after {what}; " + (
+                f"{len(callers)} places used it:" if callers else "documents still name it:")
+        elif callers:
+            head = f"{rel}::{qual} is used in {len(callers)} places; check they still hold after {what}:"
+        else:
+            head = f"documents name {rel}::{qual}; check they still hold after {what}:"
+        note = [f"Code graph: {head}"]
         note += [f"  {f}:{line}  {q or '<module>'}" + ("" if conf == "EXTRACTED" else "  (INFERRED: name match only)")
                  for f, line, q, conf in callers[:EDIT_CALLERS]]
         if len(callers) > EDIT_CALLERS:
             note.append(f"  (+{len(callers) - EDIT_CALLERS} more: `impact {rel}::{qual}`)")
-        notes.append(note + [f"  {f}:{line}  {heading(q) or '(top)'} (document)" for f, line, q in docs])
-    return notes
+        yield key, note + [f"  {f}:{line}  {heading(q) or '(top)'} (document)" for f, line, q in docs[:EDIT_DOCS]]
 
 
-def changed_on_disk(root, db):
-    """{code file: [(first line, last line, old text)]} of the lines that differ from the last commit, in the files that
-    changed since the index read them. Empty where git cannot say."""
+def replaced_text(root, rel):
+    """[(first line, last line, old text)] of what differs in a file from the last commit; empty where git cannot say.
+    Git is kept from refreshing its index: stopped at the time limit, it would leave the index locked."""
     try:
-        r = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
-                            "--ignore-cr-at-eol", "--relative", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=M", "HEAD", "--",
-                            *("*" + e for e in CODE)], capture_output=True, timeout=DIFF_SECONDS, creationflags=NO_WINDOW)
+        r = subprocess.run(["git", "--literal-pathspecs", "-c", "diff.autoRefreshIndex=false", "-C", str(root), "diff", "-U0",
+                            "--no-color", "--no-ext-diff", "--ignore-cr-at-eol", "HEAD", "--", rel],
+                           capture_output=True, timeout=DIFF_SECONDS, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
-        return {}
-    known = {p: (m, s) for p, m, s in db.execute("select path, mtime, size from files where kind='code' and mtime>0")}
-    out, rel = {}, None
-    lines = iter(r.stdout.decode("utf-8", "replace").split("\n"))
+        return []
+    out, lines = [], iter(r.stdout.decode("utf-8", "replace").split("\n"))
     for line in lines:
-        if line.startswith("+++ b/"):
-            rel = line[6:].rstrip("\t\r")
-            with contextlib.suppress(OSError):
-                st = os.stat(Path(root) / rel)
-                if known.get(rel, (st.st_mtime_ns, st.st_size)) != (st.st_mtime_ns, st.st_size):
-                    out[rel] = []
-        elif m := HUNK.match(line):
+        if m := HUNK.match(line):
             gone, first, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
             body = [next(lines, "") for _ in range(gone + new)]
-            if rel in out:
-                out[rel].append((first, first + max(new, 1) - 1, "\n".join(x[1:].rstrip("\r") for x in body[:gone])))
+            out.append((first, first + max(new, 1) - 1, "\n".join(x[1:].rstrip("\r") for x in body[:gone])))
+    return out
+
+
+def command_notes(root, db, session):
+    """The notes for the code files that changed since the index read them, or since the session's last check when the index
+    was refreshed in between. Each state of a file is checked once a session. The check stops at CHANGED_TOLD notes or
+    CHANGED_SECONDS; the files left are named and checked after the next command."""
+    began, until, out, count, left = time.time(), time.monotonic() + CHANGED_SECONDS, [], 0, []
+    db.execute("delete from told where at<?", (began - TOLD_SECONDS,))
+    told = dict(db.execute("select symbol, at from told where session=?", (session,)))
+    late = {}
+    for rel, qual in db.execute("select file, qual from bodies where at>?", (told.get("checked", began),)):
+        late.setdefault(rel, {})[qual] = False
+    for rel, mtime, size in db.execute("select path, mtime, size from files where kind='code' and mtime>0 order by path").fetchall():
+        try:
+            st = os.stat(Path(root) / rel)
+        except OSError:
+            continue
+        state, same = f"seen:{rel}:{st.st_mtime_ns}:{st.st_size}", (st.st_mtime_ns, st.st_size) == (mtime, size)
+        if state in told or same and rel not in late:
+            continue
+        if left or time.monotonic() > until:
+            left.append(rel)
+            continue
+        symbols, now = late.get(rel, {}), None if same else on_disk(root, rel)
+        if now is not None:
+            digests = {x[0]: x[3] for x in now}
+            had = db.execute("select qual, digest from bodies where file=?", (rel,)).fetchall()
+            symbols = {**{q: True for q, _ in had if q not in digests},
+                       **{q: False for q, digest in had if digests.get(q, digest) != digest or q in symbols and q in digests}}
+        alike = copies(root, db, rel) if symbols else []
+        found = spans(root, db, rel) if same or now is None else [x[:3] for x in now]
+        held = [(old, next(iter(innermost(found, first, last)), "")) for first, last, old in replaced_text(root, rel)] if alike else []
+        for key, note in change_notes(root, db, rel, symbols, alike, held, session, "this command"):
+            if count == CHANGED_TOLD:
+                left.append(rel)
+                break
+            db.execute("insert or ignore into told values(?,?,?)", (session, key, began))
+            out += note
+            count += 1
+        else:
+            db.execute("insert or ignore into told values(?,?,?)", (session, state, began))
+        db.commit()
+    if left:
+        out.append(f"Code graph: {len(left)} more changed files are checked after the next command: {', '.join(left[:CHANGED_TOLD])}"
+                   + (", ..." if len(left) > CHANGED_TOLD else ""))
+    else:
+        db.execute("insert or replace into told values(?,'checked',?)", (session, began))
+    db.commit()
     return out
 
 
@@ -1961,11 +2068,8 @@ def after_batch(raw):
         for call in shell:
             opened_now += compared_code(db, call)
         session, now, out = str(event.get("session_id") or ""), int(time.time()), []
-        notes = [n for rel, changes in (changed_on_disk(root, db) if wrote else {}).items()
-                 for n in change_notes(root, db, rel, changes, session, "this command")]
-        out += [x for note in notes[:CHANGED_TOLD] for x in note]
-        if len(notes) > CHANGED_TOLD:
-            out.append(f"Code graph: {len(notes) - CHANGED_TOLD} more changed symbols are used elsewhere; `impact <path>::<name>` lists where.")
+        if wrote:
+            out += command_notes(root, db, session)
         groups = 0
         for file in dict.fromkeys(opened_now):
             if groups == COPY_GROUPS:
@@ -2041,6 +2145,12 @@ def hook():
             return
         if event.get("hook_event_name") == "PreToolUse":
             return before_edit(root, event)
+        with contextlib.suppress(sqlite3.Error):
+            db = connect(root, create=False, wait=HOOK_WAIT) if event.get("session_id") else None
+            if db is not None:
+                db.execute("insert or replace into told values(?,'checked',?)", (str(event["session_id"]), time.time()))
+                db.commit()
+                db.close()
         flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -2117,7 +2227,7 @@ def main(argv):
         return status(root)
     if command == "spans" and args:
         got = extract(root, args[0], "code")
-        print(json.dumps([(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if isinstance(got, tuple) else []))
+        print(json.dumps([(d["qual"], d["line"], d["end"], d["own"]) for d in got[0][1:]] if isinstance(got, tuple) else None))
         return 0
     if command in ("find", "impact") and args:
         return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth, "--all" in rest)
