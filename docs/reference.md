@@ -153,7 +153,7 @@ When the result is a skill, a rule, a hook, an MCP server or a scheduled run, or
 1. Run `summary` and `check` to read the current structure. A project root means the skills in its `.claude`.
 2. Look for what exists: installed skills and plugins, the plugin catalog, tools on the machine, packages. A skill only you can invoke cannot be called by the model, and a skill that waits for your answers stops an automatic flow, so its method goes into a project skill instead.
 3. For anything from outside, check the publisher, license, what it runs and whether project files leave the machine. You approve the exact item, and it installs for this project only with `--scope local` or `--scope project`.
-4. Place the capability on the first row that fits:
+4. Place the capability on the row that does the job best; the order, cheapest to keep first, decides only between equals:
 
    | Place | When |
    |---|---|

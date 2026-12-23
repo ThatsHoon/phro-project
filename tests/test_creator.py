@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -183,3 +184,24 @@ def test_blocked_needs_three_different_attempts_that_ran():
     assert code == 0 and status(folder) == "not built", out
     code, out = run("open", root, "table-again", "--kind", "fact", "--problem", "표가 잘린다")
     assert "python 3.12: 원본 출력 비교 -> exit 0, d (again when: 새 버전)" in out, out
+
+
+def test_the_steps_are_numbered_once_and_every_step_named_exists():
+    skill = (ROOT / "skills/creator/SKILL.md").read_text(encoding="utf-8")
+    refs = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "skills/creator/references").glob("*.md")}
+    steps = {name: re.findall(r"(?m)^(\d+\w?)\. ", text) for name, text in (("SKILL", skill.split("## Searching")[0]), ("place", refs["place.md"]))}
+    for name, found in steps.items():
+        assert found == [str(i + 1) for i in range(len(found))], (name, found)
+    for name, text in {"SKILL.md": skill, **refs}.items():
+        for first, last in re.findall(r"place\.md`? steps? (\d+\w?)(?: (?:to|and) (\d+))?", text):
+            assert first in steps["place"] and (not last or last in steps["place"]), (name, first, last)
+
+
+def test_an_ordered_build_is_refuted_in_a_step_every_recorded_size_takes():
+    """`done` wants refute-1 whatever the size, and an ordered build skips step 4."""
+    skill = (ROOT / "skills/creator/SKILL.md").read_text(encoding="utf-8")
+    medium = re.search(r"(?m)^\| Medium \|.*\| (\d+) to (\d+), (\d+) to (\d+),", skill)
+    a, b, c, d = map(int, medium.groups())
+    body = re.split(r"(?m)^(\d+)\. ", skill.split("## Searching")[0])
+    ordered = [int(n) for n, text in zip(body[1::2], body[2::2]) if "refuter, stage 1" in text and "refute-1.md" in text and int(n) != 4]
+    assert ordered and all(a <= n <= b or c <= n <= d for n in ordered), ordered
