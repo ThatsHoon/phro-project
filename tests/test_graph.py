@@ -193,6 +193,47 @@ def test_an_opened_file_is_told_its_copies_once_a_session():
     assert "  a/crash_rules.py  identical" in shell, shell
 
 
+def test_the_copies_note_shows_the_lines_that_differ():
+    root, env = copied()
+    (root / "e").mkdir()
+    (root / "e/crash_rules.py").write_bytes((root / "c/crash_rules.py").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    (root / "a/crash_rules.py").write_bytes(RULES.encode())
+    (root / "f").mkdir()
+    (root / "f/crash_rules.py").write_text(RULES.replace("drop", "fall") + "\n\ndef more():\n    return 0\n" * 9, encoding="utf-8")
+    run(root, env, "index")
+    said = searched(root, env, ("Read", {"file_path": str(root / "a/crash_rules.py")}, "x"), session="s1")
+    assert "  c/crash_rules.py, e/crash_rules.py  1 of 27 lines differs:\n" in said, said
+    assert "    11-     if speed > 3 and drop > 6:\n    11+     if speed > 33 and drop > 6:" in said, said
+    assert "--strip-trailing-cr" in said, said
+    assert "f/crash_rules.py" not in said
+
+
+def test_a_large_difference_names_the_functions_and_the_command():
+    root, env = copied()
+    for name, word in (("a", "drop"), ("f", "fall")):
+        (root / name).mkdir(exist_ok=True)
+        body = "".join(f"    if {word} > {n}:\n        return {n}\n" for n in range(40))
+        (root / name / "roll_rules.py").write_text(
+            "def same(v):\n" + "".join(f"    v += {n}\n" for n in range(60)) + "    return v\n\n\ndef roll(drop, fall):\n" + body, encoding="utf-8")
+    run(root, env, "index")
+    said = searched(root, env, ("Read", {"file_path": str(root / "a/roll_rules.py")}, "x"), session="s1")
+    assert "lines differ, in roll: `git diff --no-index --ignore-cr-at-eol a/roll_rules.py f/roll_rules.py`" in said, said
+    assert "same" not in said and "if fall" not in said, said
+
+
+def test_a_comparison_or_a_find_that_names_copies_is_told_them():
+    root, env = copied()
+    bash = lambda command, answer, session: searched(root, env, ("Bash", {"command": command}, answer), session=session)
+    said = bash('for d in b c; do for f in crash_rules; do diff a/$f.py $d/$f.py; done; done', "refused", "s1")
+    assert "a/crash_rules.py has 2 copies" in said, said
+    assert bash("md5sum a/crash_rules.py b/crash_rules.py", {"stdout": "x"}, "s1") == "", "told once a session"
+    assert "has 2 copies" in bash("md5sum a/crash_rules.py b/crash_rules.py", {"stdout": "x"}, "s2")
+    assert bash("git diff a/crash_rules.py", {"stdout": "x"}, "s3") == "", "one file is not a comparison of copies"
+    found = run(root, env, "find", "crash_level")[1]
+    assert "has 2 copies" in bash('python "x/scripts/graph.py" find "crash_level"', {"stdout": found}, "s4")
+    assert bash('python "x/scripts/graph.py" find "price"', run(root, env, "find", "price")[1], "s4") == ""
+
+
 def test_an_edit_names_the_copies_that_hold_the_same_text():
     root, env = copied()
 

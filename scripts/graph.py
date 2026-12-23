@@ -19,10 +19,12 @@ An edge is EXTRACTED when the source states it (a local definition, an import, s
 matches."""
 import ast
 import contextlib
+import difflib
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -86,6 +88,12 @@ COPY_LINES = 20
 COPY_ALIKE = 0.5
 COPY_NAMES = 3
 COPIES_SHOWN = 6
+COPY_GROUPS = 3
+DIFF_LINES = 30
+DIFF_WIDTH = 160
+COMPARES = re.compile(r"\b(?:diff|cmp|comm|md5sum|sha\d+sum|hash-object|Compare-Object|Get-FileHash)\b")
+RUNS_FIND = re.compile(r"\bgraph\.py[\"']?\s+find\b")
+FOUND_FILE = re.compile(r"^(\S.*?):\d+ ", re.M)
 OPENS = re.compile(r"\b(?:cat|sed\s+-n|head|tail|Get-Content)\b")
 SHELL_PATH = re.compile(r"[^\s\"';|&]+\.\w+")
 SHELL_FOLDER = re.compile(r"\bcd\s+\"?([^\"&;|\n]+?)\"?\s*(?:&&|;|\n)")
@@ -1697,6 +1705,51 @@ def copy_lines(found):
         [f"  (+{len(found) - COPIES_SHOWN} more)"] if len(found) > COPIES_SHOWN else [])
 
 
+def copy_note(root, db, file, found):
+    """The copies of `file` for an agent about to compare them: the lines that differ when they are few, else the
+    functions they are in and the command that shows them."""
+    raw = lambda p: (Path(root) / p).read_bytes()
+    text = lambda b: [x.rstrip() for x in b.decode("utf-8", "replace").splitlines()]
+    mine = raw(file)
+    lines, crlf, groups = text(mine), b"\r\n" in mine, {}
+    mixed = False
+    for p, how in found[:COPIES_SHOWN]:
+        theirs = raw(p) if Path(p).suffix == Path(file).suffix else None
+        mixed |= theirs is not None and (b"\r\n" in theirs) != crlf
+        groups.setdefault((how, tuple(text(theirs)) if theirs is not None else p), []).append(p)
+    out = [f"Code graph: {file} has {len(found)} {'copies' if len(found) > 1 else 'copy'} in this project"
+           + (" (some end lines with CRLF and some with LF, which is left out here; `diff` needs --strip-trailing-cr):"
+              if mixed else ":")]
+    for (how, theirs), paths in groups.items():
+        head = f"  {', '.join(paths)}  {how}"
+        if " differ" not in how:
+            out.append(head)
+            continue
+        changed = []
+        if int(how.split()[0]) <= DIFF_LINES:
+            for tag, a, b, c, d in difflib.SequenceMatcher(None, lines, theirs).get_opcodes():
+                if tag != "equal":
+                    changed += [(n + 1, "-", lines[n]) for n in range(a, b) if lines[n]]
+                    changed += [(n + 1, "+", theirs[n]) for n in range(c, d) if theirs[n]]
+        if 0 < len(changed) <= DIFF_LINES:
+            out += [head + ":", *(f"    {n}{sign} {x[:DIFF_WIDTH]}" for n, sign, x in changed)]
+            continue
+        names = []
+        for p, here, there in ((file, lines, theirs), (paths[0], theirs, lines)):
+            other = {x.strip() for x in there}
+            own = [n for n, x in enumerate(here, 1) if x.strip() and x.strip() not in other]
+            names += [name for name, at, end in db.execute(
+                "select name, line, end from nodes where file=? and kind in ('function','method') order by line", (p,))
+                if any(at <= n <= end for n in own)]
+        names = list(dict.fromkeys(names))
+        out.append(head + (f", in {', '.join(names[:8])}" + (f" (+{len(names) - 8} more)" if len(names) > 8 else "")
+                           if names else "")
+                   + f": `git diff --no-index --ignore-cr-at-eol {shlex.quote(file)} {shlex.quote(paths[0])}`")
+    if len(found) > COPIES_SHOWN:
+        out.append(f"  (+{len(found) - COPIES_SHOWN} more)")
+    return out
+
+
 def twins(root, db, file):
     found = copies(root, db, file)
     return [f"copies: {len(found)} of its file", *copy_lines(found)] if found else []
@@ -1720,6 +1773,26 @@ def opened_code(root, cwd, call):
                 if Path(p).is_file():
                     out.append(Path(p).resolve().relative_to(Path(root).resolve()).as_posix())
     return list(dict.fromkeys(out))
+
+
+def compared_code(db, call):
+    """The code files a shell command compares or a `find` of this script answered with. A command may keep the folder
+    and the name apart, as a loop does, so a file counts when both are in it."""
+    command = str((call.get("tool_input") or {}).get("command") or "").replace("\\", "/")
+    if call.get("tool_name") not in ("Bash", "PowerShell"):
+        return []
+    if RUNS_FIND.search(command):
+        said = call.get("tool_response")
+        said = str(said.get("stdout") or "") if isinstance(said, dict) else str(said or "")
+        known = {p for (p,) in db.execute("select path from files where kind='code'")}
+        return [p for p in dict.fromkeys(FOUND_FILE.findall(said)) if p in known]
+    if not COMPARES.search(command):
+        return []
+    has = lambda word: re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", command)
+    named = [p for (p,) in db.execute("select path from files where kind='code' order by path")
+             if "/" in p and Path(p).stem in command and has(Path(p).stem) and has(p.rpartition("/")[0])]
+    stems = Counter(Path(p).stem for p in named)
+    return [p for p in named if stems[Path(p).stem] > 1]
 
 
 def before_edit(root, event):
@@ -1788,8 +1861,8 @@ def before_edit(root, event):
 
 
 def after_batch(raw):
-    """What the reads and searches of a finished tool batch left out: the copies of a code file just opened; for a function, class or method only one place defines, the
-    definition and callers in files the search's result does not name. Each name is told once a session; a failure
+    """What the reads and searches of a finished tool batch left out: the copies of a code file just opened, compared or
+    found; for a function, class or method only one place defines, the definition and callers in files the search's result does not name. Each name is told once a session; a failure
     ends silently, as in `hook`."""
     try:
         event = json.loads(raw.decode("utf-8", "replace"))
@@ -1808,19 +1881,26 @@ def after_batch(raw):
                 continue
             seen = json.dumps([given, call.get("tool_response")], ensure_ascii=False)
             asked += [(name, seen) for p in patterns for name in SEARCH_NAME.findall(p) if CODE_SHAPED.search(name)]
-        db = connect(root, create=False, wait=HOOK_WAIT) if asked or opened_now else None
+        shell = [c for c in event.get("tool_calls") or [] if c.get("tool_name") in ("Bash", "PowerShell")
+                 and re.search(f"{COMPARES.pattern}|{RUNS_FIND.pattern}", str((c.get("tool_input") or {}).get("command") or ""))]
+        db = connect(root, create=False, wait=HOOK_WAIT) if asked or opened_now or shell else None
         if db is None:
             return
+        for call in shell:
+            opened_now += compared_code(db, call)
         session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+        groups = 0
         for file in dict.fromkeys(opened_now):
+            if groups == COPY_GROUPS:
+                break
             if db.execute("select 1 from told where session=? and symbol=?", (session, f"copies:{file}")).fetchone():
                 continue
             found = copies(root, db, file)
             if found:
                 db.executemany("insert or ignore into told values(?,?,?)",
                                [(session, f"copies:{p}", now) for p in (file, *(p for p, _ in found))])
-                out += [f"Code graph: {file} has {len(found)} {'copies' if len(found) > 1 else 'copy'} in this project:",
-                        *copy_lines(found)]
+                out += copy_note(root, db, file, found)
+                groups += 1
         notes = 0
         for name, seen in dict(asked).items():
             found = [r for r in exact(db, name) if not is_test(r[4])]

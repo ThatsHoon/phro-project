@@ -274,6 +274,7 @@ phro with the [copies note](skills/graph.md) ran the code question 3 more times 
 
 - **The note did not do what it was made for.** The `diff` and checksum commands it should replace stayed at about 8 a run. In two of the three runs the agent compared the copies before it opened one, so the note came late; in the third it came first, and the agent still ran 8 comparisons to see which lines differ.
 - **The runs cost 16% less with 34% fewer input tokens, but nothing ties that to the note**: 2 and 3 runs, made at different times. The share of facts did not change, and wrong claims went from 0 to 4.
+- **The note was changed after these runs, and no model has run with the new form.** It now also comes with a `diff`, a checksum or a `find` that names copies, and it shows the lines that differ. Replayed on the 12 saved runs of this question, it comes before the first comparison in 7 (4 with the form measured here), with it in 3 and after it in 2. The lines it shows match `diff` for all 16 pairs of files. It costs about 1,900 to 2,900 tokens a run. Whether agents then compare less is not known.
 - The note before an edit was not tested: these questions change no file.
 
 ## Remeasure at 3 runs (2026-12-18)
