@@ -780,7 +780,7 @@ def test_store_replaces_incomplete_target():
 def test_cut_ocr_page_files_the_document():
     """M6: a lone TIFF page whose OCR outlasts the session is answered cut before the stop: the page is read, the
     conversion is filed under its document key, and the cut answer stays out of the per-picture cache. A page that
-    still goes late (a worker that runs past its `left`) files the conversion partial."""
+    still goes late (a worker that runs past its `by`) files the conversion partial."""
     if sys.platform != "win32":
         print("skip: test_cut_ocr_page_files_the_document (needs GDI+)")
         return
@@ -791,12 +791,12 @@ def test_cut_ocr_page_files_the_document():
     ocr.WORKER_CMD = ocr_fix.STUB
     try:
         for honor in (True, False):
-            with stub(), ocr_fix.stub_env(delay=30, honor_left=honor, answer=words("Alpha beta")):
-                wall = time.time() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 2
+            with stub(), ocr_fix.stub_env(delay=30, honor_by=honor, answer=words("Alpha beta")):
+                src = tiff_file(pages(1))
+                k = cache.key(src)
+                wall = time.time() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 5
                 os.environ[raster.DEADLINE_ENV] = repr(wall)
                 try:
-                    src = tiff_file(pages(1))
-                    k = cache.key(src)
                     out = cache.store(k, src, backend=("win-ko", "test"))
                 finally:
                     os.environ.pop(raster.DEADLINE_ENV, None)
@@ -820,11 +820,11 @@ def _scan_store(n, conf, ahead):
     ocr.WORKER_CMD = ocr_fix.STUB
     try:
         with stub(), ocr_fix.stub_env(**conf):
+            src = tiff_file(pages(n))
+            k = cache.key(src)
             wall = time.time() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + ahead
             os.environ[raster.DEADLINE_ENV] = repr(wall)
             try:
-                src = tiff_file(pages(n))
-                k = cache.key(src)
                 out = cache.store(k, src, backend=("win-ko", "test"))
             finally:
                 os.environ.pop(raster.DEADLINE_ENV, None)
@@ -837,14 +837,14 @@ def _scan_store(n, conf, ahead):
 
 
 def test_queued_ocr_pages_answer_before_the_stop():
-    """N1: on one worker thread, the pages queued behind a slow one keep the session's stop less the margin, from
-    when the worker received them: each comes back done or cut before the stop, none late, and the conversion is
+    """N1: on one worker thread that starts later than the margin is long, the pages queued behind a slow one keep the
+    session's stop less the margin: each comes back done or cut before the stop, none late, and the conversion is
     filed under its document key."""
     if sys.platform != "win32":
         print("skip: test_queued_ocr_pages_answer_before_the_stop (needs GDI+)")
         return
     from reader import limits
-    out, k, meta, text = _scan_store(3, {"serve": 30, "workers": 1}, 2)
+    out, k, meta, text = _scan_store(3, {"start": limits.OCR_ANSWER_MARGIN + 0.5, "serve": 30, "workers": 1}, 5)
     assert out.name == k, (out.name, meta["warnings"])
     assert meta["ocr"]["pages"] == 3 and meta["ocr"]["stopped_at"] is None, meta["ocr"]
     assert limits.OCR_LATE not in meta["warnings"], meta["warnings"]
@@ -858,7 +858,7 @@ def test_cut_ocr_page_without_text_is_late():
         print("skip: test_cut_ocr_page_without_text_is_late (needs GDI+)")
         return
     from reader import limits
-    out, k, meta, text = _scan_store(1, {"answer": {"ok": False, "cut": True}}, 2)
+    out, k, meta, text = _scan_store(1, {"answer": {"ok": False, "cut": True}}, 5)
     assert out.name == k and meta["partial"] is True and limits.OCR_LATE in meta["warnings"], (out.name, meta)
     assert meta["ocr"]["stopped_at"] == 1 and meta["ocr"]["failed"] == 0, meta["ocr"]
     assert "(OCR stopped at page 1 for the time; later scanned pages are shown as images)" in text, text

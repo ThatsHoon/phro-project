@@ -1,6 +1,7 @@
 """A stand-in OCR worker for tests: it speaks the worker's frame protocol and takes its behaviour from the
 `PHRO_OCR_STUB` environment variable, a JSON object:
 
+    start       seconds to sleep before reading the first frame, a worker slow to start (default 0)
     delay       seconds to sleep before each answer (default 0)
     delays      a list of per-job delays, by arrival order; jobs then run in threads, so answers can come out of order
     die_after   exit (code 3) once this many jobs were answered, before answering any more
@@ -9,7 +10,7 @@
     child_secs  how long that grandchild sleeps (default 30)
     child_pipes the grandchild inherits this worker's stdin and stdout pipes
     bad_frame   answer the first job with a frame whose head length is past OCR_FRAME_JSON
-    honor_left  as the real worker: a job whose delay passes its `left` is answered when `left` runs out, flagged cut
+    honor_by    as the real worker: a job whose delay passes its `by` is answered at `by`, flagged cut
     serve       the real worker's own loop (`ocr_worker.serve`) with `workers` threads (default 1), its engine a
                 stand-in that reads `serve` seconds a job, or until the job's deadline, and gives the page either way
 
@@ -18,6 +19,7 @@ A done answer is a page of one word, "w<W>", where W is the job's width, so a te
 A helper module, not a test file. Run as: python -I -X utf8 tests/ocr_stub_worker.py
 """
 import json
+import math
 import os
 import struct
 import subprocess
@@ -51,6 +53,7 @@ def serve(secs: float, workers: int) -> None:
 
 def main():
     conf = json.loads(os.environ.get("PHRO_OCR_STUB") or "{}")
+    time.sleep(float(conf.get("start", 0)))
     if "serve" in conf:
         serve(float(conf["serve"]), int(conf.get("workers", 1)))
         return
@@ -89,9 +92,10 @@ def main():
                 os._exit(3)
 
     def job(head: dict, delay: float) -> None:
-        left = head.get("left")
-        cut = bool(conf.get("honor_left")) and left is not None and delay > left
-        time.sleep(max(0.0, left) if cut else delay)
+        by = head.get("by")
+        left = math.inf if by is None else max(0.0, by - time.monotonic())
+        cut = bool(conf.get("honor_by")) and delay > left
+        time.sleep(left if cut else delay)
         answer(head, cut)
 
     delays = conf.get("delays")

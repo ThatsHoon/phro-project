@@ -1,9 +1,9 @@
 """The OCR worker process: `read.py ocr-worker`, started by `ocr.Session` once per conversion.
 
-It reads request frames on stdin (`ocr.read_head`: a JSON head with the job's id, size, kind, dpi and the seconds
-`left` by which it must answer, counted from when the head is read; then `ocr.read_body`: the Gray8 pixels) and
-answers each job on stdout when it finishes, so answers come in any order. It holds no state between jobs
-(decision 12): the per-picture cache is the Session's.
+It reads request frames on stdin (`ocr.read_head`: a JSON head with the job's id, size, kind, dpi and `by`, the
+time.monotonic() it must answer by: the clock is the machine's, the same in every process; then `ocr.read_body`: the
+Gray8 pixels) and answers each job on stdout when it finishes, so answers come in any order. It holds no state
+between jobs (decision 12): the per-picture cache is the Session's.
 
 An engine that faults natively kills this process alone; the Session turns its open tickets into "failed" ones and
 the conversion carries on. Any exception in a job answers `{"id", "ok": false}` for that job only.
@@ -19,25 +19,23 @@ from . import limits, ocr
 from .ocr_pixels import Gray
 
 
-def _job(head: dict, body: bytes, eng: ocr.Engines, got: float) -> dict:
+def _job(head: dict, body: bytes, eng: ocr.Engines) -> dict:
     """One job's answer: `ocr.read_page`'s `Reading`, the rules and unread ink of a page in its turned frame; a
-    picture has neither. The job's deadline is `left` seconds after `got`, the time.monotonic() its head was read,
-    so a job that waits for a thread keeps it. An answer read while the deadline passed carries `"cut": true`: the
-    rotation search or a re-read may have been cut short, so the Session never caches it; one cut before the engine
-    gave any page is `{"id", "ok": false, "cut": true}`, which the Session files late. A head without `left` has no
-    deadline."""
+    picture has neither. The job's deadline is its `by`, so a worker that starts late and a job that waits for a
+    thread keep it. An answer read while the deadline passed carries `"cut": true`: the rotation search or a re-read
+    may have been cut short, so the Session never caches it; one cut before the engine gave any page is
+    `{"id", "ok": false, "cut": true}`, which the Session files late. A head without `by` has no deadline."""
     jid, kind = head["id"], head["kind"]
     dpi = float(head["dpi"])
-    left = head.get("left")
-    if left is None:
+    by = head.get("by")
+    if by is None:
         deadline = math.inf
     else:
-        left = float(left)
-        if not math.isfinite(left):
-            raise ValueError(f"left {left!r}")
         # the job's own deadline, OCR_ANSWER_MARGIN before the Session's stop: a cancelled Windows page keeps
         # running natively, so the deadline is the only bound, and the Session kills this process at its stop
-        deadline = got + left
+        deadline = float(by)
+        if not math.isfinite(deadline):
+            raise ValueError(f"by {by!r}")
     g = Gray(head["w"], head["h"], body)
     reading = ocr.read_page(g, eng, deadline, kind, dpi)
     cut = time.monotonic() >= deadline
@@ -70,18 +68,17 @@ def serve(inp=None, out=None) -> None:
 
     `ocr.engines()` is built once; up to OCR_WORKERS jobs run at once in threads, the Windows ones sharing its
     `WinOcr`, the Tesseract ones each a process of its own. At most twice that many jobs are held: past them the
-    next frame's body is not read, so the pipe and the Session's writer wait; its head is read first, so its time
-    runs from when the Session sent it. A request whose head is over OCR_FRAME_JSON, or whose size is not two
-    positive ints or is over images._MAX_PIXELS, is answered `ok: false` when its id can be read, and the worker
-    goes on when the stream can be followed past it; otherwise it ends. At EOF it waits for
-    the running jobs, then closes the Windows engine: never before every operation has ended."""
+    next frame's body is not read, so the pipe and the Session's writer wait. A request whose head is over
+    OCR_FRAME_JSON, or whose size is not two positive ints or is over images._MAX_PIXELS, is answered `ok: false`
+    when its id can be read, and the worker goes on when the stream can be followed past it; otherwise it ends. At
+    EOF it waits for the running jobs, then closes the Windows engine: never before every operation has ended."""
     inp = sys.stdin.buffer if inp is None else inp
     out = sys.stdout.buffer if out is None else out
     eng = ocr.engines()
     n = max(1, int(limits.OCR_WORKERS))
     out_lock = threading.Lock()
     cond = threading.Condition()
-    jobs: deque = deque()  # (head, body, time.monotonic() of the head); None ends a thread
+    jobs: deque = deque()  # (head, body); None ends a thread
     held = threading.BoundedSemaphore(2 * n)
 
     def send(head: dict) -> None:
@@ -104,9 +101,9 @@ def serve(inp=None, out=None) -> None:
                 item = jobs.popleft()
             if item is None:
                 return
-            head, body, got = item
+            head, body = item
             try:
-                res = _job(head, body, eng, got)
+                res = _job(head, body, eng)
             except Exception:  # noqa: BLE001 - an engine's OSError or anything else: this job fails, not the worker
                 res = {"id": head.get("id"), "ok": False}
             del body, item
@@ -132,7 +129,6 @@ def serve(inp=None, out=None) -> None:
                 head = ocr.read_head(inp)
                 if head is None:
                     break
-                got = time.monotonic()
                 held.acquire()
                 try:
                     body = ocr.read_body(inp, head)
@@ -149,7 +145,7 @@ def serve(inp=None, out=None) -> None:
                 break
             except (OSError, ValueError):
                 break
-            give((head, body, got))
+            give((head, body))
     finally:
         for _ in threads:
             give(None)

@@ -104,11 +104,16 @@ def end(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
 
 
+def by(secs: float) -> float:
+    """The `by` of a job that has `secs` seconds from now."""
+    return time.monotonic() + secs
+
+
 # ---- frames ----------------------------------------------------------------------------------------------------------
 
 def test_frames_round_trip():
     f = io.BytesIO()
-    req = {"id": 7, "w": 3, "h": 2, "kind": "page", "dpi": 200.0, "left": 12.5}
+    req = {"id": 7, "w": 3, "h": 2, "kind": "page", "dpi": 200.0, "by": 12.5}
     ocr.write_frame(f, req, bytes(range(6)))
     res = {"id": 7, "ok": True, "page": None, "rules": [[1, 2, 3, 4]], "unread": None, "hint": False, "t": "가"}
     ocr.write_frame(f, res)
@@ -214,7 +219,7 @@ def test_worker_killed_mid_page_gives_failed():
 
 
 def test_deadline_makes_late():
-    with stub(delay=5):  # a worker that runs past its `left`
+    with stub(delay=5):  # a worker that runs past its `by`
         s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 1, BACKEND, cmd=STUB)
         try:
             t0 = time.monotonic()
@@ -391,15 +396,16 @@ def test_submit_waits_while_queued_pixels_pass_the_budget():
     saved = limits.OCR_QUEUE_BYTES
     with stub(delay=30):
         try:
-            for budget, blocks in ((1, True), (2**40, False)):
+            for budget, blocks, ahead in ((1, True, 4), (2**40, False, 60)):
                 limits.OCR_QUEUE_BYTES = budget
-                s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + 3, BACKEND, cmd=STUB)
+                s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + ahead, BACKEND, cmd=STUB)
                 try:
+                    ts = [s.submit(gray(1000, 300), "page", 200.0)]  # starts the worker process
                     t0 = time.monotonic()
-                    ts = [s.submit(gray(1000 + k, 300), "page", 200.0) for k in range(6)]
+                    ts += [s.submit(gray(1000 + k, 300), "page", 200.0) for k in range(1, 6)]
                     took = time.monotonic() - t0
                     if blocks:
-                        assert took > 2.5, took
+                        assert time.monotonic() >= s._stop(), took
                         assert s._state == "over" and s.wait(ts[-1]).status == "late"
                     else:
                         assert took < 2.0, took
@@ -512,7 +518,7 @@ def block(w: int, h: int, x0: int, y0: int, x1: int, y1: int) -> Gray:
 
 def test_worker_turned_frame_and_job_errors():
     g = block(40, 30, 0, 0, 10, 8)  # dark at the top left: junk at 0 degrees, clean turned by 180
-    head = {"w": g.w, "h": g.h, "dpi": 200.0, "left": 30.0}
+    head = {"w": g.w, "h": g.h, "dpi": 200.0, "by": by(30)}
     got, fake = serve(frames(({"id": 1, "kind": "page", **head}, g.data),
                              ({"id": 2, "kind": "page", **head, "w": 5, "h": 2}, b"\xff" * 10),  # engine fault
                              ({"id": 3, "kind": "picture", **head}, g.data),
@@ -533,15 +539,15 @@ def test_worker_refuses_bad_frames():
     old = images._MAX_PIXELS
     images._MAX_PIXELS = 50
     try:
-        big = json.dumps({"id": 5, "w": 10, "h": 10, "kind": "page", "dpi": 200.0, "left": 30.0}).encode()
+        big = json.dumps({"id": 5, "w": 10, "h": 10, "kind": "page", "dpi": 200.0, "by": by(30)}).encode()
         g = block(5, 5, 0, 0, 2, 2)
         got, fake = serve(frames(struct.pack(">I", len(big)) + big + bytes(100),
-                                 ({"id": 6, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "left": 30.0}, g.data)))
+                                 ({"id": 6, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "by": by(30)}, g.data)))
         assert got[5] == {"id": 5, "ok": False} and got[6]["ok"], got  # refused, and the next job still read
         assert fake.closed
         cut = json.dumps({"id": 7, "w": "x"}).encode()  # no body length: answered, then the worker exits
         got, _ = serve(frames(struct.pack(">I", len(cut)) + cut,
-                              ({"id": 8, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "left": 30.0}, g.data)))
+                              ({"id": 8, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "by": by(30)}, g.data)))
         assert got == {7: {"id": 7, "ok": False}}, got
         got, fake = serve(frames(struct.pack(">I", limits.OCR_FRAME_JSON + 1) + b"{}"))  # no id: the worker exits
         assert got == {} and fake.closed
@@ -566,7 +572,7 @@ def test_cut_answer_is_done_but_not_cached():
 
 def test_answer_after_stop_is_not_cached():
     """I1 (b): an answer that arrives at or after the stop, while no wait is pending, is not filed in the store."""
-    with tmpdir() as d, stub(delay=limits.OCR_ANSWER_MARGIN + 1.5):  # a worker that runs past its `left`
+    with tmpdir() as d, stub(delay=limits.OCR_ANSWER_MARGIN + 1.5):  # a worker that runs past its `by`
         store = cache.OcrResults(d)
         s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 0.5, BACKEND, cmd=STUB,
                         store=store)
@@ -586,19 +592,20 @@ def test_worker_flags_cut_answers():
     """I1 (a), the worker side: a job whose deadline passed while it was read is answered with "cut": true."""
     g = block(40, 30, 0, 0, 10, 8)
     head = {"w": g.w, "h": g.h, "kind": "picture", "dpi": 200.0}
-    got, _ = serve(frames(({"id": 1, **head, "left": 0.0}, g.data), ({"id": 2, **head, "left": 30.0}, g.data),
-                          ({"id": 3, **head}, g.data)))  # I4: no `left` is no limit
+    got, _ = serve(frames(({"id": 1, **head, "by": 0.0}, g.data), ({"id": 2, **head, "by": by(30)}, g.data),
+                          ({"id": 3, **head}, g.data)))  # I4: no `by` is no limit
     assert got[1]["ok"] and got[1].get("cut") is True, got[1]
     assert got[2]["ok"] and not got[2].get("cut"), got[2]
     assert got[3]["ok"] and not got[3].get("cut"), got[3]
 
 
 def test_slow_page_answers_cut_before_stop():
-    """M6: a job's `left` ends OCR_ANSWER_MARGIN before the session's stop, so a page the worker cannot finish comes
-    back cut before the stop: done, used, not late and not cached."""
-    with tmpdir() as d, stub(delay=30, honor_left=True):
+    """M6: a job's `by` is OCR_ANSWER_MARGIN before the session's stop, so a page the worker cannot finish comes
+    back cut before the stop: done, used, not late and not cached. The worker starts later than the margin is long:
+    its start takes from the page's time, never from the margin."""
+    with tmpdir() as d, stub(start=limits.OCR_ANSWER_MARGIN + 0.5, delay=30, honor_by=True):
         store = cache.OcrResults(d)
-        s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 1.5, BACKEND, cmd=STUB,
+        s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN + 5, BACKEND, cmd=STUB,
                         store=store)
         try:
             t = s.submit(gray(12), "page", 200.0)
@@ -612,7 +619,7 @@ def test_slow_page_answers_cut_before_stop():
 
 def test_page_queued_past_the_answer_margin_is_late():
     """M6: a job whose answer could no longer land before the stop is not sent: it is late at once."""
-    with stub(delay=30, honor_left=True):
+    with stub(delay=30, honor_by=True):
         s = ocr.Session(time.monotonic() + limits.FIGURE_RESERVE + limits.OCR_ANSWER_MARGIN / 2, BACKEND, cmd=STUB)
         try:
             t0 = time.monotonic()
@@ -635,17 +642,17 @@ class SlowWin(FakeWin):
         return ocr.OcrPage(g.w, g.h, [ocr.Word("가나다", 0, 0, 5, 5, 0, None)], 0.0, 0, self.engine, self.version)
 
 
-def test_worker_deadline_runs_from_receipt():
-    """N1: a job's `left` runs from when the worker receives its frame head, not from when a thread takes the job:
+def test_worker_queued_jobs_keep_their_deadline():
+    """N1: a job's `by` holds from when it was sent, not from when the worker reads it or a thread takes it:
     with one thread, the job queued behind a slow one and the one whose head waits for room keep the same end, and
     all three come back cut by then."""
     g = block(40, 30, 0, 0, 10, 8)
     old = limits.OCR_WORKERS
     limits.OCR_WORKERS = 1
     try:
-        reqs = [({"id": i, "w": g.w, "h": g.h, "kind": "picture", "dpi": 200.0, "left": 1.0}, g.data)
-                for i in range(1, 4)]
         t0 = time.monotonic()
+        reqs = [({"id": i, "w": g.w, "h": g.h, "kind": "picture", "dpi": 200.0, "by": t0 + 1.0}, g.data)
+                for i in range(1, 4)]
         got, _ = serve(frames(*reqs), SlowWin(30))
         took = time.monotonic() - t0
     finally:
@@ -664,7 +671,7 @@ def test_cut_job_without_page_is_late():
     document is not filed. A job with time left whose engine gives no page still fails."""
     g = block(40, 30, 0, 0, 10, 8)
     head = {"w": g.w, "h": g.h, "kind": "page", "dpi": 200.0}
-    got, _ = serve(frames(({"id": 1, **head, "left": 0.0}, g.data), ({"id": 2, **head, "left": 30.0}, g.data)),
+    got, _ = serve(frames(({"id": 1, **head, "by": 0.0}, g.data), ({"id": 2, **head, "by": by(30)}, g.data)),
                    NoneWin())
     assert got[1] == {"id": 1, "ok": False, "cut": True}, got[1]
     assert got[2]["ok"] and got[2]["page"] is None and not got[2].get("cut"), got[2]
@@ -694,7 +701,7 @@ def test_worker_measures_unread_on_ink_boxes():
     """I1: the unread ink is measured with the page's `ink` boxes when the engine gives them; the layout boxes go out
     as the engine gave them."""
     g = block(60, 40, 10, 2, 40, 8)
-    got, _ = serve(frames(({"id": 1, "kind": "page", "w": g.w, "h": g.h, "dpi": 200.0, "left": 30.0}, g.data)),
+    got, _ = serve(frames(({"id": 1, "kind": "page", "w": g.w, "h": g.h, "dpi": 200.0, "by": by(30)}, g.data)),
                    SkewWin())
     a = got[1]
     assert a["ok"] and a["unread"]["share"] == 0.0, a["unread"]
@@ -814,7 +821,7 @@ def test_worker_survives_unwritable_answers():
     limits.OCR_WORKERS = 1
     box = {}
     try:
-        reqs = [({"id": i, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "left": 30.0}, g.data) for i in range(6)]
+        reqs = [({"id": i, "w": 5, "h": 5, "kind": "picture", "dpi": 200.0, "by": by(30)}, g.data) for i in range(6)]
         th = threading.Thread(target=lambda: box.update(got=serve(frames(*reqs), TypeErrorWin())[0]), daemon=True)
         th.start()
         th.join(15)
