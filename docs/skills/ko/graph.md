@@ -101,7 +101,7 @@ flowchart TD
 
 **1. Index** (`refresh`, `listing`). 파일 목록을 git으로 얻으므로 무엇을 건너뛸지는 `.gitignore`가 정한다. symbol, import, use, edge, full-text 테이블을 사용자 cache 폴더의 SQLite 파일 하나에 저장하며, 파일은 checkout 경로의 hash로 구분한다. 저장소 안에는 아무것도 쓰지 않고 daemon도 돌지 않는다. query마다 먼저 크기나 수정 시각이 바뀐 파일만 다시 읽고 사라진 파일은 지우므로, 이름이 바뀐 파일은 삭제 하나와 새 파일 하나로 처리된다. 이미 지워진 코드에 대해 답하는 일을 *막는다*. 1.5 MB를 넘는 파일과 minify된 파일은 건너뛴다. git checkout이 아닌 폴더는 checkout인 것처럼 읽고, 그 안의 checkout도 각각 읽는다. 이런 폴더에 코드·문서 파일이 20,000개를 넘으면 "not one project"로 거부한다. git checkout에는 이런 상한이 없다.
 
-**2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
+**2. Edge와 subsystem** (`link`, `cluster`). edge는 `calls`, `uses`, `inherits`, `imports`, `mentions`이며 각각 EXTRACTED 또는 INFERRED로 표시된다. 타입을 모르는 receiver를 거친 호출은 이름 일치로 대신하고 INFERRED로 표시한다. 후보가 셋을 넘는 이름에는 edge를 아예 만들지 않는다. `run` 같은 흔한 이름이 저장소의 모든 `run`에 연결되어 진짜 호출자를 묻어 버리는 일을 *막는다*. Python 모듈과 class의 대문자 상수도 symbol이며, 한 줄에서 여러 개를 정의해도(`LOW_LIMIT, HIGH_LIMIT = 1, 9`) 각각 잡는다. subsystem은 코드 파일 사이의 EXTRACTED edge에 Louvain clustering(연결이 촘촘한 node끼리 묶는 표준 community detection 방법)을 적용해 얻는다. 각 subsystem의 라벨은 가장 흔한 폴더와 가장 많이 연결된 파일로 붙인다.
 
 **3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. Word와 pdf처럼 backtick이 없는 문서에서는 본문에 적힌 코드 파일 이름도 링크가 되고, 그런 파일 이름이 있는 문서라면 symbol 하나만 가진 식별자도 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만 4개씩 동시에, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
 
@@ -118,7 +118,7 @@ flowchart TD
 - 단어로 찾은 `find`에는 보여 준 8곳보다 순위가 낮은 파일을 최대 12개까지 `also:` 한 줄에 폴더별로 덧붙인다(`by_folder`). 정확한 이름으로 찾은 답은 짧게 둔다.
 - 모든 답은 2,400자에서 잘린다. `also:` 줄은 그 뒤에 붙는다.
 
-**6. Edit hook** (`before_edit`, `before_doc_edit`). Claude Code가 Edit을 실행하기 전에, hook이 바뀌는 텍스트를 감싸는 가장 안쪽 symbol을 찾아 호출자 최대 6개와 문서 섹션 최대 3개를 출력한다. 세션당 symbol마다 한 번이다. 문서를 고칠 때는 새 텍스트에 있는 gone path를 나열한다. 알릴 것이 없는 edit에서는 아무것도 출력하지 않는다. 규칙만으로는 막지 못한 실패를 *막는다*. 규칙은 13일 동안 모든 세션에 전달됐지만 만든 사람의 세션 말고는 `find`나 `impact`를 실행한 세션이 없었다([`../history.md`](../../history.md)). 이 메모는 에이전트가 행동하는 바로 그 순간에 호출자를 눈앞에 보여 준다. plugin의 `creator`, `grill`, `reconstruction` skill도 이것을 호출하지만, 그 skill 없이도 동작한다.
+**6. Edit hook** (`before_edit`, `before_doc_edit`). Claude Code가 Edit을 실행하기 전에, hook이 바뀌는 텍스트를 감싸는 가장 안쪽 symbol을 찾아 호출자 최대 6개와 문서 섹션 최대 3개를 출력한다. 세션당 symbol마다 한 번이다. 문서를 고칠 때는 새 텍스트에 있는 gone path를 나열한다. 알릴 것이 없는 edit에서는 아무것도 출력하지 않는다. Edit이 아니라 shell 명령(스크립트, `sed -i`)으로 코드 파일을 고치면 명령이 끝난 뒤에 같은 메모를 띄운다(`changed_on_disk`). index가 읽은 뒤에 바뀐 파일에서 마지막 커밋과 다른 줄을 보며, 한 번에 메모 6개까지다. git이 있어야 하고, 같은 명령 안에서 커밋까지 한 변경은 보지 못한다. 규칙만으로는 막지 못한 실패를 *막는다*. 규칙은 13일 동안 모든 세션에 전달됐지만 만든 사람의 세션 말고는 `find`나 `impact`를 실행한 세션이 없었다([`../history.md`](../../history.md)). 이 메모는 에이전트가 행동하는 바로 그 순간에 호출자를 눈앞에 보여 준다. plugin의 `creator`, `grill`, `reconstruction` skill도 이것을 호출하지만, 그 skill 없이도 동작한다.
 
 ## 5. 설계 과정
 

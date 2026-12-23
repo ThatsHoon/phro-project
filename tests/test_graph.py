@@ -125,6 +125,41 @@ def test_a_constant_has_users_documents_and_an_edit_note():
     assert "pkg/limits.py::MAX_CART is used in 2 places" in out, out
 
 
+def test_constants_set_together_are_each_found_and_told():
+    root, env = checkout()
+    (root / "pkg/limits.py").write_text("MAX_CART, MIN_CART = 5, 1\n[ROW_LIMIT, *REST_ROWS] = 1, 2, 3\n", encoding="utf-8")
+    (root / "pkg/uses.py").write_text("from pkg.limits import MAX_CART, MIN_CART, ROW_LIMIT, REST_ROWS\n\n\ndef full(n):\n    return n > MAX_CART\n\n\n"
+                                      "def bare(n):\n    return n < MIN_CART\n\n\ndef rows():\n    return ROW_LIMIT, REST_ROWS\n", encoding="utf-8")
+    for name, user in (("MAX_CART", "uses.py:5  full"), ("MIN_CART", "uses.py:9  bare"), ("ROW_LIMIT", "rows"), ("REST_ROWS", "rows")):
+        code, out = run(root, env, "impact", name)
+        assert code == 0 and user in out, (name, out)
+    said = hook(root, env, json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "c", "cwd": str(root),
+                                       "tool_input": {"file_path": str(root / "pkg/limits.py"), "old_string": "= 5, 1"}}))[1]
+    assert "::MAX_CART is used" in said and "::MIN_CART is used" in said, said
+
+
+def committed(root):
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def test_a_change_made_by_a_command_is_told_like_an_edit():
+    root, env = copied()
+    committed(root)
+    bash = lambda command, session="s1": searched(root, env, ("Bash", {"command": command}, {"stdout": ""}), session=session)
+    assert bash("python fix.py") == "", "nothing changed"
+    core, rules = root / "pkg/core.py", root / "a/crash_rules.py"
+    core.write_text(core.read_text(encoding="utf-8").replace("x * 2", "x * 3"), encoding="utf-8")
+    rules.write_text(RULES.replace("speed > 3 ", "speed > 4 "), encoding="utf-8")
+    assert bash("ls pkg") == "", "a command that writes nothing is not checked"
+    said = bash("python fix.py")
+    assert "pkg/core.py::price is used in" in said and "pkg/api.py:5  checkout" in said and "Cart.total is used" not in said, said
+    assert "b/crash_rules.py" in said and "c/crash_rules.py" not in said, said
+    assert bash("python fix.py") == "", "told once a session"
+    run(root, env, "index")
+    assert bash("python fix.py", "s2") == "", "a change the index already holds was made before"
+
+
 def test_a_variable_of_a_known_class_is_a_stated_caller():
     root, env = checkout()
     (root / "pkg/known.py").write_text("from pkg.core import Cart\n\n\ndef made():\n    c = Cart()\n    return c.total()\n\n\n"

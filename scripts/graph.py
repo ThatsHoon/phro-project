@@ -10,8 +10,8 @@ the subsystems they and their documents form. One SQLite file per checkout in th
   graph.py hook                     SessionStart: start a refresh, print the standing rule
                                     PreToolUse on Edit: name the callers and documents of the symbol about to change,
                                     or the paths a document edit names that are not on disk, once a session
-                                    PostToolBatch: the copies of a code file just opened, and what a search for one symbol did
-                                    not show (called by read.py hook)
+                                    PostToolBatch: the same after a command changed a code file, the copies of one just
+                                    opened, and what a search for one symbol did not show (called by read.py hook)
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
@@ -52,7 +52,7 @@ READ_ALONE = 200
 RETRY_SECONDS = 86400
 LOCK_STALE = 900
 LOCK_WAIT = 60
-INDEX_VERSION = 4
+INDEX_VERSION = 5
 CONSTANT = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,}")
 SCRIPT_LANGS = {"javascript", "typescript", "tsx", "kotlin"}
 FAMILY = {"typescript": "javascript", "tsx": "javascript", "kotlin": "java"}
@@ -91,6 +91,11 @@ COPY_GROUPS = 3
 DIFF_LINES = 30
 DIFF_WIDTH = 160
 COMPARES = re.compile(r"\b(?:diff|cmp|comm|md5sum|sha\d+sum|hash-object|Compare-Object|Get-FileHash)\b")
+WRITES = re.compile(r">|\b(?:python3?|py|node|npx|ruby|perl|sed\s+-\w*i|tee|patch|git\s+apply|mv|cp|Set-Content|Add-Content|Out-File|"
+                    r"Copy-Item|Move-Item|WriteAll\w+)\b", re.I)
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+DIFF_SECONDS = 3
+CHANGED_TOLD = 6
 RUNS_FIND = re.compile(r"\bgraph\.py[\"']?\s+find\b")
 FOUND_FILE = re.compile(r"^(\S.*?):\d+ ", re.M)
 OPENS = re.compile(r"\b(?:cat|sed\s+-n|head|tail|Get-Content)\b")
@@ -298,6 +303,13 @@ def py_extract(src: str, path: str):
             return node.attr, node.value.id if isinstance(node.value, ast.Name) else "?"
         return None, None
 
+    def bound_names(node):
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return [n for e in node.elts for n in bound_names(e)]
+        if isinstance(node, ast.Starred):
+            return bound_names(node.value)
+        return [node.id] if isinstance(node, ast.Name) else []
+
     def typed(scope, outer):
         """The variables of `scope`, a function or the module, whose class its text states: an annotated parameter, or a
         name bound once, to a call of a capitalized name. `outer` holds the enclosing scope's."""
@@ -347,12 +359,13 @@ def py_extract(src: str, path: str):
                     imports.append((a.asname or a.name, module, a.name))
             else:
                 if isinstance(child, (ast.Assign, ast.AnnAssign)) and isinstance(node, (ast.Module, ast.ClassDef)):
-                    for t in child.targets if isinstance(child, ast.Assign) else [child.target]:
-                        qual = ".".join(quals + [t.id]) if isinstance(t, ast.Name) and CONSTANT.fullmatch(t.id) else ""
-                        if qual and qual not in constants:
+                    targets = child.targets if isinstance(child, ast.Assign) else [child.target]
+                    for name in (n for t in targets for n in bound_names(t) if CONSTANT.fullmatch(n)):
+                        qual = ".".join(quals + [name])
+                        if qual not in constants:
                             constants.add(qual)
                             end = getattr(child, "end_lineno", child.lineno)
-                            defs.append(dict(kind="constant", name=t.id, qual=qual, line=child.lineno, end=end, doc="",
+                            defs.append(dict(kind="constant", name=name, qual=qual, line=child.lineno, end=end, doc="",
                                              body=body_words(lines, child.lineno, end)))
                 if isinstance(child, ast.Call):
                     name, recv = target(child.func)
@@ -1834,21 +1847,37 @@ def before_edit(root, event):
         return
     first = src.count("\n", 0, at) + 1
     last = first + old.count("\n")
-    hit = [r for r in spans(root, db, rel) if r[1] <= last and r[2] >= first]
-    inner = [r for r in hit if not any(o is not r and r[1] <= o[1] and o[2] <= r[2] for o in hit)]
-    session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+    session = str(event.get("session_id") or "")
+    out = [x for note in change_notes(root, db, rel, [(first, last, old)], session, "this edit") for x in note]
+    db.commit()
+    say(out)
+
+
+def change_notes(root, db, rel, changes, session, what):
+    """One note, a list of lines, for the copies of `rel` that still hold a changed text and one for each symbol a change
+    falls in that code uses or documents name, each once a session. `changes` holds (first line, last line, old text)."""
+    inner, held = {}, []
+    all_spans = spans(root, db, rel)
+    for first, last, old in changes:
+        hit = [r for r in all_spans if r[1] <= last and r[2] >= first]
+        own = [r for r in hit if not any(r[1] <= o[1] and o[2] <= r[2] and r[1:] != o[1:] for o in hit)]
+        inner.update(dict.fromkeys(r[0] for r in own))
+        if old.strip():
+            held.append((old, own[0][0] if own else ""))
+    now, notes, same, place = int(time.time()), [], [], ""
     db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
-    same = []
-    for p, how in copies(root, db, rel):
+    for p, how in copies(root, db, rel) if held else []:
         with contextlib.suppress(OSError):
-            if Path(p).suffix == Path(rel).suffix and old in (Path(root) / p).read_text(
-                    encoding="utf-8", errors="replace").replace("\r\n", "\n"):
-                same.append((p, how))
-    if same and db.execute("insert or ignore into told values(?,?,?)",
-                           (session, f"copy:{rel}::{inner[0][0] if inner else ''}", now)).rowcount:
-        out += [f"Code graph: the text this edit changes in {rel} is also in its copies; change them too if it should hold there:",
-                *copy_lines(same)]
-    for qual, _, _ in inner:
+            if Path(p).suffix == Path(rel).suffix:
+                text = (Path(root) / p).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+                at = next((q for old, q in held if old in text), None)
+                if at is not None:
+                    place = place if same else at
+                    same.append((p, how))
+    if same and db.execute("insert or ignore into told values(?,?,?)", (session, f"copy:{rel}::{place}", now)).rowcount:
+        notes.append([f"Code graph: the text {what} changes in {rel} is also in its copies; change them too if it should hold there:",
+                      *copy_lines(same)])
+    for qual in inner:
         found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class','constant')",
                            (rel, qual)).fetchone()
         if not found:
@@ -1864,22 +1893,46 @@ def before_edit(root, event):
         if not (callers or docs) or db.execute("insert or ignore into told values(?,?,?)",
                                                (session, f"{rel}::{qual}", now)).rowcount == 0:
             continue
-        if callers:
-            out.append(f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after this edit:")
-        else:
-            out.append(f"Code graph: documents name {rel}::{qual}; check they still hold after this edit:")
-        out += [f"  {f}:{line}  {q or '<module>'}" + ("" if conf == "EXTRACTED" else "  (INFERRED: name match only)")
-                for f, line, q, conf in callers[:EDIT_CALLERS]]
+        note = [f"Code graph: {rel}::{qual} is used in {len(callers)} places; check they still hold after {what}:" if callers
+                else f"Code graph: documents name {rel}::{qual}; check they still hold after {what}:"]
+        note += [f"  {f}:{line}  {q or '<module>'}" + ("" if conf == "EXTRACTED" else "  (INFERRED: name match only)")
+                 for f, line, q, conf in callers[:EDIT_CALLERS]]
         if len(callers) > EDIT_CALLERS:
-            out.append(f"  (+{len(callers) - EDIT_CALLERS} more: `impact {rel}::{qual}`)")
-        out += [f"  {f}:{line}  {heading(q) or '(top)'} (document)" for f, line, q in docs]
-    db.commit()
-    say(out)
+            note.append(f"  (+{len(callers) - EDIT_CALLERS} more: `impact {rel}::{qual}`)")
+        notes.append(note + [f"  {f}:{line}  {heading(q) or '(top)'} (document)" for f, line, q in docs])
+    return notes
+
+
+def changed_on_disk(root, db):
+    """{code file: [(first line, last line, old text)]} of the lines that differ from the last commit, in the files that
+    changed since the index read them. Empty where git cannot say."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
+                            "--relative", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=M", "HEAD", "--",
+                            *("*" + e for e in CODE)], capture_output=True, timeout=DIFF_SECONDS, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    known = {p: (m, s) for p, m, s in db.execute("select path, mtime, size from files where kind='code' and mtime>0")}
+    out, rel = {}, None
+    lines = iter(r.stdout.decode("utf-8", "replace").split("\n"))
+    for line in lines:
+        if line.startswith("+++ b/"):
+            rel = line[6:].rstrip("\t\r")
+            with contextlib.suppress(OSError):
+                st = os.stat(Path(root) / rel)
+                if known.get(rel, (st.st_mtime_ns, st.st_size)) != (st.st_mtime_ns, st.st_size):
+                    out[rel] = []
+        elif m := HUNK.match(line):
+            gone, first, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
+            body = [next(lines, "") for _ in range(gone + new)]
+            if rel in out:
+                out[rel].append((first, first + max(new, 1) - 1, "\n".join(x[1:].rstrip("\r") for x in body[:gone])))
+    return out
 
 
 def after_batch(raw):
-    """What the reads and searches of a finished tool batch left out: the copies of a code file just opened, compared or
-    found; for a function, class or method only one place defines, the definition and callers in files the search's result does not name. Each name is told once a session; a failure
+    """What a finished tool batch left out: the copies of a code file just opened, compared or found; for a file a command
+    changed, what an edit of it would have been told; for a function, class or method only one place defines, the definition and callers in files the search's result does not name. Each name is told once a session; a failure
     ends silently, as in `hook`."""
     try:
         event = json.loads(raw.decode("utf-8", "replace"))
@@ -1900,12 +1953,19 @@ def after_batch(raw):
             asked += [(name, seen) for p in patterns for name in SEARCH_NAME.findall(p) if CODE_SHAPED.search(name)]
         shell = [c for c in event.get("tool_calls") or [] if c.get("tool_name") in ("Bash", "PowerShell")
                  and re.search(f"{COMPARES.pattern}|{RUNS_FIND.pattern}", str((c.get("tool_input") or {}).get("command") or ""))]
-        db = connect(root, create=False, wait=HOOK_WAIT) if asked or opened_now or shell else None
+        wrote = any(c.get("tool_name") in ("Bash", "PowerShell")
+                    and WRITES.search(str((c.get("tool_input") or {}).get("command") or "")) for c in event.get("tool_calls") or [])
+        db = connect(root, create=False, wait=HOOK_WAIT) if asked or opened_now or shell or wrote else None
         if db is None:
             return
         for call in shell:
             opened_now += compared_code(db, call)
         session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+        notes = [n for rel, changes in (changed_on_disk(root, db) if wrote else {}).items()
+                 for n in change_notes(root, db, rel, changes, session, "this command")]
+        out += [x for note in notes[:CHANGED_TOLD] for x in note]
+        if len(notes) > CHANGED_TOLD:
+            out.append(f"Code graph: {len(notes) - CHANGED_TOLD} more changed symbols are used elsewhere; `impact <path>::<name>` lists where.")
         groups = 0
         for file in dict.fromkeys(opened_now):
             if groups == COPY_GROUPS:
