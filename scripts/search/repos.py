@@ -1,7 +1,8 @@
 r"""Find the GitHub repositories of a field and save one digest per repository, for scan mode.
 
 Usage:
-  repos.py discover <topic_dir> --plan <file> [--max N]
+  repos.py discover <topic_dir> --plan <file>
+  repos.py rank <topic_dir>
   repos.py digest <topic_dir> (<owner/name> ... | --list <file>) [--refresh]
   repos.py deps <topic_dir> [--min N] [--top K]
 
@@ -11,10 +12,17 @@ discover reads a plan (JSON):
 Every field is a list of strings; at least one search is needed. Each query is a repository search (sorted by
 stars) and also a search for repositories created in the last 12 months (the rising set); a topic is a topic
 search; an awesome list's README gives the github.com repositories it links; a code query is GitHub code search
-(it needs a token), and the repositories of its hits are kept. Forks are left out. Candidates are merged by name,
-then the 20 percent most starred rising ones are kept and the rest fill up to --max (default 300) by stars. It writes
-<topic_dir>/scan/candidates.tsv: repo, stars, created, pushed, rising (yes or no), hits (how many searches found it),
-found (which), license, archived, description; sorted by stars.
+(it needs a token), and the repositories of its hits are kept. Forks and repositories with no star are left out, and
+the rest are merged by name, with no other cut. It writes <topic_dir>/scan/candidates.tsv: repo, stars, created, pushed, rising (yes or no), hits (how many searches found it),
+found (which), license, archived, description; sorted by stars. Beside it, screen.tsv holds only
+the name and the description of each, one line per candidate and no header, for the readers who judge relevance without
+seeing stars. An earlier discover's relevant-*.txt and ranked.tsv are removed, since they judged another list.
+
+rank reads the readers' replies, scan/relevant-<k>.txt: a line `Lines: <first>-<last>` naming the part of screen.tsv
+that was read, then the relevant repositories, one owner/name per line. It stops when a line of screen.tsv was read by
+nobody or a name is not in it. The relevant ones are scored by the sum of two values from 0 to 100, the largest among
+them being 100: the logarithm of the stars, and the BM25 match of name and description with the plan's queries. It writes
+scan/ranked.tsv: score, star_score, match_score, then the columns of candidates.tsv; best first.
 
 digest saves, per repository, <topic_dir>/sources/repos/<owner>--<name>.md: the facts (description, stars,
 forks, open issues and pull requests, license, created and pushed dates, topics, latest release, commit), the
@@ -40,7 +48,8 @@ list name is checked against the egress term list first.
 Output, tab-separated:
   SEARCH\t<kind>\t<query>\t<n repositories>        (or FAIL\t<kind>\t<query>\t<reason>)
   SKIP\t<kind>\t<query>\t<reason>
-  CANDIDATES\t<n>\t<rising n>\t<path>
+  CANDIDATES\t<n>\t<rising n>\t<path>\t<n> without a star left out
+  RANKED\t<relevant n>\tof <n>\t<path>     (rank)
   OK\t<owner/name>\t<file>\t<stars>[\treused]
   FAIL\t<owner/name>\t<reason>
   DIGESTS\t<ok n>\t<failed n>
@@ -48,7 +57,7 @@ Output, tab-separated:
   CANDIDATES\t<n>\t<added> added\t<path>     (deps)
 Exit 0 when something was written, 1 when nothing was, 2 on bad input or an egress hit.
 """
-import argparse, base64, datetime, json, os, re, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import argparse, base64, collections, datetime, json, math, os, re, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 VERSION = "0.8.0"
@@ -59,6 +68,7 @@ README_CAP = 60_000
 MANIFEST_CAP = 8_000
 TREE_CAP = 300
 RISING_DAYS = 365
+MIN_STARS = 1
 GUIDES, GUIDE_CAP, GUIDES_CAP = 8, 12_000, 40_000
 GAP = {"core": 0.2, "search": 2.1, "code": 6.5, "graphql": 0.5}
 GAP_KEYLESS = {"search": 6.5}
@@ -269,7 +279,7 @@ def load_plan(path):
     return out
 
 
-def discover(topic, plan, cap, today=None):
+def discover(topic, plan, today=None):
     today = today or datetime.date.today()
     since = (today - datetime.timedelta(days=RISING_DAYS)).isoformat()
     found, wrote = {}, False
@@ -317,12 +327,10 @@ def discover(topic, plan, cap, today=None):
         cur = found.get(n.lower())
         if cur and how not in cur["found"]:
             cur["found"].append(how)
-    rows = [r for r in found.values() if r["found"]]
-    for r in rows:
+    named = [r for r in found.values() if r["found"]]
+    keep = [r for r in named if r["stars"] >= MIN_STARS]
+    for r in keep:
         r["rising"] = r["created"] != "-" and r["created"] >= since
-    rows.sort(key=lambda r: (-r["stars"], r["repo"].lower()))
-    slice_ = [r for r in rows if r["rising"]][:max(1, cap // 5)]
-    keep = slice_ + [r for r in rows if r not in slice_][:cap - len(slice_)]
     keep.sort(key=lambda r: (-r["stars"], r["repo"].lower()))
     out = topic / "scan" / "candidates.tsv"
     if keep:
@@ -333,9 +341,70 @@ def discover(topic, plan, cap, today=None):
             vals = {**r, "rising": "yes" if r["rising"] else "no", "hits": len(r["found"]), "found": "; ".join(r["found"])}
             lines.append("\t".join(clean(vals[c], 300) or "-" for c in cols))
         out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
+        (out.parent / "screen.tsv").write_text("".join(f"{r['repo']}\t{r['description'] or '-'}\n" for r in keep), encoding="utf-8", newline="")
+        for old in [*out.parent.glob("relevant-*.txt"), out.parent / "ranked.tsv"]:
+            old.unlink(missing_ok=True)
         wrote = True
-    print(f"CANDIDATES\t{len(keep)}\t{sum(r['rising'] for r in keep)}\t{out if keep else '-'}")
+    print(f"CANDIDATES\t{len(keep)}\t{sum(r['rising'] for r in keep)}\t{out if keep else '-'}\t{len(named) - len(keep)} without a star left out")
     return wrote
+
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+|[가-힣]+|[\u4e00-\u9fff\u3040-\u30ff]{2}", re.sub("[-_]", " ", text.lower()))
+
+
+def match(docs, queries):
+    """BM25 of each text against the words of the queries, a word weighing more the more queries hold it."""
+    docs = [collections.Counter(tokens(d)) for d in docs]
+    wanted = collections.Counter(w for q in queries for w in set(tokens(q)))
+    held = collections.Counter(w for d in docs for w in d)
+    mean = sum(sum(d.values()) for d in docs) / len(docs) or 1
+    top = max(wanted.values(), default=1)
+    return [sum(wanted[w] / top * math.log(1 + (len(docs) - held[w] + 0.5) / (held[w] + 0.5)) * d[w] * 2.2
+                / (d[w] + 1.2 * (0.25 + 0.75 * sum(d.values()) / mean)) for w in wanted if w in d) for d in docs]
+
+
+def rank(topic):
+    scan = topic / "scan"
+    try:
+        screen = [line.split("\t") for line in (scan / "screen.tsv").read_text(encoding="utf-8").splitlines()]
+        queries = json.loads((scan / "plan.json").read_text(encoding="utf-8-sig")).get("queries", [])
+        table = [line.split("\t") for line in (scan / "candidates.tsv").read_text(encoding="utf-8").splitlines()[1:]]
+    except (OSError, ValueError) as e:
+        print(f"FAIL\trank\t{clean(e)}")
+        return False
+    place = {row[0].lower(): i for i, row in enumerate(screen)}
+    unread, chosen, unknown = set(range(1, len(screen) + 1)), set(), []
+    for file in sorted(scan.glob("relevant-*.txt")):
+        text = file.read_text(encoding="utf-8-sig")
+        for first, last in re.findall(r"(?m)^\W*Lines:\W*(\d+)\s*[-\u2013]\s*(\d+)", text):
+            unread -= set(range(int(first), int(last) + 1))
+        for name in REPO.findall(text):
+            if name.lower() in place:
+                chosen.add(name.lower())
+            else:
+                unknown.append(f"{file.name}: {name}")
+    if unread:
+        print(f"FAIL\trank\t{len(unread)} lines of screen.tsv read by nobody, from line {min(unread)} to {max(unread)}: have them read, with a `Lines: <first>-<last>` line in the reply")
+        return False
+    if unknown:
+        print(f"FAIL\trank\tnot in screen.tsv: {clean('; '.join(unknown), 300)}")
+        return False
+    if not chosen:
+        print(f"RANKED\t0\tof {len(screen)}\t-")
+        return False
+    matched = match([" ".join(row) for row in screen], queries)
+    rows = [row for row in table if row[0].lower() in chosen]
+    stars = [math.log1p(int(row[1])) for row in rows]
+    words = [matched[place[row[0].lower()]] for row in rows]
+    scored = [(100 * s / max(stars), 100 * w / (max(words) or 1), row) for s, w, row in zip(stars, words, rows)]
+    scored.sort(key=lambda x: (-(x[0] + x[1]), x[2][0].lower()))
+    lines = ["\t".join(("score", "star_score", "match_score") + CAND_COLS)]
+    lines += ["\t".join([f"{s + w:.0f}", f"{s:.0f}", f"{w:.0f}", *row]) for s, w, row in scored]
+    out = scan / "ranked.tsv"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
+    print(f"RANKED\t{len(rows)}\tof {len(screen)}\t{out}")
+    return True
 
 
 def plan_words(topic):
@@ -674,7 +743,8 @@ def main(argv=None):
     d = sub.add_parser("discover", help="find candidate repositories from a plan and write scan/candidates.tsv")
     d.add_argument("topic", help="topic folder")
     d.add_argument("--plan", required=True, help="plan JSON: queries, topics, awesome, code")
-    d.add_argument("--max", type=int, default=300, help="most candidates kept (default 300)")
+    k = sub.add_parser("rank", help="score the candidates the readers found relevant and write scan/ranked.tsv")
+    k.add_argument("topic", help="topic folder")
     g = sub.add_parser("digest", help="save one digest per repository under sources/repos/")
     g.add_argument("topic", help="topic folder")
     g.add_argument("repos", nargs="*", help="owner/name")
@@ -686,6 +756,8 @@ def main(argv=None):
     e.add_argument("--top", type=int, default=30, help="most dependencies looked up (default 30)")
     a = p.parse_args(argv)
     topic = Path(a.topic).expanduser()
+    if a.cmd == "rank":
+        return 0 if rank(topic) else 1
     try:
         terms = egress_terms()
     except Exception as e:
@@ -704,7 +776,7 @@ def main(argv=None):
             if hit:
                 print(f"FAIL\t{clean(text, 80)}\tegress: '{hit[0]}' is listed in {hit[1]}; use a generic problem statement")
                 return 2
-        return 0 if discover(topic, plan, max(1, a.max)) else 1
+        return 0 if discover(topic, plan) else 1
     names = list(a.repos)
     if a.list:
         try:
