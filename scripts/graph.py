@@ -8,7 +8,6 @@ the subsystems they and their documents form. One SQLite file per checkout in th
   graph.py status [DIR]             what the index holds
   graph.py setup                    the venv with tree-sitter, for languages other than Python
   graph.py hook                     SessionStart: start a refresh, print the standing rule
-                                    SubagentStart: the same rule for an agent with a shell, once the index holds code
                                     PreToolUse on Edit: name the callers and documents of the symbol about to change,
                                     or the paths a document edit names that are not on disk, once a session
                                     PostToolBatch: the copies of a code file just opened, and what a search for one symbol did
@@ -1970,21 +1969,6 @@ def before_doc_edit(root, db, rel, tool, session):
              + ", ".join(f"`{g}`" for g in gone[:8]) + ". Fix them, or say in the text that they are planned."])
 
 
-def for_subagent(root, event):
-    """A subagent that can run a shell gets the rule too, once the index holds code or documents: no refresh, the
-    session's own runs."""
-    sys.path.append(str(HERE))
-    import agents
-    if not agents.has_shell(event.get("agent_type"), event.get("cwd")):
-        return
-    db = connect(root, create=False)
-    if db is None or not db.execute("select 1 from meta where key='indexed_at'").fetchone() \
-            or not db.execute("select 1 from files limit 1").fetchone():
-        return
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart",
-                                             "additionalContext": RULE.format(script=Path(__file__).resolve().as_posix())}}))
-
-
 def hook():
     """A hook must never break a session, so every failure ends silently."""
     try:
@@ -1997,8 +1981,6 @@ def hook():
             return
         if event.get("hook_event_name") == "PreToolUse":
             return before_edit(root, event)
-        if event.get("hook_event_name") == "SubagentStart":
-            return for_subagent(root, event)
         flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -12,7 +12,6 @@ BUILT_IN = {"Explore": {"Bash", "Read", "Grep", "Glob", "WebFetch", "WebSearch"}
             "claude-code-guide": {"Read", "Grep", "Glob", "WebFetch", "WebSearch"},
             "web-fetch": {"WebFetch"}}
 WRITERS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-SHELLS = {"Bash", "PowerShell"}
 
 
 def config_dir():
@@ -62,8 +61,3 @@ def tools_of(kind, cwd):
 def read_only(kind, cwd):
     tools = tools_of(kind, cwd)
     return tools is not None and not tools & WRITERS
-
-
-def has_shell(kind, cwd):
-    tools = tools_of(kind, cwd)
-    return tools is None or bool(tools & SHELLS)
