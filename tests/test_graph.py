@@ -139,7 +139,7 @@ def test_constants_set_together_are_each_found_and_told():
 
 
 def committed(root):
-    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+    for args in (["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
@@ -156,6 +156,10 @@ def test_a_change_made_by_a_command_is_told_like_an_edit():
     assert "pkg/core.py::price is used in" in said and "pkg/api.py:5  checkout" in said and "Cart.total is used" not in said, said
     assert "b/crash_rules.py" in said and "c/crash_rules.py" not in said, said
     assert bash("python fix.py") == "", "told once a session"
+    raw = core.read_bytes()
+    core.write_bytes(raw.replace(b"\r\n", b"\n") if b"\r\n" in raw else raw.replace(b"\n", b"\r\n"))
+    said = bash("python fix.py", "s3")
+    assert "core.py::price is used" in said and "Cart" not in said.split("core.py::price")[0] and "core.py::Cart" not in said, said
     run(root, env, "index")
     assert bash("python fix.py", "s2") == "", "a change the index already holds was made before"
 

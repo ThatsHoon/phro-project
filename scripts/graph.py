@@ -1908,7 +1908,7 @@ def changed_on_disk(root, db):
     changed since the index read them. Empty where git cannot say."""
     try:
         r = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
-                            "--relative", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=M", "HEAD", "--",
+                            "--ignore-cr-at-eol", "--relative", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=M", "HEAD", "--",
                             *("*" + e for e in CODE)], capture_output=True, timeout=DIFF_SECONDS, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return {}
