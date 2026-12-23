@@ -156,7 +156,7 @@ Scope: gortex also edits code; only lookup is comparable.
 | Starts on its own when a file is opened | yes, by hook | model chooses the skill | no |
 | Output size control | yes | no | no |
 
-Scope: the Anthropic skills also write documents; only reading is comparable. The docling column is from its documentation, not from a run.
+Scope: the Anthropic skills also write documents; only reading is comparable. The docling column is from its documentation; its measured text and tables are in [benchmark.md](benchmark.md#against-other-document-tools-2026-12-22).
 
 ## Gaps: common scores at the ceiling
 

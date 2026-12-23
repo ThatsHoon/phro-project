@@ -566,7 +566,7 @@ def _assign_text(grid, owners, boxes, xs, ys, fragments, mdl, breaks, reference_
         for group in groups:
             if not group:
                 continue
-            for seq, para in enumerate(pdf_layout.paragraphs(group, mdl)):
+            for seq, para in enumerate(pdf_layout.paragraphs(group, mdl, width=boxes[key][2] - boxes[key][0])):
                 events[key].append((group[0].box[1], 0, group[0].order, seq, para))
     return consumed, events
 
@@ -656,6 +656,150 @@ def _extend_to_rule_extents(xs, horizontal, tolerance):
         xs.append(right)
 
 
+def _ruled(horizontal, vertical, tolerance):
+    """Whether the rules of a component make a grid: two each way, or one upright inside three or more flat ones whose
+    shared ends are the sides."""
+    if len(horizontal) < 2 or len(vertical) != 1:
+        return len(horizontal) >= 2 and len(vertical) >= 2
+    xs = [vertical[0][0]]
+    _extend_to_rule_extents(xs, horizontal, tolerance)
+    return len(horizontal) >= 3 and len(xs) == 3
+
+
+def _upright_grids(groups, tolerance):
+    """`groups` with each set of three or more lone upright rules of one height closed at both ends, and the boxes of
+    those sets: a table drawn with no flat rule, as where the page cuts one tall row."""
+    lone = defaultdict(list)
+    rest = []
+    for hs, vs in groups:
+        if hs or len(vs) != 1:
+            rest.append((hs, vs))
+            continue
+        x, lo, hi = vs[0]
+        key = next((k for k in lone if abs(k[0] - lo) <= tolerance and abs(k[1] - hi) <= tolerance), (lo, hi))
+        lone[key].append(vs[0])
+    boxes = []
+    for (lo, hi), vs in lone.items():
+        if len(vs) >= 3:
+            vs = sorted((x, lo, hi) for x, *_ in vs)
+            rest.append(([(lo, vs[0][0], vs[-1][0]), (hi, vs[0][0], vs[-1][0])], vs))
+            boxes.append((vs[0][0], lo, vs[-1][0], hi))
+    return rest, boxes
+
+
+def _open_ends(ys, vertical, index, tolerance):
+    """A table the page cuts has sides that run on past its last rule (or start above its first): the row there ends
+    where the outermost sides end, when text lies in it."""
+    margin = max(6.0, 4 * tolerance)
+    left, right = min(vertical), max(vertical)
+    for end, edge in ((1, ys[-1]), (2, ys[0])):
+        reach = left[end]
+        if abs(reach - right[end]) > tolerance or (edge - reach if end == 1 else reach - edge) <= margin:
+            continue
+        box = (left[0], min(edge, reach), right[0], max(edge, reach))
+        if _has_fragment_inside(index, box):
+            ys.append(reach) if end == 1 else ys.insert(0, reach)
+
+
+DASH_ROUNDING = 0.005  # how far the pieces of one dashed rule may differ: a page gives them to three decimals
+DASHED_RULE = 6.0  # a run of dashes this long is a rule of its own
+CELL_GAP = 0.2     # in sizes: a gap this wide with no space drawn in it parts two cells
+SAME_LINE = 1.0    # baselines this close are one row
+
+
+def _apart(a, b, spaced=True):
+    """The gap between two fragments of a line when it is more than the spaces in it, else None. A page that draws its
+    spaces (`spaced`) leaves none of them in a gap."""
+    lo, hi = a.x + a.width, b.x
+    drawn = not spaced or a.text[-1:].isspace() or b.text[:1].isspace()
+    return (lo, hi) if hi - lo >= (1 if drawn else CELL_GAP) * max(a.size, b.size) else None
+
+
+def _pieces(line, spaced):
+    """The parts of a line between its gaps, as (left, right, size)."""
+    out = [[line[0].x, line[0].x + line[0].width, line[0].size]]
+    for a, b in zip(line, line[1:]):
+        if _apart(a, b, spaced):
+            out.append([b.x, 0, b.size])
+        out[-1][1] = b.x + b.width
+    return out
+
+
+def _aligned(above, below):
+    """Whether two lines have the same parts one under another, by their left edges, middles or right edges."""
+    return len(above) == len(below) > 1 and all(
+        min(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[0] + a[1] - b[0] - b[1]) / 2) <= CELL_GAP * max(a[2], b[2])
+        for a, b in zip(above, below))
+
+
+def _baselines(fragments):
+    """The lines of level left-to-right text, top first, each in x order; None when some text runs otherwise."""
+    if any(f.dir_x <= 0 or f.dir_y for f in fragments):
+        return None
+    out = []
+    for f in sorted(fragments, key=lambda f: -f.y):
+        if out and abs(out[-1][0].y - f.y) <= SAME_LINE:
+            out[-1].append(f)
+        else:
+            out.append([f])
+    return [sorted(line, key=lambda f: f.x) for line in out]
+
+
+def _draws_spaces(fragments):
+    """Whether the page writes the spaces between its words as characters: more of them than gaps of a word's width."""
+    lines = _baselines([f for f in fragments if f.dir_x > 0 and not f.dir_y])
+    gaps = sum(1 for line in lines for a, b in zip(line, line[1:])
+               if (g := _apart(a, b)) and g[1] - g[0] < a.size)
+    return sum(f.text.count(" ") for f in fragments) > gaps
+
+
+def _borderless_rules(xs, ys, owners, boxes, fragments, reference_points, spaced):
+    """(horizontal, vertical) rules a table leaves undrawn but its text keeps: between the lines of a merged cell that
+    stand on the baselines of the rows beside it, and, where the page draws its spaces, around lines one under another
+    that fill their cells and whose parts stand in the same columns."""
+    cols, rows = len(xs) - 1, len(ys) - 1
+    rising = list(reversed(ys))
+    text = defaultdict(list)
+    for f in fragments:
+        x, y = reference_points[id(f)]
+        c, r = bisect_right(xs, x) - 1, rows - 1 - (bisect_right(rising, y) - 1)
+        if 0 <= c < cols and 0 <= r < rows and owners[r * cols + c] in boxes:
+            text[owners[r * cols + c]].append(f)
+    lines = {key: got for key, frags in text.items() if (got := _baselines(frags))}
+    spans = {key: (ys.index(boxes[key][3]), ys.index(boxes[key][1])) for key in lines}
+    level = defaultdict(list)
+    for key, got in lines.items():
+        if len(got) == 1 and spans[key][1] - spans[key][0] == 1:
+            level[spans[key][0]].append(got[0][0].y)
+    across, stacks = [], defaultdict(list)
+    for key, got in lines.items():
+        top, bottom = spans[key]
+        left, low, right, high = boxes[key]
+        if len(got) == bottom - top > 1 and all(
+                any(abs(line[0].y - y) <= SAME_LINE for y in level[r]) for r, line in enumerate(got, top)):
+            inner = ys[top + 1:bottom]
+            across += [(y, left, right) for y in inner]
+        else:
+            inner = [(a[0].y + b[0].y + b[0].size) / 2 for a, b in zip(got, got[1:])]
+        edges = [high, *inner, low]
+        stacks[left, right] += [(edges[n], edges[n + 1], _pieces(line, spaced), key) for n, line in enumerate(got)]
+    down = []
+    for (left, right), stack in stacks.items():
+        run = []
+        for item in sorted(stack, key=lambda item: -item[0]) + [None]:
+            if item and run and run[-1][1] == item[0] and _aligned(run[-1][2], item[2]):
+                run.append(item)
+                continue
+            taken = Counter(key for *_, key in run)
+            run = [got for got in run if taken[got[3]] == len(lines[got[3]])]
+            if len(run) > 1:
+                across += [(low, left, right) for _, low, *_ in run[:-1]]
+                down += [((max(p[n][1] for _, _, p, _ in run) + min(p[n + 1][0] for _, _, p, _ in run)) / 2, run[-1][1], run[0][0])
+                         for n in range(len(run[0][2]) - 1)]
+            run = [item] if item else []
+    return across, down
+
+
 def _inside(inner, outer):
     return (outer[0] <= inner[0] and outer[1] <= inner[1]
             and inner[2] <= outer[2] and inner[3] <= outer[3])
@@ -722,8 +866,8 @@ def _short_dash_runs(segments, tolerance):
         for lo, hi in sorted(parts):
             next_gap = lo - run[-1][1] if run else None
             equal = (run and 0 < next_gap <= tolerance
-                     and isclose(hi - lo, run[0][1] - run[0][0], abs_tol=1e-7)
-                     and (gap is None or isclose(next_gap, gap, abs_tol=1e-7)))
+                     and isclose(hi - lo, run[0][1] - run[0][0], abs_tol=DASH_ROUNDING)
+                     and (gap is None or isclose(next_gap, gap, abs_tol=DASH_ROUNDING)))
             if not equal:
                 if len(run) >= 3:
                     result[axis][coord].append((run[0][0], run[-1][1]))
@@ -734,31 +878,6 @@ def _short_dash_runs(segments, tolerance):
         if len(run) >= 3:
             result[axis][coord].append((run[0][0], run[-1][1]))
     return result
-
-
-def _supplement_rules(horizontal, vertical, xs, ys, dash_runs):
-    """Dashes only extend the axes and spans the grid already has; they make no new axis,
-    component or border."""
-    hs, vs = list(horizontal), list(vertical)
-    for y in ys[1:-1]:
-        for lo, hi in dash_runs["h"].get(y, ()):
-            if xs[0] <= lo < hi <= xs[-1]:
-                hs.append((y, lo, hi))
-    for x in xs[1:-1]:
-        for lo, hi in dash_runs["v"].get(x, ()):
-            if ys[-1] <= lo < hi <= ys[0]:
-                vs.append((x, lo, hi))
-
-    def union_overlaps(rules):
-        result = []
-        for coord, lo, hi in sorted(rules):
-            if result and result[-1][0] == coord and lo <= result[-1][2]:
-                result[-1] = (coord, result[-1][1], max(hi, result[-1][2]))
-            else:
-                result.append((coord, lo, hi))
-        return result
-
-    return union_overlaps(hs), union_overlaps(vs)
 
 
 # ---- the closed inner grid a shared rule joins to a bigger one (dochan connected_tables.py)
@@ -858,7 +977,7 @@ def _closed(hs, vs, box, tolerance):
 
 
 def _split_connected(horizontal, vertical, tolerance, fragment_index, cut, split_budget,
-                     dash_runs, max_cells):
+                     max_cells):
     """One closed inner grid hung on a single shared rule is split from its parent. An
     ambiguous candidate or an exhausted budget returns the input unchanged; the rules given are
     never changed."""
@@ -956,12 +1075,11 @@ def _split_connected(horizontal, vertical, tolerance, fragment_index, cut, split
                 continue
             cx, cy = axes(hs, vs)
             child_cells = (len(cx) - 1) * (len(cy) - 1)
-            grid_hs, grid_vs = _supplement_rules(hs, vs, cx, cy, dash_runs)
             if child_cells > cell_limit:
                 return unchanged   # the cell caps count what they drop, in `tables`
-            if not split_budget.spend(_grid_cost(grid_hs, grid_vs, cx, cy) + len(fragments)):
+            if not split_budget.spend(_grid_cost(hs, vs, cx, cy) + len(fragments)):
                 return exhausted()
-            _, owners, child_boxes = _make_grid(grid_hs, grid_vs, cx, cy, tolerance)
+            _, owners, child_boxes = _make_grid(hs, vs, cx, cy, tolerance)
             filled = set()
             ascending_y = list(reversed(cy))
             for fragment in fragments:
@@ -980,12 +1098,11 @@ def _split_connected(horizontal, vertical, tolerance, fragment_index, cut, split
                 continue
             px, py = axes(parent_h, parent_v)
             cells = (len(px) - 1) * (len(py) - 1)
-            grid_ph, grid_pv = _supplement_rules(parent_h, parent_v, px, py, dash_runs)
             if cells + child_cells > cell_limit:
                 return unchanged
-            if not split_budget.spend(_grid_cost(grid_ph, grid_pv, px, py)):
+            if not split_budget.spend(_grid_cost(parent_h, parent_v, px, py)):
                 return exhausted()
-            _, _, boxes = _make_grid(grid_ph, grid_pv, px, py, tolerance)
+            _, _, boxes = _make_grid(parent_h, parent_v, px, py, tolerance)
             containers = [outer for outer in boxes.values() if _inside(box, outer)]
             if len(containers) != 1:
                 continue
@@ -1022,7 +1139,7 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
     is a nested table in that cell's blocks. Text goes by fragment to the cell holding its
     reference point, through pdf_layout.lines and paragraphs, with `model` (default `load_model()`)
     for Korean joins. `short` (PathCollector.short_segments) supplements a rule drawn in dashes.
-    A grid under 2 rows or 2 columns is no table. Fragment.order must be unique on the page.
+    A grid under 2 columns, or of one row with under 3 texts, is no table. Fragment.order must be unique on the page.
 
     Every cap that drops content adds 1 to cut["cells"] per event: the page and document cell
     caps and the component, nesting, rule-check and split-check caps, and limits.TABLE_NODES
@@ -1037,25 +1154,29 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
             horizontal.append(((s.y0 + s.y1) / 2, s.x0, s.x1))
         elif abs(s.x1 - s.x0) <= tol:
             vertical.append(((s.x0 + s.x1) / 2, s.y0, s.y1))
+    dash_runs = _short_dash_runs(short, tol)
+    for rules, runs in ((horizontal, dash_runs["h"]), (vertical, dash_runs["v"])):
+        rules += [(at, lo, hi) for at, spans in runs.items() for lo, hi in spans if hi - lo >= DASHED_RULE]
     horizontal = _snap_runs(horizontal, tol)
     vertical = _snap_runs(vertical, tol)
     grouped = _components(horizontal, vertical, tol)
     if grouped is None:
         _count(cut)
         return []
-    if not grouped or not any(len(hs) >= 2 and len(vs) >= 2 for hs, vs in grouped):
+    grouped, upright = _upright_grids(grouped, tol)
+    if not any(_ruled(hs, vs, tol) for hs, vs in grouped):
         return []
     fragments = [f for f in fragments if f.text and not f.hidden]
-    dash_runs = _short_dash_runs(short, tol)
     index = _fragment_index(fragments)
     line_cache = {}
     gap = pdf_layout.word_gap(fragments)
     reference_points = {id(frag): point for point, frag in index[0]}
+    spaced = _draws_spaces(fragments)
     separated = []
     component_boxes = {}
     split_budget = _SplitBudget()
     for i, (hs, vs) in enumerate(grouped):
-        if len(hs) >= 2 and len(vs) >= 2:
+        if _ruled(hs, vs, tol):
             xs = sorted(set(v[0] for v in vs))
             _extend_to_rule_extents(xs, hs, tol)
             component_boxes[i] = (xs[0], min(h[0] for h in hs), xs[-1], max(h[0] for h in hs))
@@ -1064,7 +1185,7 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
                     and i in component_boxes and not any(
                         _inside(component_boxes[i], box)
                         for j, box in component_boxes.items() if i != j))
-        split = (_split_connected(hs, vs, tol, index, cut, split_budget, dash_runs,
+        split = (_split_connected(hs, vs, tol, index, cut, split_budget,
                                   budget.remaining if budget is not None else MAX_PAGE_CELLS)
                  if eligible else [(hs, vs)])
         separated.extend(split)
@@ -1072,7 +1193,7 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
         # all components of the page together, so a parent is not kept without its child
         needed = 0
         for hs, vs in separated:
-            if len(hs) < 2 or len(vs) < 2:
+            if not _ruled(hs, vs, tol):
                 continue
             xs = sorted(set(v[0] for v in vs))
             _extend_to_rule_extents(xs, hs, tol)
@@ -1082,10 +1203,11 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
             separated = grouped
     components = []
     for hs, vs in separated:
-        if len(hs) < 2 or len(vs) < 2:
+        if not _ruled(hs, vs, tol):
             continue
         xs, ys = sorted(set(v[0] for v in vs)), sorted(set(h[0] for h in hs), reverse=True)
         _extend_to_rule_extents(xs, hs, tol)
+        _open_ends(ys, vs, index, tol)
         bbox = (xs[0], ys[-1], xs[-1], ys[0])
         if bbox[2] - bbox[0] >= 8 and bbox[3] - bbox[1] >= 8:
             if len(xs) >= 4:   # the numeric rule needs three columns
@@ -1131,8 +1253,18 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
                                    or budget.nodes - reserved_nodes < 1):
             _count(cut)
             continue
-        grid_hs, grid_vs = (_supplement_rules(hs, vs, xs, ys, dash_runs) if has_text else (hs, vs))
-        grid, owners, cell_boxes = _make_grid(grid_hs, grid_vs, xs, ys, tol)
+        grid, owners, cell_boxes = _make_grid(hs, vs, xs, ys, tol)
+        if has_text and cells > 1:
+            within = [box for box, *_ in components[examined:] if _inside(box, bbox)]
+            plain = {key: box for key, box in cell_boxes.items() if not any(_inside(inner, box) for inner in within)}
+            across, down = _borderless_rules(xs, ys, owners, plain, _fragments_inside(index, bbox),
+                                             reference_points, spaced)
+            new_xs = sorted({*xs, *(x for x, _, _ in down)})
+            new_ys = sorted({*ys, *(y for y, _, _ in across)}, reverse=True)
+            more = (len(new_xs) - 1) * (len(new_ys) - 1)
+            if (across or down) and more <= min(remaining, budget.remaining if budget is not None else remaining) - reserved:
+                xs, ys, cells = new_xs, new_ys, more
+                grid, owners, cell_boxes = _make_grid(hs + across, vs + down, xs, ys, tol)
         reserved += cells
         reserved_nodes += 1
         nodes.append(_Node(bbox, xs, ys, grid, owners, cell_boxes, cells, parent, owner_key, depth))
@@ -1164,8 +1296,8 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
             keep = (text_cells >= 1 and (text_cells >= 2 or node.cells >= 4 or
                                          (node.cells == 1 and width >= 30 and height >= 12))
                     or (text_cells == 0 and _empty_form(node.xs, node.ys, node.cells)))
-        # a grid under 2 rows or 2 columns is no table
-        if len(node.xs) < 3 or len(node.ys) < 3:
+        # a grid under 2 columns is no table, nor one of a single row under 3 texts (2 between upright rules alone)
+        if len(node.xs) < 3 or len(node.ys) < 3 and _text_cell_count(node) < (2 if node.bbox in upright else 3):
             keep = False
         if not keep:
             # a refused node gives its text back to the parent, and its adopted children go up to

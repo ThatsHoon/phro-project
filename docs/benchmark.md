@@ -143,7 +143,7 @@ Held-out set on 2026-12-18: 10 code queries written from the docstrings of funct
 | grep (concept words) | 1 of 10 | 3 of 10 | 1 of 5 | 3 of 5 | 390 | 1.3 |
 | gortex | not measured | | | | | |
 
-gortex could not start here: its daemon's socket is refused in this environment. On the earlier 20 queries (2026-12-05) it found every file on exact names, like graph.py, and 7 of 10 paraphrases against graph.py's 8, at about twice the tokens on exact names and eight times on paraphrases.
+gortex was not run on this set. On the earlier 20 queries (2026-12-05) it found every file on exact names, like graph.py, and 7 of 10 paraphrases against graph.py's 8, at about twice the tokens on exact names and eight times on paraphrases.
 
 The earlier paraphrase score of 8 of 10 was fitted: the ranking weights were tuned on those queries. On unseen code queries it holds (8 of 10 first, 9 of 10 in five).
 
@@ -185,6 +185,25 @@ The November bench picked, per format, the best route among about eleven engines
 - The merged-cell table that scores below 1 on docx, doc, odt and rtf loses no text. The answer repeats a merged cell's value in every cell it covers; the reader writes it once, leaves the covered cells empty and names the merges on a `Merged:` line under the table. On docx the table alone scores 10 of 12, and the two missing cells are the covered ones.
 - Two scorer faults were fixed in the bench copy before these numbers: tables written without outer pipes were not parsed, and the token counter priced them as prose.
 
+### Against other document tools (2026-12-22)
+
+105 Hangul documents and PDFs of a public test collection, picked by a hash of the name from the half never used for fixing the reader, and the 19 generated files. The answer for a Hangul document is Hancom's own PDF of it; for tables it is the hwpx's XML. Text is the share of the answer's text found, over documents with 50 or more characters, 0 when a tool cannot read the file. Tables is the share of neighbouring cell pairs kept. Docling 2.159.1, MarkItDown 0.1.10, kordoc 4.26.4, xberg 1.5.4, each with its own defaults, OCR off for xberg.
+
+| Tool | hwpx text (31) | hwpx tables (26) | hwp text (32) | pdf text (17) | pdf tables (14) | Generated files read |
+|---|---|---|---|---|---|---|
+| **phro reader** | 0.990 | **0.901** | 0.985 | 0.984 | 0.673 | **19 of 19** |
+| kordoc | **0.991** | 0.711 | **0.991** | 0.982 | **0.784** | 12 of 19 |
+| xberg | 0.947 | 0.824 | cannot read | **0.990** | 0.108 | 17 of 19 |
+| Docling | cannot read | | cannot read | 0.975 | 0.492 | 11 of 19 |
+| MarkItDown | cannot read | | cannot read | 0.986 | 0.239 | 10 of 19 |
+
+- **Range is where the reader is ahead.** It is the only one of the five that read every generated format, and its fidelity (0.85 to 1.00) was the highest on 15 of the 19 files and level with the best on the other 4.
+- **Tables in a PDF are still behind kordoc**, after a round of fixes the same day: cells parted by a gap or by dashes with no rule between them, rows cut by the page, tables with only upright rules, one-row tables. kordoc kept more on 7 of the 14 documents, the reader on 2; one announcement keeps 0.05 against kordoc's 0.84. The fixes were drawn from 40 other documents, where the reader went from 0.60 to 0.71 (kordoc 0.72). On 40 more that no fix had looked at, it scored 0.75 and kordoc 0.76.
+- **Tables in hwpx**: the reader's mean is higher, but xberg kept more on 10 of the 26 documents and the reader on 6.
+- **More text that the answer does not hold**: 0.05 to 0.09 of the reader's output against 0.01 to 0.04 for kordoc. Not looked into yet.
+- Docling reads doc, ppt and xls only with LibreOffice, which this run did not give it. Speed is not compared: the tools ran beside other work.
+- Four scorer faults were fixed for every tool, and earlier versions of this table held their results: tables without outer pipes and cells without end tags were not parsed, a `<br>` inside a pipe table was read as the letters "br", and the marks the reader puts around footnotes and nested cells hid the text beside them. The spreadsheet and old hwp gaps written here before were these faults.
+
 ## graph and reader in the agent's hands: pilot (2026-12-22)
 
 The rules are in [benchmark-design.md](benchmark-design.md#graph-and-reader-does-the-agent-do-better). Three tasks on a private project, a Python and JavaScript service with about 4,750 lines of Python and its contract documents: (A) carry out a Word change request across code, map display, documents and tests, 14 requirements; (B) after a commit changed seven settings, list every document that still states the old value, 32 checks; (C) answer 13 questions from 13 Hangul policy documents. Opus, `claude -p`, two runs an arm, each in a fresh copy with its own temp folder. graphify 0.9.126 (its graph built without a model) and gortex 0.64.12, each set up by its own install command, hooks included.
@@ -203,6 +222,76 @@ The rules are in [benchmark-design.md](benchmark-design.md#graph-and-reader-does
 - **What the pilot found.** Claude Code refuses to Read a docx before the Read hook runs, so the automatic path had been dead for the common office formats (fixed through `PostToolBatch`). An answer key that missed six true entries and a grader that missed one right solution were corrected, and every arm graded again.
 - **Void runs.** A first round was thrown away: gortex's hooks sit in a settings file the runs did not load, and runs shared a temp folder. In all the pilot cost about $32 at API prices.
 
+## Search with an agent's own words (2026-12-22)
+
+Six long questions (267 to 351 characters, Korean) on a private project of about 5,700 files in Python, Kotlin, TypeScript and JavaScript, with its documents. Opus answered five of them once with no graph tool, meeting 48 of 58 facts for $8.59. The 82 searches those runs typed were then given to each tool, and the files that hold the answer were counted. No model ran in this part; token counts are estimates.
+
+| Search | Code files (21) | Document files (18) | All (39) | Output tokens |
+|---|---|---|---|---|
+| grep, as the runs used it | | | **32** | 131,700 |
+| graph.py find, its 8 places | **15** | **9** | 24 | **30,500** |
+| **graph.py find, with the paths below them** | | | 30 | 50,900 |
+| graphify query | 14 | 6 | 20 | 237,100 |
+| gortex symbol search | 13 | 4 | 17 | 324,000 |
+| gortex text search, as a regular expression | | | 12 | 970,700 |
+
+- **graph.py finds more than graphify and gortex for a fraction of the tokens, and two files fewer than grep at 39% of its tokens.** On code its 8 places lead graphify by one file.
+- **Most misses are rank, not absence.** By rank alone the evidence files are 22 in the first 8, 30 in the first 24 and 34 in the first 40. So `find` now ends with an `also:` line, the paths of up to 12 more files by folder. The line was made on these same searches, so its gain needs new questions to confirm it.
+- **Long questions do not work as a query in any of the three**: sentence by sentence over all six questions, graph.py 4 of 48, gortex 4, graphify 2. Search with names and key words.
+- Cutting Korean particles from the query was tried and changed nothing (22 files before and after), so it was not kept.
+- The searches were written for grep, which may favour it. A file found is not an answer: the next section measures the answers.
+- Results thrown away: a graph.py index that missed its language parsers, gortex before its index was ready, and gortex text search given several words as one string.
+
+## Long questions in the agent's hands (2026-12-22)
+
+Three long questions on the same private project, each with a key of 12 facts: one on code (2 runs an arm), one on documents that are partly out of date (2 runs), one that checks written rules against code (3 runs). Opus 5.5 through `claude -p`, each tool installed by its own command into its own copy. Three graders, one a question, saw the answers with tool names masked and in random order, and checked claims against the source.
+
+| Arm (7 runs) | Code (24) | Documents (24) | Rules against code (36) | All (84) | Wrong claims | Cost a run | Input tokens a run |
+|---|---|---|---|---|---|---|---|
+| no tool | 19 | 22 | 36 | 77 | 4 | $1.76 | 2,127k |
+| graphify | 18 | 23 | 35 | 76 | 7 | $1.60 | 1,780k |
+| gortex | 19 | 10 | 36 | 65 | 10 | **$1.21** | **1,394k** |
+| **phro graph and reader** | **20** | **24** | 36 | **80** | **1** | $1.80 | 2,231k |
+
+- **phro has the most facts and the fewest wrong claims, but the lead is not proven.** It is 3 facts over no tool and 4 over graphify, on 7 runs an arm, and two runs of the same arm differ by up to 2 facts (10 with the short gortex run below). It saves nothing: its runs cost the most.
+- **The graph has no shown effect.** The agent called `find` once or twice in each code and document run, never in the rules runs, and never called `impact`. The runs cannot tell what made the difference.
+- **One gortex run explains most of its gap.** Its tool told the agent to stop searching and answer after two calls, and the answer met 0 of 12. That is how the tool behaves, so the run stays; without it gortex meets 65 of 72 (90%) at $1.36 a run.
+- **The rules question ranks nothing**: 11 of 12 answers met every fact. Two facts of the code question were met by no arm.
+- **Unequal setup.** gortex ran with `--permission-mode acceptEdits`, because in the default mode its own hook asks for confirmation of its own tools, which `claude -p` refuses; the file edit tools stayed blocked in every arm. Its runs were made after the other arms' first two rounds.
+- **Void runs.** Six gortex runs in which that hook refused every call, and one with its daemon off, were thrown away and repeated. In all the comparison cost about $55 at API prices, the void runs included.
+
+### The copies note on the code question
+
+phro with the [copies note](skills/graph.md) ran the code question 3 more times ($5.91). All 11 answers to it were then graded again together, blind, so the marks differ a little from the table above.
+
+| Arm | Runs | Facts | Wrong claims | Cost a run | Input tokens a run | Compare commands a run |
+|---|---|---|---|---|---|---|
+| no tool | 2 | 19 of 24 (79%) | 2 | $2.37 | 2,869k | 5.5 |
+| graphify | 2 | 18 of 24 (75%) | 2 | $1.81 | 1,831k | 5.5 |
+| gortex | 2 | 19 of 24 (79%) | 4 | **$1.42** | **1,401k** | 6 |
+| phro before the note | 2 | 20 of 24 (83%) | 0 | $2.34 | 2,724k | 8 |
+| phro with the note | 3 | 29 of 36 (81%) | 4 | $1.97 | 1,792k | 7.7 |
+
+- **The note did not do what it was made for.** The `diff` and checksum commands it should replace stayed at about 8 a run. In two of the three runs the agent compared the copies before it opened one, so the note came late; in the third it came first, and the agent still ran 8 comparisons to see which lines differ.
+- **The runs cost 16% less with 34% fewer input tokens, but nothing ties that to the note**: 2 and 3 runs, made at different times. The share of facts did not change, and wrong claims went from 0 to 4.
+- The note before an edit was not tested: these questions change no file.
+
+**The changed note (2026-12-23).** The note now also comes with a `diff`, a checksum or a `find` that names copies, and it shows the lines that differ. Replayed on the 12 saved runs of this question, it comes before the first comparison in 7 (4 with the form measured above), with it in 3 and after it in 2; the lines it shows match `diff` for all 16 pairs of files. Three more runs with it cost $5.78, on the same model version. All answers were graded again together, blind, by a stricter reading than above, so only compare marks within this table.
+
+| Arm | Runs | Facts | Wrong claims | Cost a run | Input tokens a run | Compare commands a run |
+|---|---|---|---|---|---|---|
+| no tool | 2 | 17 of 24 (71%) | 2 | $2.37 | 2,869k | 5.5 |
+| graphify | 2 | 18 of 24 (75%) | 6 | $1.81 | 1,831k | 5.5 |
+| gortex | 2 | 19 of 24 (79%) | 6 | **$1.42** | **1,401k** | 6 |
+| phro before the note | 2 | 19 of 24 (79%) | 1 | $2.34 | 2,724k | 8 |
+| phro, first note | 3 | 29 of 36 (81%) | 4 | $1.97 | 1,792k | 7.7 |
+| phro, changed note | 2 (3 for the last column) | 18 of 24 (75%) | 6 | $2.07 | 2,441k | **1.7** |
+
+- **The note now does its job.** The three runs made 2, 1 and 2 comparisons; the other 11 runs made 3 to 10. Every one left covers a pair whose difference is too large for the note to print, and none was spent on line ends.
+- **It saves no money and does not raise the marks.** Cost and tokens lie within the spread of the other phro runs.
+- **Wrong claims did not fall: 6 in two runs.** Both runs wrongly said that the Kotlin port keeps old frames when the clock restarts, and neither had opened the Kotlin file. Of the 13 graded runs, 5 of the 6 that did not open it made this mistake, and 1 of the 7 that did. The note leaves that file out, because it names a file in another language only when 3 names match, and this one shares none with its Python original. Since then a file is also named when other files of the same two folders are a known port: replayed, the note names the Kotlin file in all 15 saved runs of this question, and of the 154 pairs in the project with one name in two languages it takes 16, with none of the `data`, `config` or `utils` files that only share a name. No model has run with that change.
+- The third run gave no answer: a simulation script the agent wrote ran past the 30-minute limit. Its comparisons were over by then and are counted; its answer and cost are not.
+
 ## Remeasure at 3 runs (2026-12-18)
 
 Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-uiux comes from this remeasure: 3 runs per arm, the current skills, and only graders any arm can pass (see [benchmark-design.md](benchmark-design.md)). The per-skill sections below keep the first runs for their detail.
@@ -218,5 +307,5 @@ Every scoreboard row above for grill, lean, reconstruction, creator and upgrade-
 - Rules drawn from a case are not tested on it: the merge rule and the `alone` gate (reconstruction) and the Consistency pass (upgrade-uiux) wait for cases they were not drawn from.
 - Small suites: 1 to 5 cases a skill, 2 or 3 runs a case. Near the ceiling a single grader decides the order; the hard cases have 2 or 3 runs an arm, and their run-to-run spread is as large as some gaps between arms.
 - The judge is a model (Sonnet, 3 votes). Graders were read against the evidence after each run, and three that rejected correct answers were fixed or dropped, as noted above.
-- gortex was not runnable here; its numbers are from the earlier run.
+- gortex was not run on the held-out graph queries; the pilot and the search replay hold its newer numbers.
 - Each outside skill ran as written, in one arm with no other plugin, which is how it ships but not how every user combines them.

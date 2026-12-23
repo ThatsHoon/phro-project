@@ -3,7 +3,7 @@
 **1분 요약.**
 - checkout 하나에 대한 로컬 index다. 모든 함수·클래스·메서드, 그것을 호출하는 곳, 그것에 닿는 테스트, 그것을 언급하는 문서 섹션을 담는다.
 - 에이전트가 원래 grep으로 찾던 질문에 명령 두 개가 답한다. `impact <name or path>`는 이 변경이 무엇에 닿는지, `find "<words>"`는 이 일이 어디서 처리되거나 결정되는지를 알려 준다. 답 하나는 약 600 token으로 잘린다.
-- Claude Code hook을 통해 에이전트에 전달된다. 세션 시작 때 짧은 규칙 하나, 그리고 호출자가 있는 symbol 안쪽을 고치는 edit 직전에 메모 하나를 보낸다.
+- Claude Code hook을 통해 에이전트에 전달된다. 세션 시작 때 짧은 규칙 하나, 그리고 호출자가 있는 symbol 안쪽을 고치는 edit 직전에 메모 하나, 그리고 찾던 symbol의 정의나 호출 위치를 놓친 grep 직후에 메모 하나를 보낸다.
 - 측정한 것은 검색뿐이다. 처음 보는 코드 query 10개에서 정답 파일을 1위에 올린 횟수가 8번이었고, graphify는 3번, grep은 1번이었다. 이것이 있을 때 에이전트가 호출자를 덜 깨뜨리는지는 측정하지 않았다.
 
 **아래에서 쓰는 용어.**
@@ -40,7 +40,7 @@ python -I -X utf8 <plugin>/scripts/graph.py status                       # what 
 ```text
 $ graph.py impact dangling
 scripts/graph.py:1086  function dangling  [subsystem: scripts/reader (__init__), 34 files]
-direct callers: 2 in code, 0 test files
+direct callers: 2 in code, 0 in tests, all listed
   scripts/graph.py:1164  file_impact
   scripts/graph.py:1364  before_doc_edit
 indirect (up to 2 calls away): 2 symbols in 1 files: scripts/graph.py
@@ -79,7 +79,7 @@ flowchart TD
         S1["1. Index<br/>checkout마다 SQLite 파일 하나,<br/>query마다 먼저 갱신"]
         S2["2. Edge와 subsystem<br/>EXTRACTED / INFERRED"]
         S3["3. 문서 링크<br/>섹션, 이름, 링크"]
-        S4["4. Standing rule<br/>세션 시작, shell 있는 subagent"]
+        S4["4. Standing rule<br/>세션 시작"]
         S1 --> S2 --> S3
     end
     subgraph AGENT["에이전트가 선택"]
@@ -93,7 +93,7 @@ flowchart TD
     S6 --> OUT
 ```
 
-규칙과 edit 메모를 빼면, 에이전트가 요청하기 전까지 graph에서 context에 들어가는 것은 없다.
+규칙, edit 메모, grep 뒤의 메모를 빼면, 에이전트가 요청하기 전까지 graph에서 context에 들어가는 것은 없다.
 
 ## 4. 부분별 설명
 
@@ -105,13 +105,18 @@ flowchart TD
 
 **3. 문서 링크** (`doc_extract`). Markdown heading마다 섹션 하나가 되고, 그 안의 backtick 이름이나 상대 링크는 그것이 가리키는 symbol 또는 파일로 가는 링크가 된다. Word와 pdf처럼 backtick이 없는 문서에서는 본문에 적힌 코드 파일 이름도 링크가 되고, 그런 파일 이름이 있는 문서라면 symbol 하나만 가진 식별자도 링크가 된다. 문서를 읽는 모델은 없다. reStructuredText, AsciiDoc, notebook, 산문 `.txt`도 읽는다. Office·pdf·한글 파일은 plugin의 문서 reader를 거치며, 백그라운드 index에서만 4개씩 동시에, 파일당 90초, 실행당 180초 안에서 처리한다. 남은 파일은 다음 실행을 기다리고, 답에 몇 개가 기다리는지 나온다. 변환한 텍스트는 reader cache에 남아 나중에 Read할 때 다시 쓴다. 3,000자를 넘는 섹션은 줄 번호가 있는 조각으로 나눠 저장하므로 본문 전체가 검색된다. 읽지 못한 문서는 `status`가 이유와 함께 보여 준다. 문서는 자신이 두 번 이상 가리키는 코드의 subsystem에 들어간다. 코드가 바뀌는 동안 그것을 가리키는 메모가 조용히 낡아 가는 일을 *막는다*.
 
-**4. Standing rule** (`hook`, `for_subagent`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent는 shell을 실행할 수 있고 index가 있을 때만 규칙을 받는다.
+**Grep 뒤의 메모** (`after_batch`). symbol 하나만 쓰는 이름을 grep했는데 결과에 정의나 호출 위치가 있는 파일이 빠졌으면 그 위치를 알려 준다. 모두 나왔으면 아무 말도 하지 않고, 이름마다 세션에 한 번만 말한다. 에이전트는 graph를 부르지 않고 grep을 쓴다. 규칙을 받은 세션 108개에서 grep은 1,211번, graph 명령은 4번이었다. 실제 세션 9개에서 grep한 이름 360개를 재생하면 182개에서 빠진 파일을 알려 줄 수 있었고, 그중 76개(42%)는 에이전트가 이후 15단계 안에 그 파일을 열었다. 무작위 파일은 2%였다. 검색 결과에 나온 코드와 언어가 다른 정의, 자기 파일에서만 쓰는 상수는 이름만 같은 것으로 보고 알리지 않는다. 저장된 실행 33회를 재생하면 메모 26개 중 12개가 빠지고, 그중 11개가 틀린 메모였다.
+
+**복사본 메모** (`copies`). 에이전트가 코드 파일을 Read나 shell의 `cat`, `sed -n`, `head`, `tail`로 열거나, `diff`나 checksum으로 복사본을 비교하거나, `find` 결과로 받으면 프로젝트 안의 복사본과 각각 무엇이 다른지 알려 준다. 이름이 같고 20줄 이상이며 줄의 절반 이상이 같은 파일, 또는 이름이 같고 다른 언어로 쓰였으며 공통 이름이 3개 이상인 파일이 대상이다. 같은 두 폴더 사이에 그런 짝이 이미 있으면 공통 이름이 더 적어도 대상이 된다. 다른 줄이 30줄 이하면 줄 번호와 함께 그대로 보여 주고, 더 많으면 그 줄이 있는 함수 이름과 비교 명령을 보여 준다. 서로 같은 복사본은 한 항목으로 묶는다. 줄바꿈 차이는 비교에서 빼고, CRLF 때문에 `diff`에 모든 줄이 다르게 나올 때는 그 사실을 알려 준다. 수정할 때는 같은 글이 들어 있는 복사본을 알려 주고, `impact`도 복사본을 보여 준다. 복사본 넷 중 하나만 고치는 일을 *막는다*. 저장된 실행에서 에이전트는 이 관계를 직접 확인하느라 한 질문의 9회 동안 `diff`와 checksum을 55번 썼다. 처음 형태는 파일을 열 때만 나오고 다른 줄의 수만 알려 줬다. 33회를 재생하면 파일 100개를 알려 줬고, 그중 64개는 에이전트가 나중에 스스로 언급했다. 같은 방법으로 시험한 다른 메모 네 가지(연 코드를 언급한 문서, 연 문서로 링크한 문서, 같은 코드를 언급한 문서, 테스트)는 알려 준 것 중 8~38%만 쓰여서 넣지 않았다. 처음 형태를 모델로 3회 돌려 보니 도움이 된다는 근거는 나오지 않았다. 에이전트는 전과 같은 횟수로 복사본을 비교했다. 지금 형태는 그 질문의 저장된 실행 12회를 재생하면 7회는 첫 비교보다 먼저(전에는 4회), 3회는 첫 비교와 함께 나오고, 토큰은 1회에 약 2,000~3,000개 든다. 모델로 3회 돌려 보니 비교 명령이 1회 약 8번에서 1.7번으로 줄었다. 비용과 정답률은 나아지지 않았다([benchmark](../../benchmark.md)). Read, 검색, shell 호출이 있는 batch마다 graph 모듈을 읽어 약 0.1초가 더 든다.
+
+**4. Standing rule** (`hook`). 세션 시작 때 프로세스 하나가 plugin의 hook을 실행하고(세션을 실패시키는 일은 없다), 백그라운드 index를 시작하고, 약 115 token(약 460 byte)의 규칙을 출력한다. 비교하자면 같은 세션 시작에서 최대 2,500자의 핵심 문서 index와 최대 6,000 byte의 코딩 규칙도 함께 들어간다([`../reference.md`](../../reference.md)). subagent에는 규칙을 넣지 않는다. owner의 세션에서 규칙을 받은 subagent 328개 중 `impact`를 쓴 것은 없고 `find`를 쓴 것은 2개였다.
 
 **5. Query** (`impact`, `file_impact`, `find`).
 - `impact <name | path::name>`: 정의와 subsystem, 코드와 테스트로 나눈 직접 호출자, 최대 두 단계 떨어진 호출자, 그것에 닿는 테스트, 그것을 언급하는 문서. 여러 symbol이 같은 이름을 쓰면 후보를 보여 주고 끝낸다.
 - `impact <document | path::heading | code file>`: 문서가 가리키는 것, 그 문서로 링크하는 것, gone path. 코드 파일이면 그것을 import하는 곳.
 - `find "<words>"`: 정확히 일치하는 symbol을 먼저 보여 주고, 이어서 full-text ranking(SQLite FTS5와 BM25, 이름에 가장 큰 가중치를 주고 그다음 docstring, 그다음 본문 단어와 경로)을 적용한다. 테스트와 문서는 코드보다 아래에 놓이고, 파일당 최대 두 건만 나온다. ASCII가 아닌 단어는 prefix로 일치시키므로 조사가 붙은 한국어 단어도 걸린다. 문서 줄에는 일치한 문장을 최대 160자로 보여 준다(`sentence`).
-- 모든 답은 2,400자에서 잘린다.
+- 단어로 찾은 `find`에는 보여 준 8곳보다 순위가 낮은 파일을 최대 12개까지 `also:` 한 줄에 폴더별로 덧붙인다(`by_folder`). 정확한 이름으로 찾은 답은 짧게 둔다.
+- 모든 답은 2,400자에서 잘린다. `also:` 줄은 그 뒤에 붙는다.
 
 **6. Edit hook** (`before_edit`, `before_doc_edit`). Claude Code가 Edit을 실행하기 전에, hook이 바뀌는 텍스트를 감싸는 가장 안쪽 symbol을 찾아 호출자 최대 6개와 문서 섹션 최대 3개를 출력한다. 세션당 symbol마다 한 번이다. 문서를 고칠 때는 새 텍스트에 있는 gone path를 나열한다. 알릴 것이 없는 edit에서는 아무것도 출력하지 않는다. 규칙만으로는 막지 못한 실패를 *막는다*. 규칙은 13일 동안 모든 세션에 전달됐지만 만든 사람의 세션 말고는 `find`나 `impact`를 실행한 세션이 없었다([`../history.md`](../../history.md)). 이 메모는 에이전트가 행동하는 바로 그 순간에 호출자를 눈앞에 보여 준다. plugin의 `creator`, `grill`, `reconstruction` skill도 이것을 호출하지만, 그 skill 없이도 동작한다.
 

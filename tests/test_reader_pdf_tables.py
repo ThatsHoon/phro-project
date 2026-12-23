@@ -132,12 +132,12 @@ def test_rule_light_stays_text():
 
 def test_cell_korean_join():
     m = L.load_model()
-    segs = grid(100, 100, 120, 60, 2, 2)
+    segs = grid(100, 100, 40, 60, 2, 2)
     f1 = frag("가나", 104, 100 + 2 * 60 - 20, 0)
     f2 = frag("다라", 104, 100 + 2 * 60 - 32, 1)
-    f3 = frag("m", 224, 100 + 2 * 60 - 20, 2)
+    f3 = frag("m", 144, 100 + 2 * 60 - 20, 2)
     f4 = frag("n", 104, 100 + 60 - 20, 3)
-    f5 = frag("o", 224, 100 + 60 - 20, 4)
+    f5 = frag("o", 144, 100 + 60 - 20, 4)
     found, _ = run(segs, [f1, f2, f3, f4, f5], model=m)
     got = text_of(found[0].table.rows[0][0])
     assert got == L.join_break("가나", "다라", m), got
@@ -207,6 +207,20 @@ def test_dash_rules():
     assert rows_of(found[0].table) == [["c", "d"], ["a", "b"]]
 
 
+def test_a_rule_drawn_only_in_dashes_parts_two_columns():
+    segs = [Segment(100, y, 300, y) for y in (100, 130, 160, 190)] + [Segment(180, 160, 180, 190)]
+    short = [Segment(180, round(y, 3), 180, round(y + 0.4795, 3)) for y in (100 + 1.1986 * k for k in range(50))]
+    frags = words(["name", "what", "one", "first", "two", "second"], 100, 100, 80, 30, 3, 2)
+    assert rows_of(run(segs, frags, short=short)[0][0].table) == [["name", "what"], ["one", "first"], ["two", "second"]]
+
+
+def test_a_table_drawn_with_upright_rules_alone():
+    sides = [Segment(x, 100, x, 160) for x in (100, 200, 300)]
+    frags = [frag("old text", 110, 140, 0), frag("new text", 210, 140, 1), frag("goes on", 110, 126, 2), frag("goes too", 210, 126, 3)]
+    assert rows_of(run(sides, frags)[0][0].table) == [["old text\ngoes on", "new text\ngoes too"]]
+    assert not run(sides[:2], frags)[0]
+
+
 def test_table_nodes_cap():
     segs = grid(100, 100, 60, 30, 2, 2)
     frags = words(list("abcd"), 100, 100, 60, 30, 2, 2)
@@ -249,7 +263,7 @@ def test_cell_text_out_of_order():
              frag("second", 104, 108, 3), frag("first", 104, 120, 4), frag("d", 304, 108, 5)]
     found, _ = run(segs, frags)
     got = rows_of(found[0].table)
-    assert got[1][0] == "Hello World" + chr(10) + "first second", got
+    assert got[1][0] == "Hello World" + chr(10) + "first" + chr(10) + "second", got
 
 
 def test_many_tall_boxes_fast():
@@ -263,6 +277,97 @@ def test_many_tall_boxes_fast():
     t0 = time.process_time()
     run(segs[:20000], frags)
     assert time.process_time() - t0 < 1, time.process_time() - t0
+
+
+def test_a_table_cut_by_the_page_keeps_its_open_row():
+    S = Segment
+    sides = [S(x, 0, x, 100) for x in (0, 60, 120)]
+    segs = sides + [S(0, 100, 120, 100), S(0, 80, 120, 80)]
+    frags = [frag("a", 4, 86, 0), frag("b", 64, 86, 1), frag("c", 4, 60, 2), frag("d", 64, 60, 3)]
+    found, _ = run(segs, frags)
+    assert [rows_of(f.table) for f in found] == [[["a", "b"], ["c", "d"]]]
+    segs = sides + [S(0, 0, 120, 0), S(0, 20, 120, 20)]
+    frags = [frag("a", 4, 60, 0), frag("b", 64, 60, 1), frag("c", 4, 6, 2), frag("d", 64, 6, 3)]
+    found, _ = run(segs, frags)
+    assert [rows_of(f.table) for f in found] == [[["a", "b"], ["c", "d"]]], "open at the top of the next page"
+    found, _ = run(sides + [S(0, 100, 120, 100), S(0, 80, 120, 80), S(0, 60, 120, 60)],
+                   [frag(t, 4 + 60 * (k % 2), 86 - 20 * (k // 2), k) for k, t in enumerate("abcd")])
+    assert rows_of(found[0].table) == [["a", "b"], ["c", "d"]], "sides that run on past the text add no row"
+
+
+def unruled_columns(first, second):
+    segs = grid(0, 0, 60, 20, 2, 1) + [Segment(260, 0, 260, 40)] + [Segment(60, y, 260, y) for y in (0, 20, 40)]
+    frags = [frag("head one two", 2, 26, 0, size=8), frag("head three four", 2, 6, 1, size=6)]
+    for y, row in ((26, first), (6, second)):
+        frags += [frag(t, x, y, len(frags) + k) for k, (t, x) in enumerate(row)]
+    return rows_of(run(segs, frags)[0][0].table)
+
+
+def test_columns_without_a_rule_between_them():
+    got = unruled_columns([("ab ", 70), ("c", 85), ("Kim", 120), ("(02)", 180)],
+                          [("de ", 70), ("f", 85), ("Lee", 121), ("(03)", 180)])
+    assert [r[1:] for r in got] == [["ab c", "Kim", "(02)"], ["de f", "Lee", "(03)"]], got
+    got = unruled_columns([("ab ", 70), ("Kim", 100)], [("de ", 70), ("Lee", 100)])
+    assert [r[1:] for r in got] == [["ab", "Kim"], ["de", "Lee"]], "a gap far wider than the space drawn in it"
+    got = unruled_columns([("1", 100), ("2", 160)], [("3", 80), ("4", 130), ("5", 180)])
+    assert [len(r) for r in got] == [2, 2], "parts that do not stand in the same columns"
+    got = unruled_columns([("ab ", 70), ("cd ", 85), ("ef", 100)], [("gh ", 70), ("ij ", 85), ("kl", 100)])
+    assert [r[1:] for r in got] == [["ab cd ef"], ["gh ij kl"]], "words set apart by drawn spaces are one cell"
+    got = unruled_columns([("ab ", 70), ("c", 85), ("Kim", 120)], [("de ", 70), ("f ", 85), ("whole", 95)])
+    assert [len(r) for r in got] == [2, 2], "a gap in one row alone is no column"
+
+
+def test_word_gaps_are_no_columns_where_the_page_draws_no_spaces():
+    segs = grid(0, 0, 60, 20, 2, 1) + [Segment(260, 0, 260, 40)] + [Segment(60, y, 260, y) for y in (0, 20, 40)]
+    frags = [frag(t, x, y, k) for k, (t, x, y) in enumerate(
+        [("k", 4, 26), ("ab", 70, 26), ("cd", 83, 26), ("l", 4, 6), ("ef", 70, 6), ("gh", 83, 6)])]
+    assert [len(r) for r in run(segs, frags)[0][0].table.rows] == [2, 2]
+
+
+def test_rows_without_a_rule_between_them():
+    segs = grid(0, 0, 60, 20, 2, 2, skip_h=((1, 0),))
+    frags = [frag("a", 4, 26, 0), frag("b", 4, 6, 1), frag("c", 64, 26, 2), frag("d", 64, 6, 3)]
+    assert rows_of(run(segs, frags)[0][0].table) == [["a", "c"], ["b", "d"]]
+    frags[0], frags[1] = frag("a", 4, 22, 0), frag("b", 4, 10, 1)
+    rows = run(segs, frags)[0][0].table.rows
+    assert [len(r) for r in rows] == [2, 1] and rows[0][0].rowspan == 2, "two lines centred in a merged cell stay in it"
+
+
+def test_lines_in_columns_inside_one_ruled_cell():
+    segs = grid(0, 0, 60, 40, 1, 1) + [Segment(260, 0, 260, 40), Segment(60, 0, 260, 0), Segment(60, 40, 260, 40)]
+    frags = [frag("who is it", 2, 20, 0), frag("name", 70, 28, 1), frag("place of", 120, 28, 2), frag("rank", 200, 28, 3),
+             frag("Kim", 72, 8, 4), frag("an office", 118, 8, 5), frag("chief", 198, 8, 6)]
+    rows = run(segs, frags)[0][0].table.rows
+    assert rows_of(run(segs, frags)[0][0].table) == [["who is it", "name", "place of", "rank"], ["Kim", "an office", "chief"]]
+    assert rows[0][0].rowspan == 2
+    frags = [frag("title", 2, 20, 0), frag("one line of words", 70, 20, 1)]
+    assert not run(segs, frags)[0], "a one-row band is still no table"
+    frags = [frag("title", 2, 20, 0)] + [frag(t, x, y, k) for k, (t, x, y) in enumerate(
+        [("ab", 70, 30), ("cd", 160, 30), ("ef", 70, 18), ("gh", 160, 18), ("a line of prose under them", 70, 6)], 1)]
+    assert not run(segs, frags)[0], "a cell whose lines are not all in columns is not split"
+
+
+def test_one_row_of_three_texts_is_a_table():
+    segs = grid(100, 100, 60, 30, 1, 3)
+    frags = [frag(t, 110 + 60 * k, 110, k) for k, t in enumerate(("fine", "fired", "warned"))]
+    assert rows_of(run(segs, frags)[0][0].table) == [["fine", "fired", "warned"]]
+    assert not run(segs, frags[:2])[0], "two texts side by side are a title band"
+
+
+def test_cell_with_a_table_in_it_is_not_split():
+    segs = grid(0, 0, 200, 100, 2, 2) + grid(20, 110, 40, 20, 2, 2)
+    frags = [frag("ab", 10, 180, 0), frag("cd", 120, 180, 1), frag("ef", 10, 166, 2), frag("gh", 120, 166, 3)]
+    frags += [frag("wxyz"[k], 25 + 40 * (k % 2), 136 - 20 * (k // 2), 4 + k) for k in range(4)] + [frag("next", 220, 180, 8)]
+    table = run(segs, frags)[0][0].table
+    assert [len(row) for row in table.rows] == [2, 2], rows_of(table)
+
+
+def test_line_ended_in_a_centred_cell():
+    segs = grid(0, 0, 200, 60, 2, 2)
+    frags = [frag("Name of it", 75, 90, 0), frag("(for short)", 72, 76, 1), frag("b", 220, 90, 2), frag("c", 220, 30, 3),
+             frag("a line that goes on to the right side", 6, 30, 4), frag("and wraps", 77, 16, 5)]
+    rows = rows_of(run(segs, frags)[0][0].table)
+    assert [r[0] for r in rows] == ["Name of it\n(for short)", "a line that goes on to the right side and wraps"], rows
 
 
 def test_split_cap_counts_once():

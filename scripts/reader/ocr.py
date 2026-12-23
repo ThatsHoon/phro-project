@@ -248,15 +248,39 @@ def _read_once(g: Gray, eng: Engines, deadline: float, doubt, latin: bool = Fals
     return page, False
 
 
+def _middle(page: OcrPage, g: Gray) -> tuple[OcrPage, Gray]:
+    """The band of `g`'s rows that holds the OCR_CHECK_SAMPLE words in the middle of its height, and `page` with the
+    words centred in it."""
+    boxes = page.ink if page.ink is not None else [(w.x, w.y, w.w, w.h) for w in page.words]
+    mids = [y + h / 2 for _, y, _, h in boxes]
+    order = sorted(range(len(boxes)), key=mids.__getitem__)
+    start = (len(order) - limits.OCR_CHECK_SAMPLE) // 2
+    picked = [boxes[i] for i in order[start:start + limits.OCR_CHECK_SAMPLE]]
+    top = max(0, min(y for _, y, _, _ in picked) - 8)
+    end = min(g.h, max(y + h for _, y, _, h in picked) + 8)
+    words = [w for w, m in zip(page.words, mids) if top <= m < end]
+    return replace(page, words=words, ink=None), Gray(g.w, end - top, bytes(g.data[top * g.w:end * g.w]))
+
+
 def _checked(page: OcrPage, g: Gray, eng: Engines, deadline: float) -> OcrPage:
     """A Korean Windows engine's read of a picture that is not Latin and would keep text (`picture_kept`), with its
     `agree` from Tesseract kor+eng's read of `g` at OCR_CHECK_PSM when that read has OCR_CHECK_WORDS words: the
     engine reads screen text too small for it as other Hangul, with no confidence to drop the words by, and a second
-    engine garbles such text another way. The page as it is otherwise, without Tesseract kor, or when time is up."""
+    engine garbles such text another way. Of a picture with over OCR_CHECK_SAMPLE words, Tesseract kor reads the
+    middle first (`_middle`), and an agreement of OCR_CHECK_SURE there is the answer. The page as it is otherwise,
+    with too few words to write (OCR_MIN_WORDS), without Tesseract kor, or when time is up."""
     tess = eng.tess
     if not eng.win_korean or page.engine != eng.win.engine or tess is None or "kor" not in tess.langs \
-            or latin_share(page) >= limits.OCR_LATIN or picture_kept(page) is None:
+            or len(page.words) < limits.OCR_MIN_WORDS or latin_share(page) >= limits.OCR_LATIN \
+            or picture_kept(page) is None:
         return page
+    if len(page.words) > limits.OCR_CHECK_SAMPLE:
+        part, band = _middle(page, g)
+        first = _tess_read(tess, band, ("kor",), limits.OCR_CHECK_PSM, deadline)
+        if first is not None and len(first.words) >= limits.OCR_CHECK_WORDS:
+            agree = agreement(part, first)
+            if agree is not None and agree >= limits.OCR_CHECK_SURE:
+                return replace(page, agree=agree)
     check = _tess_read(tess, g, ("kor", "eng"), limits.OCR_CHECK_PSM, deadline)
     if check is None or len(check.words) < limits.OCR_CHECK_WORDS:
         return page
@@ -505,6 +529,7 @@ _SOURCES = ("ocr.py", "ocr_layout.py", "ocr_pixels.py", "ocr_probe.py", "ocr_tes
 # are not here, since `judge` runs again on every load
 _KEY_LIMITS = ("OCR_JUNK", "OCR_LATIN", "TESS_PSM_LATIN", "TESS_PSM_KOR", "OCR_RULE", "OCR_RULE_THICK",
                "OCR_RULES_MAX", "OCR_DPI", "OCR_PAPER", "OCR_LIGHT_CELLS", "OCR_CHECK_PSM", "OCR_CHECK_WORDS",
+               "OCR_CHECK_SAMPLE", "OCR_CHECK_SURE",
                "OCR_LOW_WORD", "OCR_MIN_WORDS")
 
 

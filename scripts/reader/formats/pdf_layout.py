@@ -334,7 +334,7 @@ PITCH_BIN = 0.05
 PITCH_MAX = 2.0
 PITCH_SAMPLES = 3
 FIT_SLACK = 2    # chars past a first word that must fit after a line for it to have been ended
-LIST_MARK = re.compile(r"[•◦▪▫‣⁃●○■□]|\d{1,3}[.)]")
+LIST_MARK = re.compile(r"[•◦▪▫‣⁃●○■□ㅇ◆◇▶▷▸▹►★☆◎※☞–-]|\d{1,3}[.)]|[가나라마바사아자차카타파하][.)]|[①-⑳❶-❿]\S*")
 TIER_STEP = 1.25  # a step of over this many sizes between rows of vertical glyphs, none of any column between, parts
 #                   tiers
 # a table-of-contents entry's ending, read on a line's last TOC_TAIL chars, its trailing space
@@ -1063,12 +1063,14 @@ def _whole(lns, words=False) -> list:
     return out
 
 
-def _ended(prev, ln, right) -> bool:
+def _ended(prev, ln, right, width=0) -> bool:
     """Whether `prev` was ended rather than wrapped before `ln`: `ln` starts with a list marker
-    (LIST_MARK: a bullet, or a number of up to 3 digits closed by `.` or `)`), or past the end of
+    (LIST_MARK: a bullet or dash of its own, a circled number, or a number of up to 3 digits or a
+    Hangul syllable closed by `.` or `)`), or past the end of
     `prev`, up to `right` (the right end of its block's lines so far and of `ln`), is room for
     the first word of `ln` (its first char in Han or Kana) and FIT_SLACK chars more, at the mean
-    char width of `ln`. Horizontal left-to-right lines only."""
+    char width of `ln`. Lines set in a known `width` (a table cell, whose lines may be centred) have
+    the rest of it as room. Horizontal left-to-right lines only."""
     words = ln.text.split()
     if prev.vertical or ln.vertical or prev.direction != "ltr" or ln.direction != "ltr" or not words:
         return False
@@ -1076,7 +1078,7 @@ def _ended(prev, ln, right) -> bool:
         return True
     char = (ln.box[2] - ln.box[0]) / max(1, len(ln.text))
     first = words[0][:1] if _is_han_kana(words[0][0]) else words[0]
-    return right - prev.box[2] > (len(first) + FIT_SLACK) * char
+    return max(right - prev.box[2], width - prev.size - (prev.box[2] - prev.box[0])) > (len(first) + FIT_SLACK) * char
 
 
 def _joined(group, model) -> list:
@@ -1103,19 +1105,19 @@ def _joined(group, model) -> list:
     return [Link(u, [Text(t)]) if u else Text(t) for t, u in merged]
 
 
-def paragraphs(lns, model, body=None) -> List[Para]:
+def paragraphs(lns, model, body=None, width=0) -> List[Para]:
     """Paragraphs of `_groups`. Links become Link inlines; nothing is bold."""
-    return [Para(got) for got in (_joined(group, model) for group in _groups(lns, body)) if got]
+    return [Para(got) for got in (_joined(group, model) for group in _groups(lns, body, width)) if got]
 
 
-def _groups(lns, body=None) -> list:
+def _groups(lns, body=None, width=0) -> list:
     """The lines of each paragraph: a baseline step over PARA_GAP x the body pitch `body` (the
     `pitch` of these lines when None), a step that does not go forward, or a line that was ended
     rather than wrapped (`_ended`) starts a new one; a table-of-contents entry (`toc_entry`) ends its own."""
     body = pitch(lns) if body is None else body
     groups, cur, prev, right = [], [], None, -math.inf
     for ln in lns:
-        if prev is not None and cur and (_breaks(prev, ln, body) or _ended(prev, ln, max(right, ln.box[2]))):
+        if prev is not None and cur and (_breaks(prev, ln, body) or _ended(prev, ln, max(right, ln.box[2]), width)):
             groups.append(cur)
             cur, right = [], -math.inf
         cur.append(ln)

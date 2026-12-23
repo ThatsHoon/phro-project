@@ -2,7 +2,7 @@
 it opens a document with code of its own. Data only: `read.py hook` executes this file to tell a
 document from anything else before it imports the reader."""
 FORMATS = {
-    "hwpx": "hwpx", "hwp": "hwp", "hwt": "hwp", "hwtx": "hwp",
+    "hwpx": "hwpx", "hwp": "hwp", "hwt": "hwp", "hwtx": "hwp", "hml": "hml",
     "odt": "odf", "ods": "odf", "odp": "odf", "odg": "odf", "odc": "odf", "odf": "odf", "odm": "odf",
     "ott": "odf", "ots": "odf", "otp": "odf", "otg": "odf", "otc": "odf", "oth": "odf",
     "fodt": "odf", "fods": "odf", "fodp": "odf", "fodg": "odf",
@@ -13,8 +13,8 @@ FORMATS = {
     "pptx": "ooxml", "potx": "ooxml", "potm": "ooxml", "ppsm": "ooxml",
     "xlsx": "ooxml", "xlsm": "ooxml", "xltx": "ooxml", "xltm": "ooxml",
     "vsdx": "vsdx", "epub": "epub", "xps": "xps", "oxps": "xps",
-    "doc": "doc", "dot": "doc", "xls": "xls", "xlt": "xls", "xla": "xls", "xlw": "xls",
-    "ppt": "ppt", "pot": "ppt", "pps": "ppt",
+    "doc": "doc", "dot": "doc", "xls": "xls", "xlt": "xls", "xla": "xls", "xlw": "xls", "cell": "xls",
+    "ppt": "ppt", "pot": "ppt", "pps": "ppt", "show": "ppt",
     "xlsb": "xlsb",
     "eml": "mail", "mht": "mail", "mhtml": "mail", "msg": "msg", "oft": "msg", "mbox": "mbox", "mbx": "mbox",
     "fb2": "fb2", "fbz": "fb2", "vdx": "vdx", "vsx": "vdx", "vtx": "vdx", "chm": "chm", "one": "one",
