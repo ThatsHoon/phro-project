@@ -141,9 +141,12 @@ When you ask for something to be made, that is an order: only you stop it, and t
 | Command | What it does |
 |---|---|
 | `open <root> <name> --kind ability\|fact\|structure --problem "..."` | Starts the record and prints earlier records on similar words with their dead ends. `--ordered "<your words>"` when you asked for it to exist |
+| `open <root> <name> --better "<axis>; <axis>"` | You asked for something better than what exists, on these axes: `done` then refuses without a comparison won on every one |
+| `hold <root> <name> <input>...` | Keeps half of at least 6 inputs unopened for that comparison and prints the half to build on |
+| `compare <root> <name> --against "<tool, version>" -- <command with {input}>` | Runs both tools on each held input and counts the wins per axis. The inputs count as opened afterwards, so a lost comparison needs new ones; it refuses an input an earlier recorded run used |
 | `attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>` | Runs one attempt that did not get there and keeps what it printed. What a source says cannot be done has no command, so it is not an attempt |
 | `changed <root> <name> --before -- <command>`, then `changed <root> <name>` | Runs the same command before and after a fix; exits 1 when the output is the same, and refuses a command whose output varies by itself |
-| `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED |
+| `done <root> <name> --good <path>... --bad <path>... -- <grader with {input}>` | Runs the grader on every input: good ones must print `PASS`, bad ones `FAIL`. Needs the refuter's files, none ending in REFUTED, and the won comparison when `--better` was given |
 | `done <root> <name> --not-built "<reason>" --why solved\|faded\|blocked\|stopped --again-when "<fact>"` | Closes it without building, after the first refutation. `blocked` needs three attempts on different approaches. What you ordered closes only as `stopped`, with your words. Either way of closing refuses while a dead end lacks its month or its `again when:` |
 
 It cannot stop a session that never calls it, and the refuter's file is trusted as written.

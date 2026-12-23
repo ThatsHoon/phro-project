@@ -17,7 +17,7 @@
 ## 작동 방식
 
 1. **요구 파악.** 대화와 프로젝트를 읽고, 계획이 달라질 것만 묻고, 비용을 쓰기 전에 조사 계획을 보여 준다.
-2. **조사.** `indexes.py`가 key 없이 쓰는 색인을 한꺼번에 찾아(OpenAlex, Crossref, Semantic Scholar, Europe PMC, arXiv, GitHub, Hugging Face, 한국어는 AI Hub와 data.go.kr) 논문, 저장소, 모델, 데이터셋으로 합친다. 한 분야의 핵심이 논문이 아니라 데이터셋이나 도구인 때가 많아서다. 웹 도구만 가진 서브에이전트가 모으고, 원문은 메인 세션이 내려받아 `~/research/<topic>/sources/`에 둔다.
+2. **조사.** `indexes.py`가 key 없이 쓰는 색인을 한꺼번에 찾아(OpenAlex, Crossref, Europe PMC, arXiv, GitHub, Hugging Face, Semantic Scholar는 API key가 있을 때만, 한국어는 AI Hub와 data.go.kr) 논문, 저장소, 모델, 데이터셋으로 합친다. 한 분야의 핵심이 논문이 아니라 데이터셋이나 도구인 때가 많아서다. 웹 도구만 가진 서브에이전트가 모으고, 원문은 메인 세션이 내려받아 `~/research/<topic>/sources/`에 둔다.
 3. **확인.** 모든 주장은 보관한 원문의 줄이나 URL을 가리킨다. `report.py`가 인용문을 그 줄과 대조하고, `check.py`가 답의 형식을 본다.
 4. **마무리.** 결과가 맞았는지 묻고 답을 기록한다.
 

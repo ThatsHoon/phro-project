@@ -29,10 +29,13 @@ Output, tab-separated:
   MISMATCH\t<claim|disagreement> <i> quote <j>\t<file>:<line>\t<reason>\t<quote head>
   CLAIM\t<where>\t<reason>                     a claims.json problem
   CLAIM\tclaim <i>\t<reason>                   a claim in the view breaks a rule
+  COPY\t<file> = <file>\t<reason>\t<claims that quote them>   two quoted sources that are one: count them once
   FAIL\t<k> of <m> quotes do not match; <page> not written
   FAIL\t<p> claim problems; <page> not written
   FAIL\t<reason>       the view or claims.json missing, not valid JSON or the wrong shape; a bad stem
   OK\t<m> quotes in <c> claims match[; votes: <s> survived, <r> refuted, <u> unverified]\t<page path or "check only">
+A COPY blocks nothing. It is printed when one source holds a passage quoted from the other (60 letters or more), or when
+half of the shorter one's long sentences, 900 letters or more, stand in the other word for word.
 Reasons: no file, bad file path, line out of range (file has N lines),
 not found near the line, piece <k> not found in order.
 """
@@ -293,6 +296,36 @@ def check(src, q):
     return None if pieces else "not found near the line"
 
 
+def letters(text):
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def copies(src, claims):
+    """(file, file, why, places) for each two files the claims quote that hold the same text."""
+    quoted, places = {}, {}
+    for i, c in enumerate(claims, 1):
+        for q in c.get("quotes") or []:
+            quoted.setdefault(q["file"], []).append(q["text"])
+            places.setdefault(q["file"], []).append(str(c.get("id") or f"claim {i}"))
+    whole, sentences = {}, {}
+    for f in quoted:
+        text = re.sub(r"\]\([^)]*\)|https?://\S+", " ", "\n".join(read_lines(src / f) or []))
+        whole[f] = letters(text)
+        sentences[f] = {s for part in re.split(r"(?<=[.!?\U00003002])\s+|\n\s*\n|\n(?=[-*#|])", text) if len(s := letters(part)) >= 40}
+    out, files = [], sorted(quoted)
+    for n, a in enumerate(files):
+        for b in files[n + 1:]:
+            if a.split(".layout.")[0].removesuffix(".txt") == b.split(".layout.")[0].removesuffix(".txt"):
+                continue
+            passage = next((t for x, y in ((a, b), (b, a)) for t in quoted[x] if len(k := letters(t)) >= 60 and k in whole[y]), None)
+            same = sum(map(len, sentences[a] & sentences[b]))
+            least = min(sum(map(len, sentences[f])) for f in (a, b))
+            if passage or same >= 900 and same * 2 >= least:
+                why = f"both hold: {clean(passage, 60)}" if passage else f"{same * 100 // least}% of the shorter one is in the other"
+                out.append((a, b, why, list(dict.fromkeys(places[a] + places[b]))))
+    return out
+
+
 def source_dates(src):
     """{file in sources/: "published ...; modified ...; fetched ...; archived copy of ...; version ...; retracted"} from
     sources/index.tsv. A PDF's dates are the file's own, so they read "created"; an archived copy's published cell ends
@@ -423,6 +456,8 @@ def main(argv=None):
     problems = claim_problems(claims, data, retracted_files(src))
     for where, reason in problems:
         print(f"CLAIM\t{where}\t{reason}")
+    for a, b, why, where in copies(src, data["claims"]):
+        print(f"COPY\t{clean(a)} = {clean(b)}\t{why}\t{', '.join(where)}")
     if bad:
         print(f"FAIL\t{bad} of {len(quotes)} quotes do not match; {out.name} not written")
     if problems:

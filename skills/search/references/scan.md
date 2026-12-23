@@ -80,7 +80,7 @@ Then group the rows into 3 to 6 implementation patterns: repositories that solve
 - Write the combination for the user's goal: which pattern, which repositories or components, and why, against each decision axis. Where the evidence cannot decide, say so and name the check that would.
 - `locate.py <topic>` lists every finding of `notes/` with its place in the archived digest or page. Pick the findings the scan cites into a picks file and run `locate.py <topic> scan-<date> --picks <file>`: at most 3 central claims, the ones the combination rests on, each located and from a source that is not retracted; at most 40 claims in all.
 - Set each central claim's standing in the picks (`references/formats.md`).
-- Support pass (`references/briefs.md`) on every located quote of the view, then verify each central claim rated full under report's Verify rules (its table, brief and vote rule), at most 3 verifier calls in all. `report.py <topic> scan-<date> --check` must print OK.
+- Support pass (`references/briefs.md`) on every located quote of the view, then verify each central claim rated full under report's Verify rules (its table, brief and vote rule), at most 3 verifier calls in all. `report.py <topic> scan-<date> --check` must print OK; two sources on a `COPY` line count as one, and an `independent` grade cannot rest on a copy of the authors' own text.
 
 ## 6. Write
 

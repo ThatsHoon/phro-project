@@ -59,7 +59,7 @@ class Prose(unittest.TestCase):
 
     def test_brief_numbers_the_cited_statements_with_their_evidence(self):
         self.assertEqual(self.run_cmd("brief", self.report, self.brief, "--plant", "0"),
-                         (0, [f"BRIEF\t4 statements\t0 planted\t{self.brief}"]))
+                         (0, ["NUMBER\t9\t30\t| Reading | 30 items [c1, c2] |", f"BRIEF\t4 statements\t0 planted\t{self.brief}"]))
         body = self.brief.read_text(encoding="utf-8").split("S<number>")[1]
         self.assertIn("S1. As of 2026-11-22 the test has 100 items [c1].\n  c1: The test has 100 items.\n"
                       "    source: official, ETS, https://x.example/h\n    withheld: the item bank\n"
@@ -74,7 +74,7 @@ class Prose(unittest.TestCase):
         self.assertNotIn("| c1 | 100 items", body)
 
     def test_planted_copies_are_added_and_a_missed_one_fails_the_reply(self):
-        self.assertEqual(self.run_cmd("brief", self.report, self.brief)[1], [f"BRIEF\t4 statements\t2 planted\t{self.brief}"])
+        self.assertEqual(self.run_cmd("brief", self.report, self.brief)[1][1:], [f"BRIEF\t4 statements\t2 planted\t{self.brief}"])
         planted = [l.split("\t") for l in Path(str(self.brief) + ".planted.tsv").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(planted, [["S5", "S1", "As of 2026-11-22 the test has 203 items [c1]."],
                                    ["S6", "S2", "| Reading | 64 items [c1, c2] |"]])
@@ -94,6 +94,16 @@ class Prose(unittest.TestCase):
             "PROSE\t4 statements\t3 rated\t2 stated\t1 stretched\t0 unbacked\t0 wrong"]))
         reply.write_text("S1\tstated\nS2\tstated\nS3\tstated\nS4\tunbacked\tall\nS5\twrong\nS6\tstretched\n", encoding="utf-8")
         self.assertEqual(self.run_cmd("score", self.report, self.brief, reply)[0], 0)
+
+    def test_a_number_is_looked_for_in_the_evidence_as_a_reader_would(self):
+        view = {"c1": {"claim": "It took 1,234.5 ms on 2.3 million rows.", "quotes": [
+            {"text": "an accuracy of 0.874", "qualifier": {"text": "at 37 degrees"}}]}}
+        entries = {"c1": {"votes": [{"evidence": "table 4 says 5120 nodes"}], "url": "https://x.example/2019/p"}}
+        for text in ("1,235 ms [c1]", "230만 행 [c1]", "87.4% 정확도 [c1]", "정확도 87% [c1]", "37도에서만 [c1]", "5.1k nodes [c1]", "2019년 글 [c1]",
+                     "3단계 [c1]", "2026-12-23 기준 [c1]", "https://a.example/778 참고 [c1]"):
+            self.assertEqual(m.unmatched(text, ["c1"], view, entries), [], text)
+        for text, lost in (("1,240 ms [c1]", ["1,240"]), ("240만 행 [c1]", ["240만"]), ("88.4% [c1]", ["88.4"]), ("5.3k nodes [c1]", ["5.3k"]), ("3.7배 [c1]", ["3.7"])):
+            self.assertEqual(m.unmatched(text, ["c1"], view, entries), lost, text)
 
     def test_a_report_without_a_view_fails(self):
         (self.dir / "extracts-x.json").unlink()

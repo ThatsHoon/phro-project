@@ -96,7 +96,7 @@ A small change (no new file) takes steps 1, 2 and 9 only. creator sets the size 
 
 **9. Build and connect.** The least certain part first, and where the model already passes: a hook, a command, a file it reads. Placement, joins, firing cases and their measurement are in [place.md](../../skills/creator/references/place.md).
 
-**10. Refute and close.** [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when either refutation is missing or ends in REFUTED. `changed` runs the same command before and after a fix and fails when nothing differs. Closing without building says why: `blocked` needs three attempts on different approaches that `attempt` ran, and what you ordered closes only on your word.
+**10. Refute and close.** When you asked for better than what exists, `creator.py compare` first runs the result and the strongest tool on inputs nobody opened during the build, and must win on every axis; a loss opens those inputs, and the next try needs new ones. [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when either refutation is missing or ends in REFUTED. `changed` runs the same command before and after a fix and fails when nothing differs. Closing without building says why: `blocked` needs three attempts on different approaches that `attempt` ran, and what you ordered closes only on your word.
 
 ---
 

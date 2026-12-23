@@ -9,7 +9,7 @@ Usage:
                browser (same checks)
 
 Judged by content, not extension or status: walls, error pages, short bodies and HTML posing
-as a PDF are refused. Readable copy: <name>.txt for a PDF (its text in reading order, so a
+as a PDF are refused; a source-code or settings file served as plain text may be short, not empty. Readable copy: <name>.txt for a PDF (its text in reading order, so a
 column's sentences stay together) and for plain text, <name>.layout.txt for a PDF's text in page
 layout (table rows kept; none after OCR), <name>.md for HTML, Markdown, arXiv HTML, YouTube captions and office files
 (hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, odt, ods, odp and epub, known by their bytes and read by this plugin's
@@ -110,6 +110,10 @@ META_PUBLISHED = ("citation_publication_date", "citation_date", "article:publish
 META_MODIFIED = ("article:modified_time", "og:updated_time", "datemodified", "dcterms.modified", "last-modified")
 LOCAL_TYPES = {".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown"}
 TEXT_TYPES = ("text/plain", "text/markdown", "text/x-markdown")
+CODE_FILE = re.compile(r"/(?:makefile|dockerfile|cmakelists\.txt|requirements[\w.-]*\.txt|[^/]*\.(?:"
+                       r"c|h|cc|cpp|cxx|hh|hpp|cu|cs|java|kt|kts|scala|swift|m|mm|go|rs|zig|py|pyi|pyx|rb|php|pl|pm|lua|r|jl|js|mjs|cjs|jsx|ts|tsx|vue|"
+                       r"svelte|dart|ex|exs|erl|hs|ml|mli|clj|lisp|el|f|f90|sh|bash|ps1|bat|sql|proto|thrift|graphql|cmake|mk|gradle|"
+                       r"json|jsonl|yaml|yml|toml|ini|cfg|conf|css|scss|glsl|wgsl|ksy))$")
 DROP = {"script", "style", "noscript", "svg", "template", "iframe", "form", "nav", "footer"}
 BLOCK = {"div", "section", "article", "main", "header", "aside", "blockquote", "ul", "ol", "dl", "dt", "dd",
          "figure", "figcaption"}
@@ -581,7 +585,9 @@ def convert(work, data, ctype, base, paths, want_pdf=False):
         return got({".md": text}, text, "html", final=base, published=published, modified=modified)
     if mime in TEXT_TYPES:
         text = decode(data, ctype)
-        check("", text)
+        if not text.strip():
+            raise Fail("empty file")
+        check("", text, length=not any(CODE_FILE.search(p) for p in paths))
         md = "markdown" in mime or any(p.endswith((".md", ".markdown")) for p in paths)
         return got({".md" if md else ".txt": text}, text, "text", final=base)
     raise Fail(f"unknown content: {mime or 'no content type'}")

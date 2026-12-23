@@ -15,6 +15,11 @@ items first, from claims.json and the evidence view beside the report
 (extracts-<stem>.json for report-<stem>.md). --plant N (default 2) adds N more statements at the end, each a copy of
 an earlier one with a number changed, and writes them to <brief out>.planted.tsv: a reader that rates one of those
 as stated did not read closely, so that reply is not used.
+Before the reader is spent, brief prints
+  NUMBER <line> <numbers> <the statement's first 80 characters>
+for each statement with a number that is nowhere in its evidence, rounding, unit words (thousand, million and the Korean
+ones) and percent against fraction allowed for. Whole numbers under 10 and full dates are not looked at. A line is
+something to look up, not always a fault: a difference or a conversion the writer worked out is listed too.
 score prints, tab-separated:
   STRETCHED|UNBACKED|WRONG <statement> <line> <what the reply says> <the statement's first 80 characters>
   MISSING <statement>                      a statement of the brief the reply has no line for
@@ -34,6 +39,9 @@ from pathlib import Path
 VERSION = "0.8.0"
 
 CITE = re.compile(r"\[(c\d+(?:,\s*c\d+)*)\]")
+NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(만|억|천|조|thousand|million|billion|trillion|[kKMB](?![a-zA-Z]))?")
+UNITS = {"천": 1e3, "만": 1e4, "억": 1e8, "조": 1e12, "thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12,
+         "k": 1e3, "m": 1e6, "b": 1e9}
 RATINGS = ("stated", "stretched", "unbacked", "wrong")
 BRIEF = """You are checking a report's sentences against the evidence they cite.
 
@@ -119,6 +127,31 @@ def plant(text, n):
     return None
 
 
+def numbers(text):
+    """(value, the size of its last digit, as written) for each number of the text outside citations, addresses and dates."""
+    text = re.sub(r"https?://\S+|\d{4}-\d\d-\d\d", " ", CITE.sub(" ", text))
+    out = []
+    for m in NUM.finditer(text):
+        unit = UNITS.get((m[3] or "").lower(), 1)
+        out.append((float(m[1].replace(",", "") + (m[2] or "")) * unit, unit * 10 ** -(len(m[2] or ".") - 1), m[0].strip()))
+    return out
+
+
+def unmatched(text, cites, view, entries):
+    """The text's numbers that its claims' evidence does not hold."""
+    parts = []
+    for i in cites:
+        e = entries.get(i, {})
+        parts += [str(e.get(k) or "") for k in ("claim", "quote", "venue", "url")]
+        parts += [str(v.get(k) or "") for v in e.get("votes") or [] for k in ("evidence", "withheld")]
+        parts.append((view.get(i) or {}).get("claim", ""))
+        parts += [t for q in (view.get(i) or {}).get("quotes") or [] for t in (q["text"], (q.get("qualifier") or {}).get("text", ""))]
+    raw = " ".join(parts)
+    held = [v for v, _, _ in numbers(raw)] + [float(d) for d in re.findall(r"\d+", raw)]
+    return [said for v, step, said in numbers(text) if (v >= 10 or step < 1)
+            and not any(abs(x - v) <= step / 2 + 1e-9 * max(1, v) for h in held for x in (h, h * 100, h / 100))]
+
+
 def listed(text, cites, view, entries):
     lines = []
     for i in cites:
@@ -157,6 +190,9 @@ def brief(a):
         changed = plant(cited[n][1], k)
         planted.append(f"S{len(cited) + k + 1}\tS{n + 1}\t{changed}\n")
         parts += listed(f"S{len(cited) + k + 1}. {changed}", cited[n][2], view, entries)
+    for line, text, cites in cited:
+        if lost := unmatched(text, cites, view, entries):
+            print(f"NUMBER\t{line}\t{', '.join(lost)}\t{text[:80]}")
     Path(a.out).write_text("\n".join(parts), encoding="utf-8", newline="\n")
     Path(a.out + ".planted.tsv").write_text("".join(planted), encoding="utf-8", newline="\n")
     print(f"BRIEF\t{len(cited)} statements\t{len(planted)} planted\t{a.out}")
