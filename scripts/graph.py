@@ -1668,17 +1668,32 @@ def family(suffix):
 
 def copies(root, db, file):
     """[(path, how it differs)] of the code files that are the same work as `file`: the same name and most lines alike,
-    or the same name in another language with symbols in common."""
+    or the same name in another language with symbols in common, or with none when other files of the two folders are
+    such a pair."""
     plain = lambda s: re.sub(r"[\W_]", "", s.lower())
     suffix, stem = Path(file).suffix, plain(Path(file).stem)
-    alike = [p for (p,) in db.execute("select path from files where kind='code' and path!=? order by path", (file,))
-             if plain(Path(p).stem) == stem]
+    code = [p for (p,) in db.execute("select path from files where kind='code' and path!=? order by path", (file,))]
+    alike = [p for p in code if plain(Path(p).stem) == stem]
     if not alike:
         return []
     text = lambda p: [x.rstrip() for x in (Path(root) / p).read_text(encoding="utf-8", errors="replace").splitlines()]
     names = lambda p: {plain(n) for (n,) in db.execute("select name from nodes where file=? and kind in "
                                                        "('function','method','class','constant')", (p,)) if len(n) > 3}
     count = lambda c: sum(c.values())
+    place = lambda p: (p.rpartition("/")[0], os.path.splitext(p)[1])
+    folders, known = {}, {}
+
+    def ported(p):
+        if not folders:
+            for x in code:
+                folders.setdefault(place(x), []).append((plain(Path(x).stem), x))
+        known_names = lambda x: known[x] if x in known else known.setdefault(x, names(x))
+        there = {}
+        for other, x in folders[place(p)]:
+            there.setdefault(other, []).append(x)
+        return any(len(known_names(x) & known_names(y)) >= COPY_NAMES
+                   for other, x in folders.get(place(file), []) if other != stem for y in there.get(other, []))
+
     out = []
     with contextlib.suppress(OSError):
         mine, my_names = text(file), names(file)
@@ -1688,6 +1703,9 @@ def copies(root, db, file):
                 shared = len(my_names & names(p))
                 if shared >= COPY_NAMES:
                     out.append((p, f"another language, {shared} names in common"))
+                elif ported(p):
+                    out.append((p, f"another language, {shared or 'no'} name{'' if shared == 1 else 's'} in common, "
+                                   "but the files beside both are ports"))
                 continue
             theirs = text(p)
             other = Counter(x.strip() for x in theirs if x.strip())

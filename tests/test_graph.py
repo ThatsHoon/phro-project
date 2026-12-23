@@ -264,6 +264,20 @@ def test_a_port_to_another_language_is_named_with_the_names_it_shares():
     assert "  pkg/CrashRules.kt  another language, 3 names in common" in out, out
 
 
+def test_a_port_with_other_names_is_known_by_the_port_beside_it():
+    body = "def crash_level(v):\n    return v\n\n\ndef roll_angle(v):\n    return v\n\n\ndef drop_speed(v):\n    return v\n"
+    port = "fun crashLevel(v: Int) = v\nfun rollAngle(v: Int) = v\nfun dropSpeed(v: Int) = v\n"
+    ask = with_grammars({"pkg/crash_rules.py": body, "app/CrashRules.kt": port,
+                         "pkg/crash_alarm.py": "def ring_bell(v):\n    return v\n", "app/CrashAlarm.kt": "fun onImpact(v: Int) = v\n",
+                         "web/CrashAlarm.kt": "fun paintIcon(v: Int) = v\n"})
+    if ask is None:
+        return
+    for name, other in (("pkg/crash_alarm.py", "app/CrashAlarm.kt"), ("app/CrashAlarm.kt", "pkg/crash_alarm.py")):
+        out = ask("impact", name)[1]
+        assert f"  {other}  another language, no names in common, but the files beside both are ports" in out, out
+        assert "web/CrashAlarm.kt  another" not in out, out
+
+
 def test_a_search_is_not_told_a_namesake_in_another_language_or_a_files_own_constant():
     root, env = checkout()
     (root / "pkg/words.py").write_text("NO_REPLY = 1\n\n\ndef sign_in():\n    return NO_REPLY\n", encoding="utf-8")
