@@ -158,6 +158,19 @@ def test_alt_text_drops_the_automatic_description():
     assert hancom.alt_text("선입니다만 굵다") == "선입니다만 굵다" and hancom.alt_text("표입니다") == ""
 
 
+def test_alt_text_drops_the_camera_lines_and_the_blank_lines_between():
+    size = "원본 그림의 이름: a.jpg\r\r\n원본 그림의 크기: 가로 10pixel, 세로 7pixel"
+    camera = ["사진 찍은 날짜: 2023년 10월 20일 오후 3:46", "카메라 제조 업체 : Canon", "카메라 모델 : EOS-1D", "프로그램 이름 : Photoshop 27.1",
+              "F-스톱 : 4.0", "노출 시간 : 1/250초", "ISO 감도 : 3200", "IOS 감도 : 1600", "색 대표 : sRGB", "노출 모드 : 수동", "화이트 밸런스 : 자동",
+              "35mm 초점 거리 : 25", "대비 : 일반", "채도 : 일반", "선명도 : 일반", "프로그램 노출 : 수동", "측광 모드 : 스팟 측광",
+              "플래시 모드 : 플래시 끔", "EXIF 버전 : 0231"]
+    assert hancom.alt_text("그림입니다.\r\r\n" + size) == "" and hancom.alt_text("그림입니다.\n\n" + size.replace("\r\r\n", "\n\n")) == ""
+    assert hancom.alt_text("\r\n".join(["그림입니다.", size, *camera])) == ""
+    assert hancom.alt_text("\r\n".join(["그림입니다.", size, *camera, "", "회사 로고", "대비: 원본보다 밝다"])) == "회사 로고 대비: 원본보다 밝다"
+    assert hancom.alt_text("This\u00a0is\u00a0Picture.\r\nOriginal Picture Name: shot.png") == ""
+    assert hancom.alt_text("카메라 모델 : EOS-1D를 고르는 법") == "카메라 모델 : EOS-1D를 고르는 법", "without Hancom's lead the author wrote it"
+
+
 def test_props_reads_hancoms_property_string():
     p = hancom.props("CommonSet:set:60:Name:wstring:2:c1 Caption:wstring:5:a: b  Value:int:1 Enabled:bool:1")
     assert p == {"Name": "c1", "Caption": "a: b ", "Value": "1", "Enabled": "1"}, p

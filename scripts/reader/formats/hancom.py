@@ -10,8 +10,10 @@ from ..model import (Bold, Break, Cell, Equation, Heading, Hidden, Inserted, Lin
 from ..text import source
 from .hancom_eq import tex
 
-AUTO_ALT = re.compile(r"^(그림|사각형|선|타원|글상자|표|수식)입니다(?:\.\s*|\s+|$)")
-_AUTO_FIELD = re.compile(r"^(?:원본 그림의 이름|원본 그림의 크기|사진 찍은 날짜)\s*:")
+AUTO_ALT = re.compile(r"^(그림|사각형|선|타원|글상자|표|수식)입니다(?:\.\s*|\s+|$)|^This\s+is\s+Picture(?:\.\s*|$)")
+_AUTO_FIELD = re.compile(r"^(?:원본 그림의 이름|원본 그림의 크기|사진 찍은 날짜|카메라 제조 업체|카메라 모델|프로그램 이름|F-스톱|노출 시간|I[SO]{2} 감도|"
+                         r"색 대표|노출 모드|화이트 밸런스|35mm 초점 거리|대비|채도|선명도|프로그램 노출|측광 모드|플래시 모드|EXIF 버전|"
+                         r"Original Picture (?:Name|Size))\s*:")
 STYLE_HEAD = re.compile(r"^(?:개요|outline|heading)\s*(\d+)$", re.I)
 
 # HWP 5.0 binary numbering-format code (the index) to the hwpx numFormat name; anything else is DIGIT
@@ -174,14 +176,14 @@ def strip_marker(inlines, marker) -> bool:
 
 def alt_text(comment: str) -> str:
     """A shape comment as alt text. The description Hancom writes on its own is left out: a lead such as "그림입니다."
-    and the lines it labels itself (the original picture's name and size, the date a photo was taken), on lines of
-    their own or run into the lead's line. What the author wrote is kept, its whitespace squashed."""
+    and the lines it labels itself (the original picture's name and size, what the camera recorded), on lines of
+    their own, with blank lines between or not, or run into the lead's line. What the author wrote is kept, its whitespace squashed."""
     lines = [ln.strip() for ln in re.split(r"\r\n|[\r\n]", comment.replace("\0", ""))]
     lead = AUTO_ALT.match(lines[0])
     if lead:
         rest = lines[0][lead.end():]
         k = 1
-        while k < len(lines) and _AUTO_FIELD.match(lines[k]):
+        while k < len(lines) and (not lines[k] or _AUTO_FIELD.match(lines[k])):
             k += 1
         lines = ["" if _AUTO_FIELD.match(rest) else rest] + lines[k:]
     return re.sub(r"\s+", " ", " ".join(lines)).strip()
