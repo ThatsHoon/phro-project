@@ -8,7 +8,7 @@
 - **그곳에서 얻은 이득:** 3회 실행 모두 outcome grader 7개 중 7개 통과. 다른 arm은 6.7과 6.3으로, 일부 실행에서 grader 하나쯤 차이다. 모든 arm이 테스트를 전부 지켰다.
 - **성숙도:** 스크립트는 실제 프로젝트의 임시 사본에서 돌려 봤지만, skill 전체가 실제 프로젝트에서 끝까지 실행된 적은 없다. 정량 결과는 fixture 하나에 기대고 있다.
 
-**시작:** `phro-project` plugin(MIT, 버전 0.48.0, Claude Code와 Python 3 필요)을 설치하고 프로젝트에서 `/phro-project:reconstruction`을 입력한다. 파일을 옮기기 때문에 스스로 시작하지 않으며([SKILL.md](../../../skills/reconstruction/SKILL.md)), 항상 저장소 루트 전체를 대상으로 한다([SKILL.md](../../../skills/reconstruction/SKILL.md)). 목록 작성만 필요하면 스크립트를 따로 돌리면 된다: `python scripts/restructure.py map <root>`, `... ledger <root>`.
+**시작:** `phro-project` plugin(MIT, 버전 0.48.1, Claude Code와 Python 3 필요)을 설치하고 프로젝트에서 `/phro-project:reconstruction`을 입력한다. 파일을 옮기기 때문에 스스로 시작하지 않으며([SKILL.md](../../../skills/reconstruction/SKILL.md)), 항상 저장소 루트 전체를 대상으로 한다([SKILL.md](../../../skills/reconstruction/SKILL.md)). 목록 작성만 필요하면 스크립트를 따로 돌리면 된다: `python scripts/restructure.py map <root>`, `... ledger <root>`.
 
 ## 1. 문제
 
@@ -26,9 +26,9 @@
 - **핵심 문서:** `docs/core`. 이 plugin의 compass skill이 관리하는 목표 문서와 영역 문서다.
 - **agent context:** AI agent가 여기서 일하려고 읽는 모든 텍스트. `CLAUDE.md`, `.claude/`, 메모리 파일, hook 텍스트, 툴 설명이다.
 - **한계(limit):** 어떤 길을 닫거나, 금지하거나, 승인을 요구하거나, 양을 제한하거나, 옛 모델을 적은 줄. 사용자가 정한 것만 실행을 구속하고, 세션이 스스로 쓴 것은 시도 기록으로 본다.
-- **외부 위치:** 프로젝트의 plugin 사본, 메모리 폴더, 예약 작업. 다른 폴더에서 이 프로젝트의 경로를 부른다.
+- **외부 위치:** 프로젝트의 plugin 사본, 메모리 폴더, 예약 작업. 다른 폴더에서 이 프로젝트의 경로를 부른다. 어느 브랜치에도 없는 작업 queue와 로컬 설정도 함께 다룬다.
 
-측정은 스크립트 네 개가 맡는다. `limits.py`는 한계를 나열하고 하나하나 판정했는지 확인하며(`scan`, `check`), `outside.py`는 이동한 경로를 외부 위치에 옮긴다(`places`, `draft`, `check`, `apply`, `restore`). `restructure.py`는 지도를 그리고 옮기며(`map`, `ledger`, `plan`, `apply`, `verify`, `undo`), `modularize.py`는 모듈이 단독으로 서는지 확인한다(`imports`, `copytest`, `contracts`, `alone`).
+측정은 스크립트 다섯 개가 맡는다. `limits.py`는 한계를 나열하고 하나하나 판정했는지 확인하며(`scan`, `check`), `outside.py`는 이동한 경로를 외부 위치에 옮긴다(`places`, `draft`, `check`, `apply`, `restore`). `restructure.py`는 지도를 그리고 옮기며(`map`, `ledger`, `plan`, `apply`, `verify`, `undo`), `modularize.py`는 모듈이 단독으로 서는지 확인한다(`imports`, `copytest`, `contracts`, `alone`). `shadow.py`는 git 저장소가 아닌 폴더에 따로 브랜치를 만들어 준다(`start`, `land`, `back`).
 
 ## 3. workflow 한눈에 보기
 
@@ -62,11 +62,11 @@ flowchart TD
 
 ## 4. 단계별 설명
 
-모든 쓰기는 `reconstruction-<date>` 브랜치의 worktree에서 일어나며, 단계마다 commit 하나를 남긴다. `.phro-project/reconstruction/progress.md`에 현재 단계, 사용자가 자기 말로 한 승인, 다음 단계를 기록하므로 context를 잃은 실행도 멈춘 곳에서 다시 이어 간다([SKILL.md](../../../skills/reconstruction/SKILL.md)).
+모든 쓰기는 `reconstruction-<date>` 브랜치의 worktree에서 일어나며, 단계마다 commit 하나를 남긴다. 루트가 git 저장소가 아니면 `shadow.py`가 별도 git 폴더에 파일을 기록하고 거기서 worktree를 연다. 반영은 fast-forward로만 하고, 되돌리는 명령을 함께 출력한다. 디스크에 파일이 두 벌 더 생기며, 실제 프로젝트에 반영해 본 적은 아직 없다([shadow.py](../../../scripts/shadow.py)). `.phro-project/reconstruction/progress.md`에 현재 단계, 사용자가 자기 말로 한 승인, 다음 단계를 기록하므로 context를 잃은 실행도 멈춘 곳에서 다시 이어 간다([SKILL.md](../../../skills/reconstruction/SKILL.md)).
 
-**1. 동결.** 모델이 프로젝트에 쓰기를 하는 세션, 예약 작업, 프로세스를 나열하고, 멈추기 전에 사용자에게 묻는다. 읽기만 하는 쪽은 계속 돈다. `docs/core`가 없으면 compass가 먼저 만든다([SKILL.md](../../../skills/reconstruction/SKILL.md)). *막는 것:* 옮기는 도중에 파일이 수정되는 일.
+**1. 동결.** 모델이 프로젝트에 쓰기를 하는 세션, 예약 작업, 프로세스를 나열하고, 멈추기 전에 사용자에게 묻는다. 읽기만 하는 쪽은 계속 돈다. `docs/core`가 없으면 compass가 먼저 만들고, id가 없는 목표에는 id를 붙인다([SKILL.md](../../../skills/reconstruction/SKILL.md)). *막는 것:* 옮기는 도중에 파일이 수정되는 일.
 
-**2. ledger.** 묻지 않고 사실에서 만든다. `restructure.py map`은 cluster(서로 참조하는 파일들), hub(여러 폴더에서 쓰이는 파일), 폴더 순환, 똑같은 중복, 백업, 끊어진 참조를 내놓고, code graph는 subsystem(심볼이 서로를 쓰는 파일들)을 더한다. 모델은 진입점, 계약, 테스트, 검사, 추적되지 않는 데이터, 외부 참조, agent context를 채운다. `restructure.py ledger`는 `UNCLAIMED`(어느 unit도 소유하지 않은 파일), `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY`, `UNLISTED-CONTEXT`에 모두 0을 보고해야 한다([SKILL.md](../../../skills/reconstruction/SKILL.md), [restructure.py](../../../scripts/restructure.py)). *막는 것:* 아무도 목록에 올리지 않은 파일이나 테스트를 잃는 일.
+**2. ledger.** 묻지 않고 사실에서 만든다. `restructure.py map`은 cluster(서로 참조하는 파일들), hub(여러 폴더에서 쓰이는 파일), 폴더 순환, 똑같은 중복, 백업, 끊어진 참조를 내놓고, code graph는 subsystem(심볼이 서로를 쓰는 파일들)을 더한다. 모델은 진입점, 계약, 테스트, 검사, 추적되지 않는 데이터, 외부 참조, agent context와 unit마다 어느 목표를 위한 것인지를 채운다. 목표가 없는 unit과 unit이 없는 목표는 사용자에게 보여 주며, 그 이유만으로 지우지 않는다. `restructure.py ledger`는 `UNCLAIMED`(어느 unit도 소유하지 않은 파일), `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY`, `UNLISTED-CONTEXT`와 목표 검사에 모두 0을 보고해야 한다([SKILL.md](../../../skills/reconstruction/SKILL.md), [restructure.py](../../../scripts/restructure.py)). *막는 것:* 아무도 목록에 올리지 않은 파일이나 테스트를 잃는 일.
 
 **3. baseline.** 모든 테스트와 검사를 두 번 돌리고, `modularize.py alone`, pinning test, agent baseline을 마련한다. agent baseline은 최근 실제 작업 5개를 평소 context만 가진 새 subagent에 맡겨 정답 여부, 도구 호출, token을 기록한 것이다. 그런 다음 사용자는 ledger를 단계 수와 시간 추정이 붙은 표로 보고 확인한다([SKILL.md](../../../skills/reconstruction/SKILL.md)). *막는 것:* 원래 있던 실패를 이동 탓으로 돌리는 일.
 

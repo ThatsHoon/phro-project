@@ -668,6 +668,18 @@ def test_ended_goal():
     assert hook(root, A, "SessionStart").count("goals that ended") == 0
 
 
+def test_idle_goals():
+    root = fresh()
+    goals(root)
+    t = path_of(ask(root, title="refund rule", extra=("--goal", "G1")))
+    out = q(root, "board").stdout
+    assert "IDLE-GOAL\tG2\tno logged work\tCertification" in out and "IDLE-GOAL\tG1" not in out and "G3" not in out, out
+    os.utime(t, (time.time() - 20 * 86400,) * 2)
+    assert "IDLE-GOAL\tG1\t20 days\tRefunds" in q(root, "board").stdout
+    path_of(q(root, "log", "--session", A, "--phase", "p", "--decision", "d", "--why", "w", "--evidence", "e", "--result", "r", "--goal", "G1"))
+    assert "IDLE-GOAL\tG1" not in q(root, "board").stdout
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

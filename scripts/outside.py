@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carry a finished move into the project's agent context outside its folder: its plugin copy, memory and scheduled tasks.
+"""Carry a finished move into what the branch does not hold: the project's plugin copy, memory, scheduled tasks, work queue and local settings.
 
   outside.py places <root>                                       those places, and how many of their files name project paths
   outside.py draft <root> [--from <worktree>[=<folder>]] [--at P]
@@ -8,7 +8,8 @@
   outside.py apply <root>                                        after the merge: write the drafts, keeping a copy of each file
   outside.py restore <root> <stamp>                              put back what that apply changed
 
-Nothing outside the project changes before `apply`, which refuses until the moved files are at their new paths in <root>.
+Of the queue, tickets and paused notes follow; the trail stays as it was written, since it says what was true then.
+Nothing outside the branch changes before `apply`, which refuses until the moved files are at their new paths in <root>.
 `--from` names a folder `restructure.py apply` ran in; `=<folder>` says where a nested repository sits in the project.
 `--at` adds a folder or file nobody could find by itself, such as a server script. Drafts are plain files: edit or delete one,
 or add one, and `apply` does the same to the real file. Prints paths and counts, never file contents.
@@ -17,6 +18,7 @@ Rows: `left` a moved path still in its old form; `unsure` a line to read, with t
 subfolder that moved; `conflict` a file that changed at both ends since the draft.
 """
 import argparse
+import importlib.util
 import json
 import re
 import shutil
@@ -163,7 +165,7 @@ class Desk:
         self.index.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def places(self):
-        return places.places(self.root) + [(f"at-{n}", Path(p)) for n, p in enumerate(self.data["at"], 1)]
+        return places.places(self.root) + places.unbranched(self.root) + [(f"at-{n}", Path(p)) for n, p in enumerate(self.data["at"], 1)]
 
     def found(self):
         for name, folder in self.places():
@@ -182,6 +184,20 @@ class Desk:
         if key in self.data["files"]:
             return places.read(self.draft_of(key)) if self.draft_of(key).is_file() else None
         return places.read(path)
+
+
+def commit_queue(desk, keys, message):
+    """The queue is a repository of its own, and its board is made from the tickets."""
+    rels = sorted(key.partition("/")[2] for key in keys if key.startswith(places.QUEUE + "/"))
+    if not rels:
+        return
+    spec = importlib.util.spec_from_file_location("phro_queue", Path(__file__).resolve().parent / "queue.py")
+    queue = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(queue)
+    try:
+        queue.commit(desk.root, message, rels)
+    except queue.Refused as why:
+        print(f"QUEUE\tedited but not committed: {why}")
 
 
 def beside(path, folder):
@@ -340,6 +356,7 @@ def command_apply(args):
     shutil.rmtree(desk.after / "files", ignore_errors=True)
     desk.save()
     print(f"STAMP\t{stamp}\nEDITED\t{len(edits) - deleted}\nDELETED\t{deleted}\nADDED\t{len(added)}\nBEFORE\t{before.as_posix()}")
+    commit_queue(desk, [key for key, _ in edits], "paths after the reconstruction")
     return 0
 
 
@@ -352,6 +369,7 @@ def command_restore(args):
         shutil.copyfile(before / "files" / key, path)
     for path in record["added"]:
         Path(path).unlink(missing_ok=True)
+    commit_queue(desk, [key for key, _ in record["files"]], "paths before the reconstruction")
     desk.data["applied"] = [i for i in desk.data["applied"] if i not in record["phases"]]
     desk.save()
     print(f"RESTORED\t{len(record['files'])}\nREMOVED\t{len(record['added'])}")

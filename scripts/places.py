@@ -2,11 +2,14 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 import clone
 import project_root
+
+QUEUE = "queue"
 
 
 def config_folder():
@@ -76,6 +79,24 @@ def places(root):
     return out
 
 
+def untracked(root, rel):
+    done = subprocess.run(["git", "-C", str(root), "ls-files", "--", rel], capture_output=True)
+    return done.returncode == 0 and not done.stdout.strip()
+
+
+def unbranched(root):
+    """[(name, place)] inside the project that a branch of it never holds, so a move there leaves them behind: the work queue,
+    which is a repository of its own, and this computer's Claude settings."""
+    root = home_of(root)
+    owned, out = (root / ".git").exists(), []
+    if (root / QUEUE / ".git").exists() and (owned or (root / project_root.SHADOW).is_dir()):
+        out.append((QUEUE, root / QUEUE))
+    local = root / ".claude/settings.local.json"
+    if owned and local.is_file() and untracked(root, ".claude/settings.local.json"):
+        out.append(("local-settings", local))
+    return out
+
+
 def refuse_shared(root, folder):
     config = config_folder()
     projects, mine = config / "projects", config / "projects" / key_of(home_of(root))
@@ -90,6 +111,8 @@ def files_in(name, folder, suffixes):
     a file still equal to the original's names the plugin's own paths, and an edit there would stop its updates."""
     if folder.is_file():
         return [folder]
+    if name == QUEUE:
+        return sorted(p for part in ("tickets", "notes") for p in (folder / part).glob("*.md"))
     if name.startswith("copy-"):
         known = json.loads((folder / clone.ORIGIN).read_text(encoding="utf-8")).get("files", {})
         found = [folder / rel for rel in clone.files_of(folder) if known.get(rel) != clone.digest(folder / rel)]

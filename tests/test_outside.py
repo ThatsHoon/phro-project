@@ -26,7 +26,8 @@ class World:
         self.home = Path(base).resolve() / "home"
         self.root = self.home / "work/proj"
         self.config = self.home / ".claude"
-        self.env = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.config)}
+        self.env = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.config),
+                    **{f"GIT_{who}_{what}": "t@t" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
         for rel, text in {"tools/eval.py": "print(1)\n", "scripts/graph.py": "G = 1\n", "run job/a.py": "A = 1\n", "mix/a.py": "A = 1\n", "mix/b.py": "B = 1\n",
                           "stay/x.py": "X = 1\n", ".gitignore": ".worktrees/\n.phro-project/\n", "CLAUDE.md": "Run `tools/eval.py`.\n"}.items():
             put(self.root / rel, text)
@@ -223,6 +224,36 @@ def test_old_mentions_reach_the_core_documents_and_skip_the_ledger_s_superseded_
     w.git("commit", "-qm", "docs")
     said = w.run("restructure", "verify", (stamp := w.move({"tools": "ops"})) and w.tree, stamp).stdout
     assert "old-mention\tdocs/core/app.md:1" in said and "old-mention\tlegacy/live.md:1" in said and "attic/old.md" not in said, said
+
+
+@world
+def test_the_queue_and_local_settings_follow_though_no_branch_holds_them(w):
+    put(w.root / ".gitignore", ".worktrees/\n.phro-project/\n.claude/settings.local.json\n")
+    w.git("add", "-A")
+    w.git("commit", "-qm", "ignore")
+    assert w.run("queue", "init", w.root).returncode == 0
+    asked = w.run("queue", "ask", w.root, "--title", "a", "--question", "keep tools/eval.py?", "--option", "A", "--priority", "2", "--reason", "r",
+                  "--session", "12345678-aaaa-bbbb-cccc-1234567890ab", "--link", "tools/eval.py")
+    assert asked.returncode == 0, asked.stdout + asked.stderr
+    ticket = next((w.root / "queue/tickets").glob("*.md"))
+    note, trail, local = (w.root / rel for rel in ("queue/notes/t1.md", "queue/trail.tsv", ".claude/settings.local.json"))
+    put(note, "## Files\n\ntools/eval.py\n")
+    put(trail, "2026-12-01T00:00:00Z\ts\tp\td\tw\ttools/eval.py\tok\tnone\n")
+    put(local, json.dumps({"permissions": {"allow": ["Bash(python tools/eval.py)"]}}))
+    inner = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(w.root / "queue"), *a], capture_output=True, text=True).stdout
+    inner("add", "-A")
+    inner("commit", "-qm", "t")
+    before = snapshot(ticket.parent, note.parent) | {local: local.read_bytes(), trail: trail.read_bytes()}
+    w.move({"tools": "ops"})
+    w.merge()
+    assert w.run("outside", "draft", w.root, "--from", w.tree).returncode == 0 and "LEFT\t0" in w.run("outside", "check", w.root).stdout
+    done = w.run("outside", "apply", w.root)
+    assert done.returncode == 0 and "QUEUE" not in done.stdout and "SKIPPED" not in done.stdout, done.stdout + done.stderr
+    assert all("tools/eval.py" not in p.read_text(encoding="utf-8") and "ops/eval.py" in p.read_text(encoding="utf-8") for p in (ticket, note, local))
+    assert trail.read_bytes() == before[trail], "the trail says what was true then"
+    assert inner("status", "--porcelain") == "" and "paths after" in inner("log", "-1", "--format=%s"), "the queue's own repository holds the edit"
+    assert w.run("outside", "restore", w.root, done.stdout.split("\n")[0].split("\t")[1]).returncode == 0
+    assert snapshot(ticket.parent, note.parent) | {local: local.read_bytes(), trail: trail.read_bytes()} == before and inner("status", "--porcelain") == ""
 
 
 @world

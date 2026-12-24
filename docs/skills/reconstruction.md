@@ -8,7 +8,7 @@ Rebuilds a whole repository into self-contained modules and a folder tree a seni
 - **It gained there:** 7 of 7 outcome graders in all 3 runs, against 6.7 and 6.3 for the other arms, about one grader in some runs. Every arm kept all the tests.
 - **Maturity:** the scripts have run on scratch copies of real projects; the full skill has not completed a run on a real project. The quantitative result rests on one fixture.
 
-**Start:** install the `phro-project` plugin (MIT, version 0.48.0, needs Claude Code and Python 3) and type `/phro-project:reconstruction` in the project. It never starts on its own, because it moves files ([SKILL.md](../../skills/reconstruction/SKILL.md)), and it always covers the whole repository root ([SKILL.md](../../skills/reconstruction/SKILL.md)). For the inventory alone, the scripts run standalone: `python scripts/restructure.py map <root>` and `... ledger <root>`.
+**Start:** install the `phro-project` plugin (MIT, version 0.48.1, needs Claude Code and Python 3) and type `/phro-project:reconstruction` in the project. It never starts on its own, because it moves files ([SKILL.md](../../skills/reconstruction/SKILL.md)), and it always covers the whole repository root ([SKILL.md](../../skills/reconstruction/SKILL.md)). For the inventory alone, the scripts run standalone: `python scripts/restructure.py map <root>` and `... ledger <root>`.
 
 ## 1. The problem
 
@@ -26,9 +26,9 @@ A repository that grows for years drifts, and the big restructuring that fixes i
 - **Core documents:** `docs/core`, the goal and area documents kept by this plugin's compass skill.
 - **Agent context:** every text an AI agent reads to work here: `CLAUDE.md`, `.claude/`, memory files, hook text, tool descriptions.
 - **Limit:** a line that closes a path, bans something, asks for approval, caps an amount or names an old model. The user's bind the run; a session's own are attempts.
-- **Outside places:** the project's plugin copy, memory folder and scheduled tasks, which name its paths from other folders.
+- **Outside places:** the project's plugin copy, memory folder and scheduled tasks, which name its paths from other folders, and the decision queue and local settings, which are on no branch.
 
-Four scripts do the measuring: `limits.py` lists the limits and holds the run to a verdict on each (`scan`, `check`); `outside.py` carries the moves to the outside places (`places`, `draft`, `check`, `apply`, `restore`); `restructure.py` maps and moves (`map`, `ledger`, `plan`, `apply`, `verify`, `undo`); `modularize.py` checks that modules stand alone (`imports`, `copytest`, `contracts`, `alone`).
+Five scripts do the measuring: `limits.py` lists the limits and holds the run to a verdict on each (`scan`, `check`); `outside.py` carries the moves to the outside places (`places`, `draft`, `check`, `apply`, `restore`); `restructure.py` maps and moves (`map`, `ledger`, `plan`, `apply`, `verify`, `undo`); `modularize.py` checks that modules stand alone (`imports`, `copytest`, `contracts`, `alone`); `shadow.py` gives a folder that is not a git repository a branch of its own (`start`, `land`, `back`).
 
 ## 3. Workflow at a glance
 
@@ -62,11 +62,11 @@ Rectangles are the model's work, diamonds are script gates, rounded boxes are yo
 
 ## 4. Step by step
 
-All writes happen in a worktree on a `reconstruction-<date>` branch, one commit per phase. `.phro-project/reconstruction/progress.md` records the stage, your approvals in your words and the next step, so a run that loses its context resumes where it stopped ([SKILL.md](../../skills/reconstruction/SKILL.md)).
+All writes happen in a worktree on a `reconstruction-<date>` branch, one commit per phase. When the root is not a git repository, `shadow.py` records its files in a separate git folder and opens the worktree from there; landing is fast-forward only and prints the command that takes it back. It holds the files twice more on the disk, and it has not landed on a real project yet ([shadow.py](../../scripts/shadow.py)). `.phro-project/reconstruction/progress.md` records the stage, your approvals in your words and the next step, so a run that loses its context resumes where it stopped ([SKILL.md](../../skills/reconstruction/SKILL.md)).
 
-**1. Freeze.** The model lists sessions, scheduled tasks and processes that write to the project and asks you before stopping them; readers keep running. If `docs/core` is missing, compass creates it first ([SKILL.md](../../skills/reconstruction/SKILL.md)). *Prevents:* a file edited while it moves.
+**1. Freeze.** The model lists sessions, scheduled tasks and processes that write to the project and asks you before stopping them; readers keep running. If `docs/core` is missing, compass creates it first, and goals without ids get them ([SKILL.md](../../skills/reconstruction/SKILL.md)). *Prevents:* a file edited while it moves.
 
-**2. Ledger.** Built from facts, never by asking. `restructure.py map` gives clusters (files that reference each other), hubs (files used across folders), folder cycles, identical duplicates, backups and dangling references; the code graph adds subsystems (files whose symbols use each other). The model adds entry points, contracts, tests, checks, untracked data, outside references and agent context. `restructure.py ledger` must report 0 for `UNCLAIMED` (a file no unit owns), `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY` and `UNLISTED-CONTEXT` ([SKILL.md](../../skills/reconstruction/SKILL.md), [restructure.py](../../scripts/restructure.py)). *Prevents:* losing a file or test nobody listed.
+**2. Ledger.** Built from facts, never by asking. `restructure.py map` gives clusters (files that reference each other), hubs (files used across folders), folder cycles, identical duplicates, backups and dangling references; the code graph adds subsystems (files whose symbols use each other). The model adds entry points, contracts, tests, checks, untracked data, outside references, agent context and the goals each unit serves. Units that serve no goal and goals no unit serves are shown to you, never deleted for it. `restructure.py ledger` must report 0 for `UNCLAIMED` (a file no unit owns), `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY`, `UNLISTED-CONTEXT` and the goal checks ([SKILL.md](../../skills/reconstruction/SKILL.md), [restructure.py](../../scripts/restructure.py)). *Prevents:* losing a file or test nobody listed.
 
 **3. Baseline.** Every test and check twice, `modularize.py alone`, pinning tests, and an agent baseline: 5 real recent tasks given to fresh subagents with only the usual context, recording right answers, tool calls and tokens. You then see the ledger as a table with an estimate of phases and hours, and confirm it ([SKILL.md](../../skills/reconstruction/SKILL.md)). *Prevents:* old failures blamed on the move.
 

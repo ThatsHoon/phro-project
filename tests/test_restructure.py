@@ -55,6 +55,7 @@ def put(root, rel, text):
 
 
 def tool(root, *args):
+    args = (*args, "--live") if args[0] == "apply" else args
     return subprocess.run([sys.executable, "-I", "-X", "utf8", str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8", cwd=root)
 
 
@@ -375,6 +376,25 @@ def ledger_demo():
         finally:
             memory.rmdir()
         assert said.returncode == 0 and "CONTEXT\t4" in said.stdout, said.stdout
+        del units["context"][-1]
+
+        def ledger(text, **aims):
+            put(root, "docs/core/goals.md", "# Goals\n\n## Final goal\n\n> ship\n\n## Now\n\n" + text)
+            for name in units["units"]:
+                units["units"][name].pop("goals", None)
+                if name in aims:
+                    units["units"][name]["goals"] = aims[name]
+            (root / "docs/core/units.json").write_text(json.dumps(units), encoding="utf-8")
+            return tool(root, "ledger", str(root))
+
+        said = ledger("- Fast search\n")
+        assert said.returncode == 1 and "UNNUMBERED-GOAL\t1\n  docs/core/goals.md:9\tFast search" in said.stdout and "UNSAID" not in said.stdout, said.stdout
+        listed = "- [G1] Fast search: 100 ms\n- [G2] Certified\n- [G3 x] Own index\n  > \"no\"\n"
+        said = ledger(listed, run=["G1", "G9"], web=["G3"])
+        assert said.returncode == 1 and "UNSAID-GOAL\t1\n  project" in said.stdout and "UNKNOWN-GOAL\t1\n  run\tG9" in said.stdout, "outside code needs none: " + said.stdout
+        said = ledger(listed, run=["G1"], web=["G3"], project=[])
+        assert said.returncode == 0 and "SERVES-NO-GOAL\t1\n  project" in said.stdout and "SERVES-ENDED-GOAL\t1\n  web\tG3" in said.stdout, said.stdout
+        assert "GOAL-WITHOUT-UNIT\t1\n  G2\tCertified" in said.stdout, said.stdout
     print("ledger ok")
 
 if __name__ == "__main__":

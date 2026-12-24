@@ -1,6 +1,8 @@
 """The project a session belongs to, when it was opened in a subfolder or a git worktree of it."""
 from pathlib import Path
 
+SHADOW = ".phro-project/reconstruction/root.git"
+
 
 def main_checkout(here):
     """The same folder in the repository's main checkout, or None when `here` is not in a linked worktree."""
@@ -15,7 +17,8 @@ def main_checkout(here):
             common = (linked / (linked / "commondir").read_text(encoding="utf-8").strip()).resolve()
         except (OSError, ValueError):
             continue
-        return common.parent / here.relative_to(folder) if common.name == ".git" else None
+        home = common.parent if common.name == ".git" else common.parents[2] if common.as_posix().endswith("/" + SHADOW) else None
+        return home and home / here.relative_to(folder)
     return None
 
 

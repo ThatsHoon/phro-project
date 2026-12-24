@@ -356,6 +356,7 @@ def demo():
     opened_elsewhere()
     goal_ids()
     goal_changes()
+    goals_without_ids()
     print("ok")
 
 
@@ -412,6 +413,19 @@ def goal_ids():
         assert "added by a session" not in compass.session_text(d), "an unmarked rule stays the user's"
         write(d, "docs/core/README.md", rule + " (세션: 두 번 빠졌다; 없앨 조건: hook이 검토할 때)\n")
         assert compass.lint(d) == [] and "added by a session" in compass.session_text(d)
+
+
+def goals_without_ids():
+    with tempfile.TemporaryDirectory() as d:
+        clean(d)
+        assert "no goal id" not in compass.session_text(d)
+        write(d, "docs/core/goals.md", GOALS.replace("[G1] ", "") + "- 환불\n")
+        said = compass.session_text(d, "startup", "12345678-aaaa-bbbb-cccc-1234567890ab")
+        assert "2 items of docs/core/goals.md have no goal id" in said and "compass refresh" in said, said
+        assert compass.goal_text(d, session_id="12345678-aaaa-bbbb-cccc-1234567890ab", prompt=True) == "", "said at the start, not with every prompt"
+        write(d, "docs/core/goals.md", GOALS + "- 환불\n")
+        said = compass.session_text(d)
+        assert "- G1 정산 먼저" in said and "1 items of" in said, said
 
 
 def kinds_of(found):

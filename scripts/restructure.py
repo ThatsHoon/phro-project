@@ -21,6 +21,7 @@ import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import goals
 import places
 import project_root
 
@@ -101,8 +102,12 @@ def dotted(rel):
 
 def left_out(folder):
     """A folder that is not the project's own: a dependency cache, a virtual environment, or a worktree of a repository,
-    which holds a second copy of its files."""
-    return folder.name in SKIP_DIRS or (folder / "pyvenv.cfg").exists() or (folder / ".git").is_file() and project_root.main_checkout(folder) is not None
+    which holds a second copy of its files. In a worktree, a repository's own worktree at the place it has in the project is its part."""
+    if folder.name in SKIP_DIRS or (folder / "pyvenv.cfg").exists():
+        return True
+    own = project_root.main_checkout(folder) if (folder / ".git").is_file() else None
+    above = own and project_root.main_checkout(folder.parent)
+    return own is not None and own != (above and above / folder.name)
 
 
 class Scan:
@@ -137,6 +142,7 @@ class Scan:
             rel_dir = "" if rel_dir == "." else rel_dir
             if rel_dir:
                 self.dirs.add(rel_dir)
+            names = [n for n in names if n != ".git"]
             code = sum(Path(n).suffix.lower() in SCRIPT for n in names)
             if len(names) >= BULK_FILES and code * 10 < len(names):
                 self.bulk[rel_dir] = len(names)
@@ -662,6 +668,9 @@ def moved_manifest(root, original, current, moves):
 
 def command_apply(args):
     root = Path(args.root).resolve()
+    if not args.live and not any((folder / ".git").exists() for folder in (root, *root.parents)):
+        sys.exit("error\tthis folder is not in a git repository, so the move would happen where people work, with no branch. "
+                 "Open one with shadow.py start and apply there, or pass --live for a folder nobody uses.")
     moves = load_plan(args.moves)
     errors = validate(root, moves)
     if errors:
@@ -889,6 +898,16 @@ def git_list(*where):
     return [n.decode("utf-8", "replace") for n in out.stdout.split(b"\0") if n] if out.returncode == 0 else None
 
 
+def root_files(root):
+    """What git would list if the folder were a repository, or None without git."""
+    bare = Path(tempfile.mkdtemp(prefix="ledger-git-"))
+    try:
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True, timeout=60)
+        return git_list("--git-dir", str(bare), "--work-tree", str(root))
+    finally:
+        shutil.rmtree(bare, ignore_errors=True)
+
+
 def project_files(root):
     """Git's view of the files: ignored ones left out. A folder that is not a repository is read as if it were one,
     so its .gitignore files count, and each repository inside it is listed by its own git."""
@@ -896,15 +915,11 @@ def project_files(root):
     if (root / ".git").exists():
         names = git_list("-C", str(root))
     elif shutil.which("git"):
-        bare = Path(tempfile.mkdtemp(prefix="ledger-git-"))
-        try:
-            subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True, timeout=60)
-            names = git_list("--git-dir", str(bare), "--work-tree", str(root))
-        finally:
-            shutil.rmtree(bare, ignore_errors=True)
-        if names is not None:
-            for sub in [n for n in names if n.endswith("/") and not left_out(root / n)]:
-                names += [sub + n for n in git_list("-C", str(root / sub)) or []]
+        names = root_files(root)
+    home = project_root.main_checkout(root) or root
+    if names is not None and not (home / ".git").exists():
+        for sub in [n for n in names if n.endswith("/") and not left_out(root / n)]:
+            names += [sub + n for n in git_list("-C", str(root / sub)) or []]
     if names is None:
         names = []
         for folder, dirs, files in os.walk(root):
@@ -953,6 +968,36 @@ def mentioned(rel, text):
     return rel in text or module in text or module.rsplit(".", 1)[-1] + ".py" in text and folder in text
 
 
+GOAL_ROWS = ("UNSAID-GOAL", "UNKNOWN-GOAL", "SERVES-NO-GOAL", "SERVES-ENDED-GOAL", "GOAL-WITHOUT-UNIT")
+
+
+def goals_of(root, units):
+    """Whether goals.md has ids, its items without one, and what the units' `goals` leave open. Only the first two rows are faults of the
+    ledger; the rest are for the user: code for no goal, code whose goals all ended, and a live goal nothing here serves."""
+    aims = {label: [] for label in GOAL_ROWS}
+    try:
+        found, bare, _ = goals.parse((root / goals.FILE).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError):
+        return False, [], aims
+    served = set()
+    for name, unit in units.items() if found else ():
+        if unit.get("outside"):
+            continue
+        given = unit.get("goals")
+        if not isinstance(given, list):
+            aims["UNSAID-GOAL"].append(name)
+            continue
+        served.update(given)
+        aims["UNKNOWN-GOAL"] += [f"{name}\t{gid}\tnot in goals.md, so it is done or never was" for gid in given if gid not in found]
+        states = {found[gid]["state"] for gid in given if gid in found}
+        if not given:
+            aims["SERVES-NO-GOAL"].append(name)
+        elif states and "live" not in states:
+            aims["SERVES-ENDED-GOAL"].append(f"{name}\t{' '.join(given)}")
+    aims["GOAL-WITHOUT-UNIT"] = [f"{gid}\t{goals.title(goal)}" for gid, goal in found.items() if goal["state"] == "live" and gid not in served]
+    return bool(found), [f"{goals.FILE.as_posix()}:{line}\t{goals.cut(text, goals.TITLE_CHARS)}" for line, text in bare], aims
+
+
 def command_ledger(args):
     root = Path(args.root).resolve()
     path = root / args.file
@@ -982,9 +1027,11 @@ def command_ledger(args):
     unlisted_context = [rel for rel in own if agent_text(rel) and not any(claims(p, rel) for p in inside)]
     held = [Path(p).expanduser().resolve() for p in away]
     unlisted_context += [folder.as_posix() for _, folder in places.places(root) if not any(h == folder or h in folder.parents for h in held)]
+    numbered, unnumbered, aims = goals_of(root, units)
     print(f"UNITS\t{len(units)}\tFILES\t{len(files)}\tCONTEXT\t{len(context)}")
     for label, rows in (("UNCLAIMED", unclaimed), ("EMPTY", empty), ("MISSING", missing),
-                        ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries), ("UNLISTED-CONTEXT", unlisted_context)):
+                        ("UNLISTED-TEST", unlisted_tests), ("UNLISTED-ENTRY", unlisted_entries), ("UNLISTED-CONTEXT", unlisted_context),
+                        ("UNNUMBERED-GOAL", unnumbered), *((label, aims[label]) for label in GOAL_ROWS if numbered)):
         print(f"{label}\t{len(rows)}")
         for row in rows[:args.limit]:
             print(f"  {row}")
@@ -993,7 +1040,7 @@ def command_ledger(args):
     for name, unit in units.items():
         counts = "\t".join(f"{k} {len(unit.get(k, []))}" for k in ("entry", "contracts", "tests", "checks"))
         print(f"unit\t{name}\t{counts}")
-    return 1 if unclaimed or empty or missing or unlisted_tests or unlisted_entries or unlisted_context else 0
+    return 1 if unclaimed or empty or missing or unlisted_tests or unlisted_entries or unlisted_context or unnumbered or aims["UNSAID-GOAL"] or aims["UNKNOWN-GOAL"] else 0
 
 
 def main():
@@ -1013,6 +1060,7 @@ def main():
     p = sub.add_parser("apply", help="move files and rewrite references, keeping what undo needs")
     p.add_argument("root")
     p.add_argument("moves")
+    p.add_argument("--live", action="store_true", help="move files in a folder that has no branch to go back to")
     p.add_argument("--limit", type=int, default=60)
     p = sub.add_parser("verify", help="after apply: lost references, syntax, changed code without a test, tests with fewer checks, old mentions")
     p.add_argument("root")

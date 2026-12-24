@@ -126,6 +126,11 @@ def listing(found, number):
                       *(f"- {name}" for name in names[:LISTED] + more), *shut(found)])
 
 
+def unnumbered(count, plugin):
+    return (f"{count} items of {FILE.as_posix()} have no goal id, so this session did not get them as goals, a change to one is announced to no session, "
+            f"and queue work cannot name the one it serves. Read that file before a large decision, and tell the user, who can run /{plugin}:compass refresh to give each an id.")
+
+
 def snapshot(found):
     return {gid: [goal["state"], *(goal[key] for key in ("text", "quote", "tried", "reopen", "proof")), *filter(None, [goal["unconfirmed"]])] for gid, goal in found.items()}
 

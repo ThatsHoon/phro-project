@@ -14,7 +14,8 @@ Scripts, which print paths and counts, never file contents:
 - `R` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/restructure.py`: `map`, `ledger`, `plan`, `apply`, `verify`, `undo`.
 - `M` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/modularize.py`: `imports`, `copytest`, `contracts`, and `alone` (imports each Python module of a package by itself in a fresh process, which shows an import cycle that only breaks in one order).
 - `L` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/limits.py`: `scan`, `check`: every line that closes a path, bans or caps something, and whether each has a verdict.
-- `O` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/outside.py`: `places`, `draft`, `check`, `apply`, `restore`: this project's plugin copy, memory and scheduled tasks, which name its paths from outside.
+- `O` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/outside.py`: `places`, `draft`, `check`, `apply`, `restore`: this project's plugin copy, memory and scheduled tasks, which name its paths from outside, and the decision queue and `.claude/settings.local.json`, which name them from inside but are on no branch.
+- `S` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/shadow.py`: `start`, `land`, `back`: the branch and worktree of a root that is not a git repository.
 - `G` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/graph.py`, `C` = `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/compass.py`.
 
 ## Rules for the whole run
@@ -25,7 +26,11 @@ Scripts, which print paths and counts, never file contents:
 - Behaviour does not change unless the approved target names the change.
 - Every write happens on a branch in a worktree: `git worktree add .worktrees/reconstruction-<date> -b reconstruction-<date>` with `.worktrees/` in `.git/info/exclude`. One commit per phase, with the repository's own author. Merging and pushing are the user's call.
 - A worktree holds no untracked files. Before the baseline, make every `data` entry of the ledger reachable at the same path inside the worktree (a link, or the configured root the code reads), and run the baseline and every gate in the worktree, so both see the same files.
-- A root that is not a repository: each repository inside it keeps its own history and gets its own branch and commits; moving such a repository's folder moves its `.git` with it. Whether the root becomes one repository is decided with the user in the target. Until then `undo` is the only way back for files outside those repositories, and the proposal says so.
+- A root that is not a repository gets its branch from `S`, never a move in the folder people work in (`R apply` refuses there):
+  - `S start <root> --dry-run` first. It prints the size, which is held twice more on the disk, and the files left out (secrets, over `--max-mb`). Show the user the size; when it is large, lower `--max-mb`. Then `S start <root>`. Its record is a git folder of its own under `.phro-project/reconstruction/`, so the root itself does not become a repository; whether it should is decided with the user in the target.
+  - Run each `nested` command it prints: a repository inside the root keeps its own history and gets its own branch, commits and merge. `R apply` moves its folder in the worktree like any other; then run `git worktree repair <its new path>` from the repository, and never add it to a commit of the root (`git add` takes the changed paths by name). In the project's folder it moves by hand right after landing, on the user's yes, since the landed files already name the new place.
+  - Files left out are `data` entries. Links to them in the worktree go in the record's `info/exclude`, never in a commit.
+  - Wherever this file says merge, run `S land <root>`, on the user's yes and with the programs that hold its files stopped. It refuses while the worktree has uncommitted files, and when the folder changed since, it gives the merge to run in the worktree first; run the gates again after it. `left-behind` lines are files to move by hand. Keep the `BACK` line in `progress.md`: it is the way back.
 - Keep `.phro-project/reconstruction/progress.md` in the project root (not the worktree) current after every step: the stage, the user's approvals in their words, the ledger and baseline state, each finished phase with its stamp and commit, the next step and open questions. After a compaction, read it before anything else, then read again the section of this file its next step is in, since a compaction keeps only the start of a long skill; continue from that step, and never redo a finished phase.
 - Nothing outside the project changes before the merge. The main checkout still has the old tree, and a plugin copy or a memory file that names the new one breaks every session working there. Edits wait as drafts (`O draft`), and `O apply` refuses until the moved files are in the main checkout.
 - `<root>` is the main checkout and `<worktree>` the branch. `R`, `M`, `L` and `C` run on the worktree once it exists, `O` on the root.
@@ -34,7 +39,7 @@ Scripts, which print paths and counts, never file contents:
 ## 1. Freeze and start
 
 1. Stop what writes to the project: sessions and forks working in it, scheduled tasks and jobs that write there. Readers such as servers may keep running on the main checkout. List sessions if a tool exists, list this project's scheduled tasks and running processes that use its paths, and get the user's yes. Resume them in section 11, or at a group merge in section 5.
-2. If `docs/core` does not exist, run the compass skill's "Init" first (`${CLAUDE_PLUGIN_ROOT}/skills/compass/SKILL.md`); its areas need the user's yes.
+2. If `docs/core` does not exist, run the compass skill's "Init" first (`${CLAUDE_PLUGIN_ROOT}/skills/compass/SKILL.md`); its areas need the user's yes. If it exists and `C lint <root>` prints `no-goal-id`, run that skill's "Refresh" first: without ids no unit can name the goal it serves, and no session hears a goal change.
 
 ## 2. The unit ledger
 
@@ -53,21 +58,24 @@ Before any proposal, write down everything that must still work afterwards. A un
 Write it to `docs/core/units.json`:
 ```
 {"units": {"<unit>": {"paths": ["src/stt/", "tools/stt_*.py"], "entry": ["python -m stt.serve (port 8091)"],
-   "contracts": ["src/stt/schema.json"], "tests": ["tests/test_stt.py"], "checks": ["ruff check src/stt"]}},
+   "contracts": ["src/stt/schema.json"], "tests": ["tests/test_stt.py"], "checks": ["ruff check src/stt"],
+   "goals": ["G3"]}},
  "legacy": ["old/"], "data": ["weights/stt/ (untracked)"], "outside": ["scheduled task nightly-eval runs tools/eval.py"],
  "context": ["CLAUDE.md", ".claude/", "docs/core/", "~/.claude/projects/<this project>/memory/", "~/phro-<PROJECT>/"]}
 ```
 A path ending in `/` is a folder; others are globs. Root files such as `README.md` belong to a unit named `project`, and code the project did not write is a unit of its own. `legacy` lists what is already superseded; it is a key, not a folder name. `context` lists the agent context: patterns inside the root, absolute or `~` paths outside it.
 
-A unit of code the project did not write carries `"outside": true`, which exempts it from the test and entry checks.
+A unit of code the project did not write carries `"outside": true`, which exempts it from the test, entry and goal checks.
 
-Run `R ledger <root>` until `UNCLAIMED`, `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY` and `UNLISTED-CONTEXT` are all 0: every file belongs to a unit, legacy or context, every pattern matches something, every listed contract, test and outside context path exists, every test file of the project's own code is in some unit's `tests`, every Python main and `package.json` with scripts is named in some unit's `entry`, and every agent instruction file, every `docs/core` file and every place `O places` finds is in `context`. It reads `.gitignore` even where the root is not a repository, and lists each repository inside it by its own git.
+`goals` names the ids in `docs/core/goals.md` the unit serves, and `[]` says it serves none. Read it from what the unit does and what the goal asks; a guess is marked as one in the table. An enabler such as a common layer serves the goals of the units that use it.
+
+Run `R ledger <root>` until `UNCLAIMED`, `EMPTY`, `MISSING`, `UNLISTED-TEST`, `UNLISTED-ENTRY`, `UNLISTED-CONTEXT`, `UNNUMBERED-GOAL`, `UNSAID-GOAL` and `UNKNOWN-GOAL` are all 0: every file belongs to a unit, legacy or context, every pattern matches something, every listed contract, test and outside context path exists, every test file of the project's own code is in some unit's `tests`, every Python main and `package.json` with scripts is named in some unit's `entry`, and every agent instruction file, every `docs/core` file and every plugin copy, memory folder and scheduled task `O places` finds is in `context`, and every unit says which goals it serves. It reads `.gitignore` even where the root is not a repository, and lists each repository inside it by its own git.
 
 Baseline: run every test and every check, twice for the suites, plus `M alone <root>` for Python packages, and save the outputs and collected counts under `.phro-project/reconstruction/baseline/`. A failure now is recorded, not blamed on the move; a test that differs between the two runs is marked flaky. A unit with no test gets one at its current location that pins what it does on real inputs, seen failing once by breaking the code.
 
 Agent baseline: pick 5 tasks from the project's recent real work (its queue, recent commits, open questions in `docs/core`), each a question an agent must answer before it edits: where the change goes, which tests cover it, what it must not import or break. Write each with its right answer named by ledger unit and the file inside it, so the answer still holds after the move, to `.phro-project/reconstruction/baseline/tasks.json`. Give each to a fresh subagent with the project root and the always-loaded context files from the ledger, never this conversation or the ledger, and record whether it was right, its tool calls and its tokens as the agent tool reports them.
 
-Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, the context entries and the always-loaded lines, and the estimate for the whole run: units, groups and phases, the baseline's run time, the hours the phases will take and the subagent rounds. Ask what is missing. Nothing goes further until the user confirms both.
+Show the user the ledger as a table, one row per unit with its counts of entry points, contracts, tests and checks, plus the data and outside lists, the context entries and the always-loaded lines, the ledger's goal lines (`SERVES-NO-GOAL`, `SERVES-ENDED-GOAL`, `GOAL-WITHOUT-UNIT`) and the estimate for the whole run: units, groups and phases, the baseline's run time, the hours the phases will take and the subagent rounds. Ask what is missing. Nothing goes further until the user confirms both.
 
 ## 3. Limits and tools
 
@@ -86,7 +94,7 @@ Design it as if the repository were new, for this project's domain, languages, c
 3. Experiments and runs: one folder per study or run, named by date and subject, listed one line each in an index README; their outputs and weights stay outside the source tree.
 4. Python modules share one lock file through the language's workspace tool where one exists, so modules do not each pin their own copies.
 5. Dependencies point one way: no folder cycles, a clear entry per module, each module testable alone.
-6. Superseded code goes to one folder for it, with a line on what replaced it. Each deletion needs its own yes.
+6. Superseded code goes to one folder for it, with a line on what replaced it. A unit that serves no goal, or only ended ones, is put to the user as a question: a goal nobody wrote down, or superseded. Never decide it by the missing goal alone. A goal without a unit gets a place in the tree or a line saying why not. Each deletion needs its own yes.
 7. Code the project did not write (a copied repository, a vendored library) goes to one folder for it, apart from the modules, with its source, version and any local patches in that folder's README. The rules below skip it.
 8. A senior developer new to the project grasps the map in 30 minutes: `structure.md` in about 5 minutes, two or three group READMEs in about 15, and the rest locating modules from their READMEs. So:
    - At most 10 domain or product folders at the top, plus the role folders this project needs (shared formats, tools, documents, superseded, outside code), at most 14 in all, and only the standard root files.
@@ -134,7 +142,7 @@ Read every document in `docs/core` against the new tree and follow the compass s
 
 1. Read what section 3 kept against the new tree: `L scan <worktree>` and `L check <worktree> --final`, with no question open and nothing left that was to go. New lines get a verdict too: a rule this run wrote is a session's rule, with its reason and what would drop it.
 2. After the user merges, and not before: `O draft <root> --from <worktree>` once more, `O check <root>`, show the user the counts of files edited, added and deleted, and on their yes `O apply <root>`. It keeps the originals under `context-before/`, and `O restore <root> <stamp>` puts them back.
-3. `O check <root>` again, now on the real files. Run the tests of the plugin copy when it has any of its own, and start its hooks once.
+3. `O check <root>` again, now on the real files. `O apply` commits the queue's own repository; the rows of `queue/trail.tsv` are a record of the past and keep their old paths. Run the tests of the plugin copy when it has any of its own, and start its hooks once.
 4. `sessions` lines name a Claude folder of a subfolder that moved: sessions opened there keep their memory under the old name. Offer to copy its `memory/` to the new name. Whether old sessions resume from the new folder is not known; say so.
 5. Apply the approved tool settings and measure the start of one fresh session (`tools.md`).
 

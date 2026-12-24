@@ -53,6 +53,7 @@ LINE_MAX = 120
 TRAIL = "trail.tsv"
 TRAIL_COLS = ("ts", "session", "phase", "decision", "why", "evidence", "result", "goal")
 NO_GOAL = "none"
+IDLE_DAYS = 14
 TRAIL_SHOWN = 8
 CELL_MAX = 300
 PHASE_MAX = 40
@@ -677,6 +678,23 @@ def cmd_pause(a):
     return save(a.root, path, t, f"pause {path.stem}", also=[(rel, text.rstrip("\n") + "\n")]), None
 
 
+def idle_goals(root):
+    """Live goals that no logged work has served for IDLE_DAYS: (id, title, days since the last, or None when there was none)."""
+    last = {}
+    for row in trail_rows(root):
+        last[row["goal"]] = max(last.get(row["goal"], 0), trail_time(row))
+    for path in (qdir(root) / "tickets").glob("*.md"):
+        try:
+            goal = read_ticket(path)["goal"]
+        except (ValueError, OSError):
+            continue
+        last[goal] = max(last.get(goal, 0), path.stat().st_mtime)
+    for gid, goal in goals.read(root).items():
+        days = int((time.time() - last[gid]) / 86400) if last.get(gid) else None
+        if goal["state"] == "live" and (days is None or days >= IDLE_DAYS):
+            yield gid, goals.title(goal), days
+
+
 def cmd_board(a):
     data = board(a.root)
     for t in data["tickets"]:
@@ -684,6 +702,8 @@ def cmd_board(a):
             print(f"WAITING\t{t['id']}\t{t['priority']}\t{clean(t['title'])[:80]}")
         if t["status"] != "done" and t["goal_state"] in ("dropped", "done"):
             print(f"ENDED-GOAL\t{t['id']}\t{t['goal']} {t['goal_state']}\t{clean(t['title'])[:80]}")
+    for gid, title, days in idle_goals(a.root):
+        print(f"IDLE-GOAL\t{gid}\t{'no logged work' if days is None else f'{days} days'}\t{title}")
     counts = ", ".join(f"{n} {s}" for s, n in data["counts"].items() if n)
     return qdir(a.root) / "board.json", f"{len(data['tickets'])} tickets" + (f": {counts}" if counts else "")
 
