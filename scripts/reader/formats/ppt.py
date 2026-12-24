@@ -170,11 +170,14 @@ class Presentation:
 
     def _project(self, body, size) -> int | None:
         """The persistIdRef of the VBAInfoAtom in a DocInfoList's VBAInfo, 0 (an id no object has) when the VBAInfo's
-        atom is missing or short; None without a VBAInfo."""
+        atom is missing or short; None without a VBAInfo, or with one that names no project and says it has no macros
+        (fHasMacros), as PowerPoint writes in a deck without any."""
         for _, _, typ, b, sz in self._children(body, size):
             if typ == rec.VBA_INFO:
                 for _, _, t, bb, ss in self._children(b, sz):
                     if t == rec.VBA_INFO_ATOM:
+                        if ss >= 8 and not any(struct.unpack_from("<II", self.doc, bb)):
+                            return None
                         return struct.unpack_from("<I", self.doc, bb)[0] if ss >= 4 else 0
                 return 0
         return None

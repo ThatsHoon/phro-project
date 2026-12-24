@@ -78,6 +78,7 @@ def _fallback() -> Path:
 
 
 CODE = "code"  # the folder under the root that keeps code digests (code_digest)
+HISTORY = "history"  # the folder under the root that keeps, per path, the texts last read (changes.remember)
 KEYS = "keys"  # the folder under the root that keeps document keys (key)
 
 
@@ -470,8 +471,15 @@ def prune(days: int = 30) -> int:
                         n += 1
                 except OSError:
                     pass
+    for record in (base / HISTORY).glob("*/*/record.json"):  # touched by every Read of its document
+        try:
+            if record.stat().st_mtime < cutoff:
+                shutil.rmtree(record.parent, ignore_errors=True)
+                n += 1
+        except OSError:
+            pass
     for bucket in base.iterdir():
-        if not bucket.is_dir() or bucket.name in ("offers", "failed", "pdf-declined", FIGURES, OCR, CODE, KEYS):
+        if not bucket.is_dir() or bucket.name in ("offers", "failed", "pdf-declined", FIGURES, OCR, CODE, KEYS, HISTORY):
             continue
         for d in bucket.iterdir():
             if d.name.startswith(".tmp-"):

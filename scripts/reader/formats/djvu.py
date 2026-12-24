@@ -65,7 +65,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
 
 from ..containers import bzz
-from ..limits import BIG_INPUT, MAX_INPUT, ReadError
+from ..limits import BIG_INPUT, MAX_INPUT, READ_LATE, ReadError
 from ..model import Doc, Heading, Link, Para, Section, Text
 
 DJVU_PAGES = 5_000       # pages read per conversion; the rest count page_cut
@@ -371,7 +371,8 @@ def _target(url: str, ids: dict, count: int):
 
 
 class _Reader:
-    def __init__(self, data: bytes, ctx, started, clock, folder=None):
+    def __init__(self, data: bytes, ctx, started, clock, folder=None, seconds=None):
+        self.seconds = DJVU_DEADLINE if seconds is None else seconds
         self.data, self.ctx, self.started, self.clock = data, ctx, started, clock
         self.folder = folder       # where an indirect document's component files are; None reading bytes alone
         self.left = bzz.BZZ_TOTAL  # BZZ output the document may still decode
@@ -720,8 +721,8 @@ class _Reader:
         return part
 
     def _late(self) -> bool:
-        """The page loop is past DJVU_DEADLINE seconds from `started`."""
-        return self.clock() - (self.started or self.clock()) > DJVU_DEADLINE
+        """The page loop is past `self.seconds` from `started`."""
+        return self.clock() - (self.started or self.clock()) > self.seconds
 
     def _fail(self):
         self.ctx.skipped["page"] += 1
@@ -742,8 +743,11 @@ class _Reader:
         textless = starved = images = read = 0
         capped = False
         for n, (number, title, start, end) in enumerate(pages):
-            if n >= DJVU_PAGES or self._late():
+            late = self._late()
+            if n >= DJVU_PAGES or late:
                 ctx.skipped["page_cut"] += len(pages) - n
+                if late:
+                    ctx.warnings.append(READ_LATE)
                 capped = True
                 break
             read += 1
@@ -771,6 +775,7 @@ class _Reader:
                 # and it and the rest count page_cut, once each (never also record or textless)
                 read -= 1
                 ctx.skipped["page_cut"] += len(pages) - n
+                ctx.warnings.append(READ_LATE)
                 capped = True
                 break
             if not got:
@@ -808,9 +813,9 @@ class _Reader:
         return Doc(title=self.title, blocks=sections)
 
 
-def parse_bytes(data, ctx, *, started=None, clock=time.monotonic, folder=None) -> Doc:
+def parse_bytes(data, ctx, *, started=None, clock=time.monotonic, folder=None, seconds=None) -> Doc:
     """A DjVu file's text layer as one page section per page, with its annotations and bookmarks. `started` and
-    `clock` are for the page loop's deadline, DJVU_DEADLINE (`started` is clock() at entry unless given); `folder`
+    `clock` are for the page loop's `seconds`, DJVU_DEADLINE unless given (`started` is clock() at entry); `folder`
     holds an indirect document's component files."""
     data = bytes(data)
     if started is None:
@@ -822,7 +827,7 @@ def parse_bytes(data, ctx, *, started=None, clock=time.monotonic, folder=None) -
         raise ReadError("damaged", "DjVu FORM too short")
     end = min(12 + size, len(data))  # a cut file is read as far as it goes; what does not fit counts record
     kind = data[12:16]
-    reader = _Reader(data, ctx, started, clock, folder)
+    reader = _Reader(data, ctx, started, clock, folder, seconds)
     if kind == b"DJVU":
         pages = [(1, "", 16, end)]
     elif kind == b"DJVM":
@@ -833,5 +838,5 @@ def parse_bytes(data, ctx, *, started=None, clock=time.monotonic, folder=None) -
     return reader.run(pages, short=kind == b"DJVU" and 12 + size > len(data))
 
 
-def parse(path, ctx, *, started=None) -> Doc:
-    return parse_bytes(Path(path).read_bytes(), ctx, started=started, folder=Path(path).parent)
+def parse(path, ctx, *, started=None, seconds=None) -> Doc:
+    return parse_bytes(Path(path).read_bytes(), ctx, started=started, folder=Path(path).parent, seconds=seconds)

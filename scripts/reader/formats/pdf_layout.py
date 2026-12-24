@@ -333,6 +333,7 @@ PARA_GAP = 1.25
 PITCH_BIN = 0.05
 PITCH_MAX = 2.0
 PITCH_SAMPLES = 3
+WORD_ROOM = 4    # chars of room after a cell's line that tell a break between words; 106 breaks inside one left at most 3.2
 FIT_SLACK = 2    # chars past a first word that must fit after a line for it to have been ended
 LIST_MARK = re.compile(r"[•◦▪▫‣⁃●○■□ㅇ◆◇▶▷▸▹►★☆◎※☞–-]|\d{1,3}[.)]|[가나라마바사아자차카타파하][.)]|[①-⑳❶-❿]\S*")
 TIER_STEP = 1.25  # a step of over this many sizes between rows of vertical glyphs, none of any column between, parts
@@ -1081,13 +1082,22 @@ def _ended(prev, ln, right, width=0) -> bool:
     return max(right - prev.box[2], width - prev.size - (prev.box[2] - prev.box[0])) > (len(first) + FIT_SLACK) * char
 
 
-def _joined(group, model) -> list:
-    """The lines of one block as inlines, joined by `join_break`; a run with a url is a Link."""
+def _between_words(prev, width, right) -> bool:
+    """Whether a cell of `width` whose text goes as far as `right` had room after `prev` for WORD_ROOM chars more: a
+    word cut at the cell's edge fills it."""
+    long = prev.box[2] - prev.box[0]
+    return min(width - prev.size - long, right - prev.box[2]) >= WORD_ROOM * long / max(1, len(prev.text))
+
+
+def _joined(group, model, width=0) -> list:
+    """The lines of one block (in a table cell of `width`) as inlines, joined by `join_break`; a run with a url is a
+    Link. Three lines or more tell how far to the right a line can go."""
+    right = max(ln.box[2] for ln in group) if len(group) > 2 else math.inf
     runs: List[Tuple[str, str]] = []
     prev = None
     for ln in group:
         if runs:
-            drop, sep = _join_parts(runs[-1][0], ln.text, model, prev.spaced)
+            drop, sep = _join_parts(runs[-1][0], ln.text, model, prev.spaced or bool(width) and _between_words(prev, width, right))
             if drop:
                 t, u = runs.pop()
                 if t[:-1]:
@@ -1107,7 +1117,7 @@ def _joined(group, model) -> list:
 
 def paragraphs(lns, model, body=None, width=0) -> List[Para]:
     """Paragraphs of `_groups`. Links become Link inlines; nothing is bold."""
-    return [Para(got) for got in (_joined(group, model) for group in _groups(lns, body, width)) if got]
+    return [Para(got) for got in (_joined(group, model, width) for group in _groups(lns, body, width)) if got]
 
 
 def _groups(lns, body=None, width=0) -> list:
@@ -1220,6 +1230,7 @@ def body_size(all_lines) -> float:
     return 0.0
 
 
+FRAMED_LEVEL = 4    # the level of a numbered title in a frame of its own, set no larger than the text
 HEAD_STEP = 1.15    # x the body size a rare size starts at to be a heading's
 HEAD_SHARE = 0.03   # of a document's chars set at a size or above it: under it the size is rare
 HEAD_CHARS = 60     # chars of a line that is a heading by a rare size under 1.25 x the body

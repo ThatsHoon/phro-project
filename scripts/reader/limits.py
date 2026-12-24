@@ -1,5 +1,4 @@
 """Budgets and the one error type every reader module raises."""
-import os
 
 MAX_INPUT = 512 * 2**20
 ZIP_TOTAL = 2**30
@@ -124,7 +123,15 @@ FIGURES_LATE = "figures not rendered: time"
 OCR_DPI = 200              # resolution a pdf page is rendered at for OCR
 OCR_MIN_EDGE = 64          # long side, in pixels, under which a picture is not read
 OCR_MIN_WORDS = 2          # words under which a picture gets no text
-OCR_WORKERS = min(4, os.cpu_count() or 1)  # pages recognized at once; 12 pages: 2.12, 1.34, 0.92 s a page at 1, 2, 4
+OCR_WORKERS = 4            # pages recognized at once on a busy machine (fewer with fewer cores or little memory); 12
+#                            pages: 2.12, 1.34, 0.92 s a page at 1, 2, 4
+OCR_WORKERS_MAX = 16       # pages at once while cores stand idle (ocr_room), never more than the cores
+OCR_HELD = 4               # pages the worker holds beside the ones it reads
+OCR_ROOM_IDLE = 0.25       # share of the cores that must stand idle for a page past OCR_WORKERS: on a 14-core laptop with
+#                            2 low-power cores 15-19% stood idle under full load, and 12 pages at once were no faster than 4
+OCR_ROOM_SECONDS = 0.5     # how long the load is watched before one more page is let in
+OCR_ROOM_FREE = 700 * 2**20  # free memory under which no page joins a running one, and twice which one past OCR_WORKERS needs: a page
+#                            takes about 110 MB
 OCR_RULE = 0.05            # shortest ruled-table rule, as a share of the page side it runs along
 OCR_RULE_THICK = 1 / 40    # thickest rule, in inches (at least 2 px); spike tables' rules 2-5 px at 150-300 dpi, noisy
 #                            included, all found; 1/60 loses them at 150 and 200 dpi; no text page gives a rule at 1/20

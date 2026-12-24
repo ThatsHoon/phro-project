@@ -76,6 +76,37 @@ def test_latin_page_goes_to_tess_eng():
     assert len(win.calls) == 1 and hint is False
 
 
+def test_page_after_a_latin_one_is_read_by_eng_alone():
+    win = Win(lambda g: page(ENGLISH))
+    tess = Tess({"eng", "kor"}, lambda g, langs: page(ENGLISH, "tess-" + langs, conf=96))
+    eng = ocr.Engines(win, tess, True)
+    for _ in range(3):
+        got, _ = rp(G, eng, FAR, "page")
+        assert got.engine == "tess-eng" and text(got) == " ".join(ENGLISH)
+    assert len(win.calls) == 1 and tess.calls == [("eng", limits.TESS_PSM_LATIN)] * 3, (len(win.calls), tess.calls)
+
+
+def test_korean_page_after_a_latin_one_is_still_korean():
+    seen = iter([ENGLISH, CLEAN_KO, CLEAN_KO])
+    win = Win(lambda g: page(next(seen)))
+    confs = iter([96, 40])
+    tess = Tess({"eng", "kor"}, lambda g, langs: page(ENGLISH, "tess-" + langs, conf=next(confs)))
+    eng = ocr.Engines(win, tess, True)
+    got = [rp(G, eng, FAR, "page")[0] for _ in range(3)]
+    assert [p.engine for p in got] == ["tess-eng", "win-ko", "win-ko"] and text(got[1]) == " ".join(CLEAN_KO)
+    assert len(win.calls) == 3 and len(tess.calls) == 2, "the page after the Korean one asks Windows first again"
+
+
+def test_doubtful_latin_page_after_a_latin_one_is_read_by_eng_once():
+    confs = iter([96, 70])
+    win = Win(lambda g: page(ENGLISH))
+    tess = Tess({"eng", "kor"}, lambda g, langs: page(ENGLISH, "tess-" + langs, conf=next(confs)))
+    eng = ocr.Engines(win, tess, True)
+    rp(G, eng, FAR, "page")
+    got, _ = rp(G, eng, FAR, "page")
+    assert got.engine == "tess-eng" and len(win.calls) == 2 and len(tess.calls) == 2, tess.calls
+
+
 def test_latin_page_without_tess_keeps_windows():
     win = Win(lambda g: page(ENGLISH))
     got, hint = rp(G, ocr.Engines(win, None, True), FAR, "page")

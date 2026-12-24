@@ -23,7 +23,8 @@ from ..containers import flate
 from ..images import sniff
 from ..limits import ReadError
 from ..model import Bold, Cell, Doc, Image, NoteRef, Para, Table, Text
-from .hancom import equation, flat, heading_level, lone_equations, next_marker, paragraph, place, plain
+from . import hancom_heads
+from .hancom import Look, Scopes, equation, flat, heading_level, lone_equations, next_marker, paragraph, place, plain
 from .hancom import style_name_level
 from .hancom_chars import overlapped
 from .word_fields import comment_note, properties
@@ -152,15 +153,28 @@ class _Cur:
         return int.from_bytes(self.take(4), "little")
 
 
-class _Para:
+def _shape(b: bytes) -> tuple[int, bool]:
+    """A character shape's size and boldness."""
+    return int.from_bytes(b[:2], "little"), bool(b[26] & 2)
+
+
+class _Para(Look):
     """A paragraph being read: its inlines, the run's text and boldness, its equations, the blocks after it and its
     outline level and number."""
 
-    def __init__(self):
+    def __init__(self, nohead):
+        super().__init__(nohead)
         self.inl, self.run, self.bold, self.eqs, self.extras = [], [], False, [], []
+        self.size, self.counted = 0, 0
         self.level, self.number = 0, None
 
+    def count(self):
+        self.look("".join(self.run[self.counted:]), self.bold, self.size)
+        self.counted = len(self.run)
+
     def flush(self):
+        self.count()
+        self.counted = 0
         if self.run:
             t = Text("".join(self.run))
             self.inl.append(Bold([t]) if self.bold else t)
@@ -172,6 +186,8 @@ class _Para:
 
 
 class _Reader:
+    saw = Scopes.saw
+
     def __init__(self, ctx, doc):
         self.ctx, self.doc = ctx, doc
         self.styles: list[int] = []
@@ -181,6 +197,7 @@ class _Reader:
         self.notes = Counter()
         self.pictures: list = []
         self.image_bytes = 0
+        self.looks, self.inner = [], {}  # hancom.Scopes.saw
 
     def plist(self, cur, depth, out, nohead=True) -> list:
         """Paragraphs up to the list's end (a paragraph of no characters) into `out`."""
@@ -199,8 +216,8 @@ class _Reader:
         lines, styled = cur.u16(), cur.u8()
         cur.skip(5)
         style = cur.u8()
-        st = _Para()
-        st.bold = bool(cur.take(31)[26] & 2)
+        st = _Para(nohead)
+        st.size, st.bold = _shape(cur.take(31))
         if follow == 0:
             cur.skip(187)
         cur.skip(14 * lines)
@@ -208,12 +225,15 @@ class _Reader:
         if styled:
             for i in range(n):
                 if cur.u8() != 1:
-                    runs[i] = bool(cur.take(31)[26] & 2)
+                    runs[i] = _shape(cur.take(31))
         i = 0
         while i < n:
-            if i in runs and runs[i] != st.bold:
-                st.flush()
-                st.bold = runs[i]
+            if i in runs and runs[i] != (st.size, st.bold):
+                size, bold = runs[i]
+                if bold != st.bold:
+                    st.flush()
+                st.count()
+                st.size, st.bold = size, bold
             ch = cur.u16()
             i += 1
             if ch in (0, 13):
@@ -425,6 +445,7 @@ class _Reader:
         if not nohead:
             level = heading_level(min(st.level, 6) or (self.styles[style] if style < len(self.styles) else 0), text)
         main = paragraph(st.inl, text, level, st.number)
+        self.saw(st, main)
         return ([main] if main else []) + out + st.extras
 
     def images(self, cur) -> None:
@@ -483,6 +504,7 @@ def parse(path, ctx) -> Doc:
         raise ReadError("damaged", "hwp 3.x body cut short in its fonts or styles") from None
     with ctx.guard("document"):
         r.plist(cur, 0, doc.blocks, nohead=False)
+        hancom_heads.find(doc.blocks, r.looks, r.inner)
         r.images(cur)
     for name, img, holder in r.pictures:
         if not img.data and img in holder:

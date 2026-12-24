@@ -100,7 +100,7 @@ Every parser returns the same document model, and one renderer writes all the Ma
 | Stage | Limit | When it runs out |
 |---|---|---|
 | Hook | 55 s, under the 60 s timeout in `hooks.json` | With less than 5 s left, deny instead of starting a conversion |
-| Conversion | 45 s | Parsers stop at 36 s and the renderer at 41 s. The partial result says it was cut and gives the command that reads the rest. |
+| Conversion | 45 s | Parsers stop at 80% of the time given (36 s) and the renderer at 91% (41 s); a run given longer reads longer, pdf and DjVu pages included. The partial result says it was cut and gives the command that reads the rest. |
 | Run by hand | 110 s, or `--seconds N` | The reader offers a 15-minute background run |
 | Size | 512 MiB in, 20 MB out | Deny, with a suggestion to ask for a smaller file |
 | Read size | 20,000 tokens a Read | The Read gets a line limit and is told the offset to continue from |
@@ -108,6 +108,10 @@ Every parser returns the same document model, and one renderer writes all the Ma
 **6 Reply** ([`gate.py`](../../scripts/reader/gate.py#L258)). On success the hook rewrites the Read to `out.md`. A context line, capped near 600 characters, says the view is read-only, names the skill for editing (`anthropic-skills:docx`, `:pptx`, `:xlsx`, `:pdf`), and lists what was cut, left unread or possibly garbled. On failure the hook denies with one reason and one next step: retry by hand, ask for an unprotected copy, or use a named skill. A pdf that fails goes to Claude's own Read instead.
 
 **Search** ([`grep.py`](../../scripts/reader/grep.py)). `read.py grep "<regex>" <file or folder>` searches the converted text of any format and prints page or section, line and sentence. *Prevents:* a new unzip-and-regex script for every question about a document; in one month of real sessions 244 commands opened documents that way against 60 Reads, and 138 of them were searches.
+
+**What changed** ([`changes.py`](../../scripts/reader/changes.py)). `read.py diff <old> <new>` compares two documents of any format through their converted text: under each heading, the changed lines with the words marked (`[-100-]{+200+}`), the added, the removed and the moved ones, each with its line for Read. With one file, the older side is the version in git (`--rev` picks one), else the text kept from the last time it was read (`--last`). When a document says otherwise than at its last Read, the Read's own note says so and gives the command. *Prevents:* reading a revised document whole again to find three changed numbers.
+
+**OCR pace** ([`ocr_room.py`](../../scripts/reader/ocr_room.py)). Pages are read by 4 workers. More are let in, up to 16, while a quarter of the cores stand idle and memory is free; fewer when memory is short, down to one. The load is looked at again as pages finish, so the pace follows what else the PC is doing.
 
 **Refused reads** ([`gate.py`](../../scripts/reader/gate.py), `refused`). Claude Code turns down a Read of docx, xlsx, pptx, odt, epub and other formats on its own binary list before a `PreToolUse` hook can act. A `PostToolBatch` hook sees the refusal, converts the file and names the Markdown to Read. *Prevents:* the automatic path being dead for exactly the most common office formats, as it was until this was found by running it.
 
@@ -200,5 +204,22 @@ The OCR row follows the code (part 4). The table in benchmark-design.md still sa
 - **Small generated sample:** one file per format. Sheets sit at 1.00 on both sides, which decides nothing.
 - **Coverage:** about 30 of the 114 extensions have a bench line. The rest rest on the unit tests and the corpus rounds.
 - **Not documented:** a comparison with pandoc; the fidelity weights; reader quality without OCR on macOS and Linux; OCR accuracy; the 84 ms fast path under slow antivirus scanning; an option to drop e-book pictures (none exists; `PHRO_READER_OFF` works per extension only).
-- **Not read:** DRM Kindle books, KFX and Topaz; iWork bundles saved as folders; Project views and time-phased data; DjVu scans without a text layer. Protected files of any format: no password is tried and DRM is not removed.
+- **Not read:** DRM Kindle books, KFX and Topaz; iWork bundles saved as folders; Project views and time-phased data; DjVu scans without a text layer. Protected files of any format: no password is tried and DRM is not removed. What is planned for these is in section 10.
+- **OCR pace:** on a 14-core laptop with other programs running, letting in more than 4 workers was as fast as 4 (16 to 17 s against 14 to 18 s for the same 8 pages). A gain on a larger or idle PC has not been measured.
 - **Private corpus:** a round over about 13,000 private documents moved 55 files from unsupported to ok and 32 from damaged to ok. The total failure count is not given, and those files cannot be shared to rerun.
+
+## 10. Future work: what it cannot read yet
+
+| What | Today | What it needs |
+|---|---|---|
+| `.cell` and `.show` in Hancom's own binary layout | Refused; ones saved in Microsoft's formats are read | Real sample files, then the record layout worked out from them |
+| DjVu scans without a text layer | The page is counted as having no text | A decoder for the page image (JB2 and IW44), then the OCR that pdf scans already go through |
+| iWork documents saved as a folder | Only the single-file form is read | The folder taken as one document by the hook, which today is given files alone |
+| Files locked by a password or DRM | Refused with the reason | For a password: a way for the user to give it that keeps it out of the chat and the logs. DRM is not removed, by choice |
+
+Read, but checked too little:
+
+- **macOS and Linux:** the code has branches for both and the tests cover them with stand-ins; no run on a real machine.
+- **`oxps` and `djvu`:** only a few documents in the corpus.
+- **Macros in `.ppt`:** read, and tested on generated files; no presentation with macros is in the corpus.
+- **PDF tables:** one-row boxes are written as text or headings, not as tables; see [benchmark.md](../benchmark.md).

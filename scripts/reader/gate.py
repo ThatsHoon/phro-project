@@ -146,9 +146,9 @@ def _quoted(path):
     return "'" + lead + quote(s, safe="/:") + "'"
 
 
-def _by_hand(path, engine=""):
+def _by_hand(path, engine="", command="convert"):
     script = f'"{READ_PY}"' if "'" in str(READ_PY) else _quoted(READ_PY)
-    return f"python -I -X utf8 {script} convert {_quoted(path)}" + (f" --engine {engine}" if engine else "")
+    return f"python -I -X utf8 {script} {command} {_quoted(path)}" + (f" --engine {engine}" if engine else "")
 
 
 def looks_like_text(path):
@@ -476,8 +476,8 @@ def _pending(meta):
 
 def _reach(path, meta, out_md, short=False):
     """The sentence naming the read that gets what the deadline left out of a partial entry, in fewer words when
-    `short`: for a pdf range entry the same pages= read again, for a whole pdf the pages= read of the first pages
-    left (and how far they go), else the convert by hand that finishes the entry, or that one was cut too when
+    `short`: none when the pages past the cut (_past_cut) are all that is left, for a pdf range entry the same pages=
+    read again, for a whole pdf the pages= read of the first pages left (and how far they go), else the convert by hand that finishes the entry, or that one was cut too when
     the entry is a hand run's whose read the time cut (it names the native engine for a
     pdf entry read natively, and no engine for one pdfium read: read.py then goes to the pdf venv by itself, so
     either run stores under the entry's own key); "" when the entry is whole."""
@@ -486,7 +486,11 @@ def _reach(path, meta, out_md, short=False):
     rest = " for the rest" if short else " for the text the time left out"
     if reader.ext_of(path) == "pdf":
         _, a, b = (out_md.parent.name.split("-") + ["", ""])[:3]
-        if a[:1] == "p" and a[1:].isdigit() and b.isdigit():
+        ranged = a[:1] == "p" and a[1:].isdigit() and b.isdigit()
+        if set(meta.get("warnings") or []) & {limits.READ_LATE, limits.OCR_LATE} == {limits.READ_LATE} and _past_cut(
+                meta, int(b) if ranged else None):
+            return ""
+        if ranged:
             return f' Read the pdf with pages="{_span(int(a[1:]), int(b))}" again{rest}.'
         if pages := _pending(meta):
             a = pages[0]
@@ -579,7 +583,17 @@ def _blank(meta, out_md):
     return not any(line.strip() and not BLANK_TITLE.fullmatch(line.strip()) for line in text.split("\n"))
 
 
-def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window=""):
+def _changed(event, path, entry):
+    """The sentence for a document that says otherwise than when it was last read, and the command that tells what;
+    "" for one that does not."""
+    from reader import changes
+    sid = event.get("session_id")
+    if not changes.remember(path, entry, sid if isinstance(sid, str) else ""):
+        return ""
+    return f" It changed since it was last read; for what changed: {_by_hand(path, command='diff --last')}."
+
+
+def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window="", changed=""):
     """additionalContext for an allow, never past CONTEXT_MAX - 1 characters but for a partial entry whose convert
     command, never cut, holds a long path. Room goes first to the head (the file name cut short when it must, by
     no more than the sentences kept need) with, for all but pdf, the edit hint (dropped before the index's floor
@@ -637,6 +651,7 @@ def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window="")
     def take(key, text):
         if text and used() + len(text) <= CONTEXT_MAX - 1:
             parts[key] = text
+    take("changed", changed)
     if pdf:
         take("past_end", past_end)
         take("hint", PDF_HINT)
@@ -657,10 +672,10 @@ def _context(path, meta, out_md, *, past_end="", offer="", upto=None, window="")
         if runs:
             take("figures", _clause(" Vector figures on pages ", [_span(*r) for r in runs], " are linked as images.",
                                     used()))
-        order = ("hint", "past_end", "offer", "unrendered", "figures", "unread")
+        order = ("changed", "hint", "past_end", "offer", "unrendered", "figures", "unread")
     else:
         take("offer", offer)
-        order = ("offer", "unread")
+        order = ("changed", "offer", "unread")
     cut = meta.get("partial") is True and limits.READ_LATE in (meta.get("warnings") or [])
     unread = [" ".join(str(x).split()) for x in meta.get("unread") or [] if not (cut and x == limits.READ_REST)]
     if unread:
@@ -902,7 +917,7 @@ def _generic(event, path, start, timeout, command):
         if mark is not None and mark.exists():
             offer = ""
     limit, window = _window(meta, event["tool_input"])
-    context = _context(path, meta, out_md, offer=offer, window=window)
+    context = _context(path, meta, out_md, offer=offer, window=window, changed=_changed(event, path, entry))
     if offer and mark is not None and offer in context:
         _touch(mark)
     return _allow(event, path, out_md, context, **limit)
@@ -1078,7 +1093,8 @@ def _pdf_read(event, path, start, timeout, command, venv, engine, repair):
     kept = {k: v for k, v in event["tool_input"].items() if k not in drop}
     limit, window = _window(meta, {**kept, **{k: v for k, v in at.items() if k != "limit"}}, at.get("limit"), named)
     at.update(limit)
-    context = _context(path, meta, out_md, past_end=past_end, offer=offer, upto=upto, window=window)
+    context = _context(path, meta, out_md, past_end=past_end, offer=offer, upto=upto, window=window,
+                       changed="" if ranged else _changed(event, path, entry))
     if offer and mark is not None and offer in context:
         _touch(mark)
     return _allow(event, path, out_md, context, drop, **at)

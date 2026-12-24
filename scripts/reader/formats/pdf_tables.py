@@ -1131,7 +1131,7 @@ def _to_table(grid) -> Table:
 
 
 def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
-           tolerance=TOLERANCE) -> List[Found]:
+           tolerance=TOLERANCE, boxes=None) -> List[Found]:
     """The tables of one page, from its rule segments (dochan tables.py `_build_tables_python`).
 
     Rules that touch make a component; its rule coordinates are the grid axes, and a missing
@@ -1139,7 +1139,8 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
     is a nested table in that cell's blocks. Text goes by fragment to the cell holding its
     reference point, through pdf_layout.lines and paragraphs, with `model` (default `load_model()`)
     for Korean joins. `short` (PathCollector.short_segments) supplements a rule drawn in dashes.
-    A grid under 2 columns, or of one row with under 3 texts, is no table. Fragment.order must be unique on the page.
+    A grid under 2 columns, or of one row with under 3 texts, is no table; the box of a one-row one is added to the
+    list `boxes`, for a heading set in a frame. Fragment.order must be unique on the page.
 
     Every cap that drops content adds 1 to cut["cells"] per event: the page and document cell
     caps and the component, nesting, rule-check and split-check caps, and limits.TABLE_NODES
@@ -1302,6 +1303,8 @@ def tables(segments, fragments, page_number, budget, cut, short=(), model=None,
         if not keep:
             # a refused node gives its text back to the parent, and its adopted children go up to
             # the grandparent cell (or the top level)
+            if boxes is not None and node.parent is None and len(node.ys) == 2 and not node.children:
+                boxes.append(node.bbox)
             for child in node.children:
                 child.parent, child.owner_key = node.parent, node.owner_key
                 if node.parent is not None:

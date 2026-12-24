@@ -257,7 +257,7 @@ class _Reader(Scopes):
         self.outline = 0    # the outline numbering id of the current section's secd
         self.blobs = {}     # (BinData stream name, inflated?, kind) -> its bytes, or None when it cannot be read
         self.items = Items(ctx)  # the OLE items read so far
-        self.looks = []     # hancom.Scopes.saw
+        self.looks, self.inner = [], {}  # hancom.Scopes.saw
         self.opened = 0     # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
         self.start_numbers({})
@@ -441,7 +441,7 @@ class _Reader(Scopes):
             for nid, author in waiting:
                 self.doc.notes[nid] = comment_note([], author)
                 self.ctx.skipped["annotation"] += 1
-        hancom_heads.find(self.doc.blocks, self.looks)
+        hancom_heads.find(self.doc.blocks, self.looks, self.inner)
         return self.doc
 
     def tail(self, recs) -> list:

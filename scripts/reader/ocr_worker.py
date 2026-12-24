@@ -17,6 +17,7 @@ from dataclasses import asdict
 
 from . import limits, ocr
 from .ocr_pixels import Gray
+from .ocr_room import Room
 
 
 def _job(head: dict, body: bytes, eng: ocr.Engines) -> dict:
@@ -66,8 +67,8 @@ def _skip(inp, n: int) -> bool:
 def serve(inp=None, out=None) -> None:
     """Answers jobs from `inp` (default sys.stdin.buffer) on `out` (default sys.stdout.buffer) until EOF on `inp`.
 
-    `ocr.engines()` is built once; up to OCR_WORKERS jobs run at once in threads, the Windows ones sharing its
-    `WinOcr`, the Tesseract ones each a process of its own. At most twice that many jobs are held: past them the
+    `ocr.engines()` is built once; as many jobs as `ocr_room.Room` lets in run at once in threads, the Windows ones sharing
+    its `WinOcr`, the Tesseract ones each a process of its own. At most OCR_HELD jobs more are held: past them the
     next frame's body is not read, so the pipe and the Session's writer wait. A request whose head is over
     OCR_FRAME_JSON, or whose size is not two positive ints or is over images._MAX_PIXELS, is answered `ok: false`
     when its id can be read, and the worker goes on when the stream can be followed past it; otherwise it ends. At
@@ -75,11 +76,12 @@ def serve(inp=None, out=None) -> None:
     inp = sys.stdin.buffer if inp is None else inp
     out = sys.stdout.buffer if out is None else out
     eng = ocr.engines()
-    n = max(1, int(limits.OCR_WORKERS))
+    room = Room()
+    n = room.size
     out_lock = threading.Lock()
     cond = threading.Condition()
     jobs: deque = deque()  # (head, body); None ends a thread
-    held = threading.BoundedSemaphore(2 * n)
+    held = threading.BoundedSemaphore(n + limits.OCR_HELD)
 
     def send(head: dict) -> None:
         with out_lock:
@@ -102,10 +104,13 @@ def serve(inp=None, out=None) -> None:
             if item is None:
                 return
             head, body = item
+            room.enter()
             try:
                 res = _job(head, body, eng)
             except Exception:  # noqa: BLE001 - an engine's OSError or anything else: this job fails, not the worker
                 res = {"id": head.get("id"), "ok": False}
+            finally:
+                room.leave()
             del body, item
             try:
                 send(res)

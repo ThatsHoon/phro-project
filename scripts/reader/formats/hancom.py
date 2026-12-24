@@ -254,26 +254,33 @@ class Frame:
         self.kind, self.id, self.url, self.inl = kind, fid, url, []
 
 
-class State:
-    """A paragraph being read: its open scopes, the run's boldness, the blocks that follow it (extras) and its
-    inline equations (eqs)."""
+class Look:
+    """How a paragraph being read looks: the characters written in each size, and how many of them are bold.
+    `nohead`: it is not of the body, so it is no heading by itself."""
 
     def __init__(self, nohead):
         self.nohead = nohead
-        self.frames = [Frame("root")]
-        self.bold = False
-        self.size = 0
-        self.extras = []
-        self.eqs = []
         self.looks = {}
 
     def look(self, s, bold, size):
-        """Count the characters written in a size, and how many of them are bold."""
         n = len("".join(s.split()))
         if n and size:
             seen = self.looks.setdefault(size, [0, 0])
             seen[0] += n
             seen[1] += n * bool(bold)
+
+
+class State(Look):
+    """A paragraph being read: its open scopes, the run's boldness, the blocks that follow it (extras) and its
+    inline equations (eqs)."""
+
+    def __init__(self, nohead):
+        super().__init__(nohead)
+        self.frames = [Frame("root")]
+        self.bold = False
+        self.size = 0
+        self.extras = []
+        self.eqs = []
 
 
 CAPTIONS = ("PICTURE", "TABLE", "EQUATION")
@@ -313,11 +320,16 @@ class Scopes:
         st.frames[-1].inl.append(inline)
 
     def saw(self, st, block):
-        """Keep how a body paragraph looks: (block, its characters, their commonest size, all of it bold)."""
-        if st.looks and not st.nohead and isinstance(block, (Para, Heading)):
+        """Keep how a paragraph looks: (block, its characters, their commonest size, all of it bold), a body one in
+        `looks` and any other (a cell's) in `inner` by its id."""
+        if st.looks and isinstance(block, (Para, Heading)):
             size = max(st.looks, key=lambda k: (st.looks[k][0], k))
             n = sum(c for c, _ in st.looks.values())
-            self.looks.append((block, n, size, sum(b for _, b in st.looks.values()) == n))
+            seen = block, n, size, sum(b for _, b in st.looks.values()) == n
+            if st.nohead:
+                self.inner[id(block)] = seen
+            else:
+                self.looks.append(seen)
 
     def push(self, st, frame) -> bool:
         if len(st.frames) < limits.MAX_DEPTH:

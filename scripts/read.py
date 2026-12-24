@@ -95,7 +95,8 @@ def _opens_in_a_shell(raw: bytes) -> bool:
 HINT = ("Documents (pdf, hwp, hwpx, docx, xlsx, pptx and other office files): Read one: its text comes as Markdown (for "
         "docx, xlsx, pptx, odt and epub Read refuses first, and the note after it names the Markdown to Read). To find or check words "
         "inside one or a folder of them, run `python -I -X utf8 \"{read}\" grep \"<regex>\" <file or folder>`: it prints the "
-        "page or section, the line (Read's offset) and the sentence. One at a URL, or a zip of them: the same script's "
+        "page or section, the line (Read's offset) and the sentence. `diff <old> <new>`, or `diff <file>` against its earlier version, "
+        "prints what changed. One at a URL, or a zip of them: the same script's "
         "`fetch <url or zip>` prints a Markdown path to Read per file. WebFetch cannot open these files, so fetch before calling "
         "a record unreadable or a route missing.")
 
@@ -463,6 +464,16 @@ def cmd_grep(a) -> int:
     return 0 if total else 1
 
 
+def cmd_diff(a) -> int:
+    from reader import changes
+    try:
+        print(changes.diff(a.old, a.new, a.rev, a.last, a.skip, a.seconds))
+    except ValueError as e:
+        print(f"FAIL\t{e}")
+        return 1
+    return 0
+
+
 def cmd_formats(a) -> int:
     for ext in sorted(reader.FORMATS):
         state = "built" if ext in reader.BUILT else "unsupported"
@@ -544,6 +555,15 @@ def main(argv=None) -> int:
     g.add_argument("-m", "--max", type=_seconds, default=20, metavar="N", help="matches shown per document")
     g.add_argument("--seconds", type=_seconds, default=100, metavar="N")
     g.set_defaults(fn=cmd_grep)
+    d = sub.add_parser("diff", help="what changed between two versions of a document")
+    d.add_argument("old", help="the older file, or the only one: then an earlier version of it from git, else the one "
+                               "read before")
+    d.add_argument("new", nargs="?")
+    d.add_argument("--rev", default="", help="the git revision to compare the one file with")
+    d.add_argument("--last", action="store_true", help="compare the one file with the version read before, not git's")
+    d.add_argument("--skip", type=int, default=0, metavar="N", help="go on after the first N changes")
+    d.add_argument("--seconds", type=_seconds, default=100, metavar="N")
+    d.set_defaults(fn=cmd_diff)
     sub.add_parser("formats").set_defaults(fn=cmd_formats)
     pr = sub.add_parser("prune")
     pr.add_argument("--days", type=int, default=30)

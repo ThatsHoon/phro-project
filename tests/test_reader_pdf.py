@@ -626,6 +626,62 @@ def test_deadline_page_cut():
     assert ctx.skipped == {"page_cut": 4, "page_part": 1}, ctx.skipped
 
 
+def test_page_loop_takes_the_seconds_given():
+    def clock():
+        now[0] += 10.0
+        return now[0]
+
+    data = simple_pdf([text_ops(f"P{n}") for n in range(1, 6)])
+    now = [0.0]
+    text, ctx, _ = md(data, clock=clock, started=0.0, seconds=900.0)
+    assert len(heads(text)) == 5 and not ctx.skipped["page_cut"] and limits.READ_LATE not in ctx.warnings, ctx.skipped
+    now = [0.0]
+    text, ctx, _ = md(data, clock=clock, started=0.0)
+    assert ctx.skipped["page_cut"] and limits.READ_LATE in ctx.warnings, (ctx.skipped, ctx.warnings)
+
+
+def test_convert_gives_the_page_loop_its_share_of_the_time():
+    seen = []
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "a.pdf"
+        src.write_bytes(simple_pdf([text_ops("P1")]))
+        real = pdf.parse_bytes
+
+        def spy(*a, **kw):
+            seen.append(kw["seconds"])
+            return real(*a, **kw)
+
+        kept = os.environ.get("PHRO_READER_DEADLINE")
+        os.environ["PHRO_READER_DEADLINE"] = repr(time.time() + 9000)
+        try:
+            with patched(pdf, "parse_bytes", spy):
+                reader.convert(src, Path(tmp) / "o", started=time.monotonic())
+        finally:
+            os.environ.pop("PHRO_READER_DEADLINE") if kept is None else os.environ.update(PHRO_READER_DEADLINE=kept)
+    assert len(seen) == 1 and seen[0] > 7000, seen
+
+
+def _frame(x0, y0, x1, y1):
+    return [rule_ops(x0, y0, x1, y0), rule_ops(x0, y1, x1, y1), rule_ops(x0, y0, x0, y1), rule_ops(x1, y0, x1, y1)]
+
+
+def test_numbered_title_in_a_frame_is_a_heading():
+    body = [text_ops(f"Body line {n} of the plan goes on here", y=560 - 14 * n) for n in range(6)]
+    titled = _frame(72, 600, 400, 624) + [text_ops("1. Overview of the plan", x=80, y=608)]
+    text, _, _ = md(simple_pdf([b" ".join(titled + body)]))
+    assert re.search(r"^#### 1\. Overview of the plan$", text, re.M), text
+    noted = _frame(72, 600, 400, 624) + [text_ops("Overview of the plan", x=80, y=608)]
+    text, _, _ = md(simple_pdf([b" ".join(noted + body)]))
+    assert "Overview of the plan" in text and "# Overview" not in text, text
+    cut = _frame(72, 600, 400, 624) + [text_ops("1. Overview (of the plan", x=80, y=608)]
+    text, _, _ = md(simple_pdf([b" ".join(cut + body)]))
+    assert "# 1. Overview" not in text, text
+    pair = _frame(72, 580, 400, 624) + [text_ops("1. Overview of the plan", x=80, y=608),
+                                        text_ops("and what it costs", x=80, y=590)]
+    text, _, _ = md(simple_pdf([b" ".join(pair + body)]))
+    assert "# 1. Overview" not in text, text
+
+
 def test_image_budget_counted_once():
     import random
     noise = random.Random(7).randbytes(64 * 64)  # incompressible: its stream stays over 1000 bytes
