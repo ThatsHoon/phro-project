@@ -117,6 +117,7 @@ def convert(src, out_dir, hidden=False, backend=None, **opts) -> dict:
     ctx.stop = STARTED + span * READ_SECONDS / CONVERT_SECONDS
     if FORMATS.get(ext_of(src)) in ("pdf", "djvu"):  # the page loop's deadline runs from the process start
         opts.setdefault("started", STARTED)
+        opts.setdefault("seconds", span * READ_SECONDS / CONVERT_SECONDS)
     if backend is None:
         from . import ocr_probe
         backend = ocr_probe.backend()
@@ -152,7 +153,7 @@ def convert(src, out_dir, hidden=False, backend=None, **opts) -> dict:
     if "garbled" not in warnings and text.garble_ratio(md) > text.GARBLED:  # a parser may have found it (pub 97)
         warnings.append("garbled")
     warnings += [w for w in info["warnings"] if w not in warnings]  # the figure warnings, each once
-    if ctx.skipped["time"] or info["late"]:
+    if (ctx.skipped["time"] or info["late"]) and READ_LATE not in warnings:
         warnings.append(READ_LATE)
     counts = info["ocr"]
     if counts and (counts["stopped_at"] is not None or counts["pictures_left"]) and OCR_LATE not in warnings:

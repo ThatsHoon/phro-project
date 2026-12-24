@@ -80,6 +80,14 @@ def test_a_caption_prints_its_objects_number():
     assert "Footer: 쪽\n" in out, out  # a page number depends on the page
 
 
+def test_headings_are_found_by_size_bold_and_box():
+    body = [P("이 절에서는 연구의 배경과 범위를 설명하고 뒤에 나오는 표를 읽는 방법을 함께 적는다.")] * 4
+    box = P(fix.table([(0, 0, 50, 50, P((1500, "가."))), (50, 0, 200, 50, P((1500, "주요 과업내용")))]))
+    out, _ = read(fix.build([P((2000, "1. 사업 개요")), *body, P(("b", "세부 일정")), *body, box, *body, P((2000, "2. 제안 "), (1800, "요구")), *body]))
+    heads = [ln for ln in out.split("\n") if ln.startswith("#")]
+    assert heads == ["# 1. 사업 개요", "## 세부 일정", "## 가. 주요 과업내용", "# 2. 제안 요구"], out
+
+
 def test_a_body_cut_short_keeps_what_was_read():
     data = build(compressed=False)
     cut = data[:data.find(fix.hchars("세부")) + 2]

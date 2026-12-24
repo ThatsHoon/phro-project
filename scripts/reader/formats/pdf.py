@@ -61,7 +61,7 @@ from pathlib import Path
 from .. import images, limits, ocr, ocr_pixels
 from ..limits import ReadError
 from ..model import Doc, Heading, Image, Para, Section, Table, Text
-from . import pdf_layout, pdf_tables
+from . import hancom_heads, pdf_layout, pdf_tables
 
 PDF_PAGE_OBJECTS = 100_000  # page objects (text, path, image, form) interpreted per page
 PDF_PAGE_IMAGES = 64        # images kept per page
@@ -151,6 +151,18 @@ def _view_point(x, y, turn, crop):
     if turn == 180:
         return (x1 - x0) - px, (y1 - y0) - py
     return (y1 - y0) - py, px
+
+
+def _framed_titles(boxes, lns) -> set:
+    """The indices of the lines that stand alone in one of `boxes` and are a title by their number."""
+    out = set()
+    for x0, y0, x1, y1 in boxes:
+        t = pdf_tables.TOLERANCE
+        held = [i for i, ln in enumerate(lns) if x0 - t <= (ln.box[0] + ln.box[2]) / 2 <= x1 + t
+                and y0 - t <= (ln.box[1] + ln.box[3]) / 2 <= y1 + t]
+        if len(held) == 1 and hancom_heads.numbered(lns[held[0]].text.strip()):
+            out.add(held[0])
+    return out
 
 
 def _view_box(box, turn, crop):
@@ -612,6 +624,7 @@ class _Kept:
         self.turn, self.crop = 0, view
         self.lines = []
         self.items = []           # (top, x, seq, block): tables, images and renders
+        self.boxes = []           # the one-row frames that are no table (pdf_tables.tables)
         self.hidden = []          # hidden Paras, one per text object
         self.comments = []
         self.blocks = []
@@ -625,9 +638,10 @@ class _Kept:
 
 
 class _Reader:
-    def __init__(self, native, ctx, clock, started, engine):
+    def __init__(self, native, ctx, clock, started, engine, seconds=None):
         self.native, self.ctx, self.clock, self.started = native, ctx, clock, started
         self.engine = engine
+        self.seconds = PDF_DEADLINE if seconds is None else seconds
         self.budget = pdf_tables.TableBudget()
         self.model = pdf_layout.load_model()
         self.renders = 0
@@ -694,8 +708,11 @@ class _Reader:
             indices = range(max(0, first - 1), min(count, last))
         kept, stopped = [], False
         for n, index in enumerate(indices):
-            if n >= PDF_PAGES or self.clock() - self.started > PDF_DEADLINE:
+            late = self.clock() - self.started > self.seconds
+            if n >= PDF_PAGES or late:
                 self.ctx.skipped["page_cut"] += len(indices) - n
+                if late:
+                    self.ctx.warnings.append(limits.READ_LATE)
                 stopped = True
                 break
             got = []
@@ -883,7 +900,7 @@ class _Reader:
         if keep.tags is not None:
             frags = [f for f in frags if keep.tags.get(f.mcid, (0, -1))[1] < 0]
         found = pdf_tables.tables(segments, frags, keep.number, self.budget,
-                                  self.ctx.skipped, short=short, model=self.model)
+                                  self.ctx.skipped, short=short, model=self.model, boxes=keep.boxes)
         used = set()
         for k, got in enumerate(found):
             used |= set(got.used)
@@ -992,7 +1009,7 @@ class _Reader:
                 keep.items.append((math.inf, 0.0, -1, Image(data, alt=alt, ocr="page" if self.ocr is not None else "")))
                 return
             dpi = 72.0 * max(g.w, g.h) / max(box[2] - box[0], box[3] - box[1])
-            until = time.monotonic() + (self.started + PDF_DEADLINE - PDF_PAGE_SECONDS - self.clock())
+            until = time.monotonic() + (self.started + self.seconds - PDF_PAGE_SECONDS - self.clock())
             ticket = self.ocr.submit(g, "page", dpi, until=until)
             got = self.ocr.peek(ticket)
             self.ocr_stopped = got is not None and got.status == "late"
@@ -1162,9 +1179,12 @@ class _Reader:
                     y = _view_point(k.crop[0], top, k.turn, k.crop)[1] if k.turn in (0, 180) else math.inf
                 heading = Heading(pdf_layout.outline_level(depth), [Text(_one_line(title))])
                 items.append((y, -math.inf, -10_000 + n, heading))
+        framed = _framed_titles(k.boxes, k.lines)
         for i, ln in enumerate(k.lines):
             if i not in levels:
                 level = pdf_layout.heading_level(ln.text, ln.size, *body)
+                if level is None and i in framed:
+                    level = pdf_layout.FRAMED_LEVEL
                 if level is not None:
                     levels[i] = level
         if k.tags is not None:
@@ -1176,9 +1196,10 @@ class _Reader:
         return pdf_layout.place(k.lines, items, levels, self.model) + k.hidden
 
 
-def parse_bytes(data, ctx, *, engine="native", pages=None, clock=time.monotonic, started=None) -> Doc:
+def parse_bytes(data, ctx, *, engine="native", pages=None, clock=time.monotonic, started=None, seconds=None) -> Doc:
     """The pdf in `data` as a Doc. `pages=(A, B)` reads pages A to B alone (1-based, numbered as
-    in the file). The deadline runs from `started`, which is `clock()` at entry unless given.
+    in the file). The page loop has `seconds` (PDF_DEADLINE unless given) from `started`, which is
+    `clock()` at entry unless given; pages left by the time put READ_LATE among the warnings.
 
     engine="pdfium" needs pypdfium2 (the pdf venv); without it the engine is not available
     (ValueError). It opens the native structure first: its `encrypted` and `drm` errors (and a
@@ -1192,7 +1213,7 @@ def parse_bytes(data, ctx, *, engine="native", pages=None, clock=time.monotonic,
         raise ValueError(f"pdf engine not available: {engine}")
     from ..pdfnative.document import NativeDoc
     if engine == "native":
-        return _Reader(NativeDoc(data), ctx, clock, started, "native").run(pages)
+        return _Reader(NativeDoc(data), ctx, clock, started, "native", seconds).run(pages)
     try:
         from . import pdf_pdfium
     except ImportError:
@@ -1211,13 +1232,13 @@ def parse_bytes(data, ctx, *, engine="native", pages=None, clock=time.monotonic,
     except pdf_pdfium.PdfiumOpenError:
         if native is None:
             raise kept from None
-        return _Reader(native, ctx, clock, started, "native").run(pages)
+        return _Reader(native, ctx, clock, started, "native", seconds).run(pages)
     try:
-        return _Reader(doc, ctx, clock, started, "pdfium").run(pages)
+        return _Reader(doc, ctx, clock, started, "pdfium", seconds).run(pages)
     finally:
         doc.close()
 
 
-def parse(path, ctx, *, engine="native", pages=None, clock=time.monotonic, started=None) -> Doc:
+def parse(path, ctx, *, engine="native", pages=None, clock=time.monotonic, started=None, seconds=None) -> Doc:
     return parse_bytes(Path(path).read_bytes(), ctx, engine=engine, pages=pages, clock=clock,
-                       started=started)
+                       started=started, seconds=seconds)

@@ -64,10 +64,11 @@ class OcrPage:
 class Engines:
     """The engines on this machine. `win`: an object with `.engine`, `.version` and `.recognize(g, deadline)`, or
     None. `tess`: an object with `.langs` (frozenset) and `.recognize(g, langs, psm, deadline)`, or None.
-    `win_korean`: the Windows engine reads Korean."""
+    `win_korean`: the Windows engine reads Korean. `latin`: the last page read was Latin, so the next one likely is."""
     win: object | None
     tess: object | None
     win_korean: bool
+    latin: bool = False
 
 
 class _Tess:
@@ -219,15 +220,26 @@ def _tess_page(tess, g: Gray, deadline: float) -> OcrPage | None:
     return _latin_again(tess, g, page, deadline) or page
 
 
-def _read_once(g: Gray, eng: Engines, deadline: float, doubt, latin: bool = False) -> tuple[OcrPage | None, bool]:
+def _read_once(g: Gray, eng: Engines, deadline: float, doubt, latin: bool = False,
+               first: bool = False) -> tuple[OcrPage | None, bool]:
     """One pass of the engine choice on `g` as it stands: (page, hint). `doubt(page)` says whether a Windows read
     is in doubt; a Latin one is read again by Tesseract eng when it is, or when the Windows engine reads Korean (it
     misreads Latin letters as Hangul and digits). With `latin` (a picture of a Latin document), a Korean Windows
     engine's read with words that are not Latin is taken for its misreading of a caption or a drawing, which gives
-    no confidence to drop such words by: Tesseract reads the picture as on a machine without Windows OCR."""
+    no confidence to drop such words by: Tesseract reads the picture as on a machine without Windows OCR.
+
+    With `first`, a page after a Latin one is read by Tesseract eng before a Korean Windows engine, whose read of a
+    Latin page is replaced by that same one: a read with no doubt is the answer (of 34 pages, eng's was in no doubt on
+    10 of the 12 Latin ones and on no other; a Hangul page gives it a mean confidence of 28-63), and any other is kept
+    for the re-read."""
     tess = eng.tess
     if eng.win is None:
         return _tess_page(tess, g, deadline), False
+    english = None
+    if first and eng.win_korean and tess is not None and "eng" in tess.langs:
+        english = _tess_read(tess, g, ("eng",), limits.TESS_PSM_LATIN, deadline)
+        if english is not None and english.words and latin_share(english) >= limits.OCR_LATIN and not doubt(english):
+            return english, False
     page = eng.win.recognize(g, deadline)
     if page is None:  # Windows gave no page: Tesseract as on a machine without Windows OCR, while time is left
         return _tess_page(tess, g, deadline), False
@@ -236,7 +248,7 @@ def _read_once(g: Gray, eng: Engines, deadline: float, doubt, latin: bool = Fals
         again = _tess_page(tess, g, deadline)
         return (page if again is None else again), False
     if latin_share(page) >= limits.OCR_LATIN and (eng.win_korean or doubt(page)):
-        again = _latin_again(tess, g, page, deadline)
+        again = english if english is not None and english.words else _latin_again(tess, g, page, deadline)
         if again is not None:
             return again, False
     if not eng.win_korean and junk_share(page) > limits.OCR_JUNK:
@@ -390,7 +402,7 @@ def read_page(g: Gray, eng: Engines, deadline: float, kind: str, dpi: float = li
                 q = replace(p, turn=turn)
                 backs[id(p)] = p, (q if seen is base else _framed(q, sx, sy))
             return backs[id(p)][1]
-        p, h = _read_once(seen, eng, deadline, lambda p: doubtful(back(p)))
+        p, h = _read_once(seen, eng, deadline, lambda p: doubtful(back(p)), first=eng.latin and turn == 0 and k == 1)
         return (None, h) if p is None else (back(p), h)
 
     def other(turn: int, p: OcrPage) -> tuple[OcrPage | None, bool]:
@@ -423,6 +435,7 @@ def read_page(g: Gray, eng: Engines, deadline: float, kind: str, dpi: float = li
             p, h = read()
             if p is not None and not doubtful(p):
                 best = p, h
+    eng.latin = latin_share(best[0]) >= limits.OCR_LATIN
     return Reading(best[0], best[1], *measure(best[0]))
 
 

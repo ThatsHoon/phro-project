@@ -397,8 +397,9 @@ def test_ppt_project_is_read():
                  ({"body": b"\x10\x00\x00\x00garbage zlib", "compressed": True})):
         doc, ctx = ppt(item)
         assert "vba" not in doc.meta and ctx.skipped == {"vba": 1}, (item, doc.meta.get("vba"), ctx.skipped)
-    doc, ctx = ppt(None)
-    assert "vba" not in doc.meta and not ctx.skipped, ctx.skipped
+    for item in (None, {"ref": 0, "atom": struct.pack("<3I", 0, 0, 2)}):  # the atom PowerPoint writes with no macros
+        doc, ctx = ppt(item)
+        assert "vba" not in doc.meta and not ctx.skipped, ctx.skipped
 
 
 MOD = [("NewMacros", "module, in an embedded Word document", 'Sub Hello()\n    MsgBox "안녕"\nEnd Sub')]

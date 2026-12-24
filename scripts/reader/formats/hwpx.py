@@ -189,7 +189,7 @@ class _Reader(Scopes):
         self.cache = {}
         self.masters = {}  # a master page part -> (the pages it is for, its text until a section prints it)
         self.charts = {}  # a chart part's name -> (its table or None, the table's cells)
-        self.looks = []  # hancom.Scopes.saw
+        self.looks, self.inner = [], {}  # hancom.Scopes.saw
         self.opened = 0  # tables opened so far (TABLE_NODES)
         self.image_bytes = 0  # picture bytes placed so far, copies counted (IMAGE_BYTES)
         self.items = Items(ctx)  # the OLE items read so far
@@ -286,7 +286,7 @@ class _Reader(Scopes):
                 self.ctx.skipped["script"] += 1
             texts.append("" if data is None else data.decode("utf-16-le", "replace"))
         self.ctx.scripts += scripts(texts)
-        hancom_heads.find(self.doc.blocks, self.looks)
+        hancom_heads.find(self.doc.blocks, self.looks, self.inner)
         return self.doc
 
     def first_numbers(self, el):

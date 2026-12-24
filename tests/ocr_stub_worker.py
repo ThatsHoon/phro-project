@@ -46,7 +46,8 @@ def serve(secs: float, workers: int) -> None:
         def close(self):
             pass
 
-    limits.OCR_WORKERS = workers
+    limits.OCR_WORKERS = limits.OCR_WORKERS_MAX = workers
+    limits.OCR_HELD = workers
     ocr.engines = lambda: ocr.Engines(Slow(), None, True)
     ocr_worker.serve()
 

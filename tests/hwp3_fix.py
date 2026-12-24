@@ -32,9 +32,9 @@ def kchars(s: str, size: int) -> bytes:
     return out.ljust(size, b"\0")
 
 
-def shape(bold=False) -> bytes:
+def shape(bold=False, size=1000) -> bytes:
     b = bytearray(31)
-    b[0:2] = struct.pack("<H", 1000)
+    b[0:2] = struct.pack("<H", size)
     b[26] = 2 if bold else 0
     return bytes(b)
 
@@ -51,7 +51,7 @@ def obj(ch: int, tail: bytes) -> Ctrl:
 
 
 def para(*items, style=0, follow=0) -> bytes:
-    """A paragraph of str (plain text), ("b", str) (bold text) and Ctrl items, ended by its CR."""
+    """A paragraph of str (plain text), ("b", str) (bold text), (size, str) and Ctrl items, ended by its CR."""
     units, flags, body = 0, [], b""
     for it in items:
         if isinstance(it, Ctrl):
@@ -59,11 +59,11 @@ def para(*items, style=0, follow=0) -> bytes:
             flags += [b"\x01"] * n
             body += it.head + it.tail
         else:
-            bold = isinstance(it, tuple)
-            s = it[1] if bold else it
+            look, s = it if isinstance(it, tuple) else ("", it)
+            bold, size = look == "b", look if isinstance(look, int) else 1000
             n = len(s)
             if n:
-                flags += [b"\x00" + shape(bold)] + [b"\x01"] * (n - 1)
+                flags += [b"\x00" + shape(bold, size)] + [b"\x01"] * (n - 1)
             body += hchars(s)
         units += n
     units += 1

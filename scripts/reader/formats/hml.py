@@ -126,7 +126,7 @@ class _HmlReader(_Reader):
                 body = ET.Element("sec")
                 _renamed(section, body, self.ctx.skipped)
                 self.doc.blocks.extend(self.blocks(body, 0, False))
-        hancom_heads.find(self.doc.blocks, self.looks)
+        hancom_heads.find(self.doc.blocks, self.looks, self.inner)
         return self.doc
 
 

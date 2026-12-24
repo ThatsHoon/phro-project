@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 from reader.formats import hancom, hancom_heads  # noqa: E402
-from reader.model import Bold, Break, Heading, Math, Para, Text  # noqa: E402
+from reader.model import Bold, Break, Cell, Heading, Image, Math, Para, Table, Text  # noqa: E402
 from reader_fix import hwp_para, hwp_record, make_hwp  # noqa: E402
 from test_reader_hwpx import P, hwpx_doc, md, tmp  # noqa: E402
 
@@ -14,14 +14,23 @@ BODY = "이 절에서는 연구의 배경과 범위를 설명하고 뒤에 나�
 
 
 def found(*lines, body=1000):
-    """[(level, text)] for lines given as text (body) or (text, size, bold)."""
-    blocks, looks = [], []
+    """[(level, text)] for lines given as text (body), (text, size, bold), or a list of such cells (a one-row table)."""
+    blocks, looks, inner = [], [], {}
     for line in lines:
+        if isinstance(line, list):
+            cells = []
+            for text, size in line:
+                b = text if isinstance(text, Image) else Para([Text(text)])
+                cells.append(Cell([b] if text else []))
+                if text and isinstance(b, Para):
+                    inner[id(b)] = (b, len("".join(text.split())), size, False)
+            blocks.append(Table([cells]))
+            continue
         text, size, bold = line if isinstance(line, tuple) else (line, body, False)
         b = text if isinstance(text, (Para, Heading)) else Para([Bold([Text(text)]) if bold else Text(text)])
         blocks.append(b)
         looks.append((b, len(hancom.plain(b.inlines)), size, bold))
-    hancom_heads.find(blocks, looks)
+    hancom_heads.find(blocks, looks, inner)
     return [(b.level, hancom.plain(b.inlines)) for b in blocks if isinstance(b, Heading)]
 
 
@@ -38,7 +47,7 @@ def test_one_size_for_everything_still_nests_by_number():
 
 
 def test_what_only_looks_like_a_heading_stays_text():
-    for text in ("<표 1. 세부과제 구성>", "[그림 3] 처리 흐름", "2026. 11. 30.", "○ 관련 자료 수집", "※ 참고 자료",
+    for text in ("<표 1. 세부과제 구성>", "[그림 3] 처리 흐름", "2026. 11. 30.", "2026년 3월 19일", "○ 관련 자료 수집", "※ 참고 자료",
                  "- 하위 항목", "도지사 귀하", "모든 과제를 마쳤다.", "① 하나 ② 둘 ③ 셋", "가" * 61,
                  "□ 성인 흡연율은 정체하고 있고 청소년 흡연율은 오히려 증가하는 추세"):
         assert found((text, 1200, True), *[BODY] * 6) == [], text
@@ -57,6 +66,21 @@ def test_a_look_most_of_the_text_shares_sets_nothing_apart():
     assert found(*[(f"굵은 문단 {i}", 1000, True) for i in range(9)], BODY) == []
     assert found(*[(f"굵은 줄 {c}", 1000, True) for c in "가나다라마바사아자"], BODY * 9, BODY * 9) == [], "most of the lines"
     assert found(*[("굵고 긴 문단이 본문의 절반을 차지하는 문서의 한 줄", 1000, True)] * 3, *[BODY] * 3) == []
+
+
+def test_a_box_that_holds_only_a_heading_is_one():
+    got = found([("안전관리 개선 방안", 2000)], [("Ⅰ", 1500), ("", 0), ("추진 배경", 1500)], BODY, ("□ 추진 경과", 1200, True), BODY,
+                [("Ⅱ. 추진 방향", 1500)], BODY, BODY, [("붙임1", 1300), ("신청 현황", 1300)], BODY,
+                [("1", 1200), ("중점 기술", 1200)], BODY, [("붙임 2", 1300), ("일문일답", 1300)], BODY)
+    assert got == [(1, "안전관리 개선 방안"), (2, "Ⅰ 추진 배경"), (3, "□ 추진 경과"), (2, "Ⅱ. 추진 방향"), (1, "붙임1 신청 현황"),
+                   (2, "1 중점 기술"), (1, "붙임 2 일문일답")], got
+
+
+def test_a_box_that_holds_something_else_stays_a_table():
+    for cells in ([("구분", 1500), ("내용", 1500)], [("①", 1000), ("ㄱ", 1000)], [("□ 고용률 상승", 1500)], [("작은 상자 글", 1000)],
+                  [("① 하나", 1500)], [("가격은 다음과 같이 정한다.", 1500)], [("2010", 1500)], [("비고", 1500)],
+                  [("Ⅰ", 1500), ("추진", 1500), ("배경", 1500)], [(Image(b""), 0), ("보도자료", 2000)]):
+        assert found(cells, *[BODY] * 6) == [], cells
 
 
 def test_a_document_with_its_own_headings_is_left_alone():
@@ -90,3 +114,13 @@ def test_hwp_sizes_reach_the_headings():
     make_hwp(path, [b"".join(paras)], doc_info=shape(1000, False) + shape(1400, True))
     lines = [line for line in md(path).split("\n") if line.startswith("#")]
     assert lines == ["# 1. 개요", "# 2. 방법"], lines
+
+
+def test_boxed_headings_reach_the_page():
+    def cell(k, text):
+        return (f'<hp:tc><hp:cellAddr colAddr="{k}" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
+                f'<hp:subList>{P(text, run="1")}</hp:subList></hp:tc>')
+    box = (f'<hp:p><hp:run charPrIDRef="0"><hp:tbl rowCnt="1" colCnt="2"><hp:tr>{cell(0, "Ⅰ")}{cell(1, "추진 배경")}</hp:tr>'
+           '</hp:tbl></hp:run></hp:p>')
+    out = md(hwpx_doc(box + "".join(P(BODY) for _ in range(4)), SIZES))
+    assert out.startswith("# Ⅰ 추진 배경\n") and "|" not in out, out
