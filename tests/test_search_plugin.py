@@ -102,6 +102,25 @@ class PluginTest(unittest.TestCase):
         for needed in ("Source standing: <standing>", "The check for `open-post` and `unknown`:", "The check for `reviewed`:", '"withheld":'):
             self.assertIn(needed, report)
 
+    def test_a_calling_skill_sends_what_search_reads(self):
+        """creator's brief has the lines called.md expects, its modes exist, and the parts called.md leaves out of a
+        mode are headings of that mode's reference."""
+        called, creator = read(REFS / "called.md"), read(ROOT / "skills/creator/SKILL.md")
+        self.assertIn("references/called.md", read(SKILL))
+        brief = re.search(r"```\n(mode: .*?)```", called, re.S).group(1)
+        sent = re.search(r"```\n(mode: .*?)```", creator, re.S).group(1)
+        fields = [re.findall(r"^(\w+):", text, re.M) for text in (brief, sent)]
+        self.assertEqual(fields[0], fields[1])
+        modes = re.search(r"^mode: <(.*)>$", brief, re.M).group(1).split(" | ")
+        self.assertEqual(modes, re.search(r"^mode: <(.*)>$", sent, re.M).group(1).split(" | "))
+        for mode in modes:
+            self.assertIn(mode, MODES)
+            self.assertRegex(called, rf"(?m)^\| {mode} \|")
+            self.assertRegex(creator[creator.index("## Searching"):], rf"(?m)\| {mode}\b")
+        for mode, parts in (("scan", ("4. ", "5. ", "6. ", "Deliver")), ("dig", ("Canonical audit", "Evidence page", "Deliver"))):
+            for part in parts:
+                self.assertIn(f"\n## {part}", read(REFS / f"{mode}.md"))
+
     def test_named_paths_exist(self):
         texts = docs() + [(p.name, read(p)) for p in sorted(ROOT.glob("hooks/*.json"))]
         missing = [(name, rel) for name, text in texts

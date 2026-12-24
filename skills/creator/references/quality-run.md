@@ -1,6 +1,6 @@
 # Measuring what a skill produces
 
-Used by `place.md` step 11 when step 9b wrote cases, and on its own when the user asks how good a skill's output is. Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
+Used by `place.md` step 12 when step 10 wrote cases, and on its own when the user asks how good a skill's output is. Report per case and grader: the pass rate with and without the skill, the difference, boundary breaks first, whether it fired, and the cost. A firing rate says nothing about the output; this does.
 
 Script: `python -I -X utf8 ${CLAUDE_PLUGIN_ROOT}/scripts/project.py <command>`.
 

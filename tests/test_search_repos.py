@@ -56,46 +56,66 @@ class DiscoverTest(unittest.TestCase):
                                 "pushedAt": "2026-01-01T00:00:00Z", "isArchived": True, "isFork": False,
                                 "description": "linked", "licenseInfo": None}}}
 
-    def test_merges_marks_rising_drops_forks_and_keeps_rising_under_the_cap(self):
+    def test_merges_marks_rising_and_drops_only_forks_and_the_starless(self):
         def search(path, body):
             if "created%3A%3E%3D2025-12-08" in path:
                 return {"items": [repo("new/fresh", 5, "2026-03-01"), repo("big/one", 900)]}
             if "topic%3Adiarization" in path:
                 return {"items": [repo("big/one", 900), repo("mid/two", 300)]}
-            return {"items": [repo("big/one", 900), repo("mid/two", 300), repo("x/forked", 999, fork=True), repo("low/three", 10)]}
+            return {"items": [repo("big/one", 900), repo("mid/two", 300), repo("x/forked", 999, fork=True), repo("low/three", 1), repo("none/four", 0)]}
         fake = Fake([("/search/repositories", search), ("/search/code", {"items": [{"repository": {"full_name": "mid/two"}}]}),
                      ("/repos/list/awesome/readme", b"- [a](https://github.com/list/linked) [b](https://github.com/topics/x)"),
                      ("/graphql", self.graphql)])
         with mock.patch.object(m, "api", fake), mock.patch.object(m, "token", lambda: "t"):
             code, out = run(["discover", str(self.tmp), "--plan", self.plan_of(queries=["meeting diarization"], topics=["diarization"],
-                                                                                  awesome=["list/awesome"], code=["pyannote filename:requirements.txt"]),
-                             "--max", "3"])
+                                                                                  awesome=["list/awesome"], code=["pyannote filename:requirements.txt"])])
         self.assertEqual(code, 0, out)
         rows = [l.split("\t") for l in (self.tmp / "scan/candidates.tsv").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(rows[0][:6], ["repo", "stars", "created", "pushed", "rising", "hits"])
         got = {r[0]: r for r in rows[1:]}
-        self.assertEqual(list(got), ["big/one", "mid/two", "new/fresh"])  # low/three and list/linked fall under the cap, rising kept
+        self.assertEqual(list(got), ["big/one", "mid/two", "list/linked", "new/fresh", "low/three"])
         self.assertEqual(got["new/fresh"][4], "yes")
         self.assertEqual(got["big/one"][5], "3")  # query, rising, topic
         self.assertIn("code:pyannote filename:requirements.txt", got["mid/two"][6])
         self.assertNotIn("x/forked", got)
-        self.assertIn("CANDIDATES\t3\t1\t", out)
+        self.assertIn("CANDIDATES\t5\t1\t", out)
+        self.assertIn("1 without a star left out", out)
 
-    def test_rising_takes_a_fifth_of_the_cap_and_stars_fill_the_rest(self):
-        new = [repo(f"new/r{i}", 1000 + i, "2026-06-01") for i in range(10)]
-        old = [repo(f"old/o{i}", 500 + i) for i in range(10)]
-        fake = Fake([("/search/repositories", {"items": new + old})])
+    def ranked(self, replies, rows=(("big/other", 90000, "a chat app"), ("mid/fix", 300, "repair broken text"), ("low/fix", 2, "repair broken text encoding"))):
+        fake = Fake([("/search/repositories", {"items": [repo(n, s, desc=d) for n, s, d in rows]})])
+        (self.tmp / "scan").mkdir(exist_ok=True)
+        self.plan = self.tmp / "scan/plan.json"
         with mock.patch.object(m, "api", fake), mock.patch.object(m, "token", lambda: "t"):
-            code, out = run(["discover", str(self.tmp), "--plan", self.plan_of(topics=["t"]), "--max", "10"])
-        got = [l.split("\t")[0] for l in (self.tmp / "scan/candidates.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        self.assertEqual(len(got), 10)
-        self.assertEqual(sum(g.startswith("new/") for g in got), 10)  # stars decide once the rising slice is in
-        old = [repo(f"old/o{i}", 5000 + i) for i in range(10)]
-        fake = Fake([("/search/repositories", {"items": new + old})])
-        with mock.patch.object(m, "api", fake), mock.patch.object(m, "token", lambda: "t"):
-            run(["discover", str(self.tmp), "--plan", self.plan_of(topics=["t"]), "--max", "10"])
-        got = [l.split("\t")[0] for l in (self.tmp / "scan/candidates.tsv").read_text(encoding="utf-8").splitlines()[1:]]
-        self.assertEqual(sum(g.startswith("new/") for g in got), 2)  # the rising slice: a fifth of 10
+            run(["discover", str(self.tmp), "--plan", self.plan_of(queries=["repair text encoding"])])
+        for i, text in enumerate(replies):
+            (self.tmp / f"scan/relevant-{i}.txt").write_text(text, encoding="utf-8")
+        return run(["rank", str(self.tmp)])
+
+    def test_rank_drops_what_no_reader_chose_and_adds_two_scores_out_of_100(self):
+        code, out = self.ranked(["Lines: 1-2\nmid/fix\n", "Lines: 3-3\nlow/fix\n"])
+        self.assertEqual(code, 0, out)
+        rows = [l.split("\t") for l in (self.tmp / "scan/ranked.tsv").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(rows[0][:5], ["score", "star_score", "match_score", "repo", "stars"])
+        got = {r[3]: [int(x) for x in r[:3]] for r in rows[1:]}
+        self.assertEqual(set(got), {"mid/fix", "low/fix"})
+        self.assertEqual((got["mid/fix"][1], got["low/fix"][2]), (100, 100))
+        self.assertEqual(got["low/fix"][1], 19)  # ln 3 over ln 301
+        self.assertNotIn("90000", (self.tmp / "scan/screen.tsv").read_text(encoding="utf-8"))
+
+    def test_rank_stops_on_unread_lines_and_unknown_names(self):
+        code, out = self.ranked(["Lines: 1-2\nmid/fix\n"])
+        self.assertEqual(code, 1)
+        self.assertIn("1 lines of screen.tsv read by nobody, from line 3", out)
+        code, out = self.ranked(["Lines: 1-3\nmade/up\n"])
+        self.assertEqual(code, 1)
+        self.assertIn("not in screen.tsv: relevant-0.txt: made/up", out)
+
+    def test_a_new_discover_drops_the_replies_on_the_old_list(self):
+        self.ranked(["Lines: 1-3\nmid/fix\n"])
+        code, out = self.ranked([])
+        self.assertEqual(code, 1)
+        self.assertIn("3 lines of screen.tsv read by nobody", out)
+        self.assertFalse((self.tmp / "scan/ranked.tsv").exists())
 
     def test_awesome_links_get_their_facts(self):
         fake = Fake([("/repos/list/awesome/readme", b"see https://github.com/list/linked."), ("/graphql", self.graphql)])

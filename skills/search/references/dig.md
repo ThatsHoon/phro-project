@@ -71,7 +71,7 @@ Once a stop holds, run `chain.py cocited <topic_dir>`: the works and the links t
 ## Evidence page
 
 1. Whatever the stop, first run the support pass on every located quote not yet rated, so each quote on the page carries its rating. Then write `extracts.json` (`references/formats.md`): one entry per required claim with excerpts copied verbatim from the sources, each with its support rating, qualifier and gist, translations for quotes in other languages, marks, disagreements side by side, and what was not reached. The agent writes only headings, statuses, one-line notes and translations; a gist is the support reader's line, translated.
-2. Run `report.py <topic_dir>`. Fix each MISMATCH by copying the source text exactly, never by editing the source or loosening the quote into a paraphrase. Auto-caption errors stay as they are.
+2. Run `report.py <topic_dir>`. Fix each MISMATCH by copying the source text exactly, never by editing the source or loosening the quote into a paraphrase. Auto-caption errors stay as they are. Two sources on a `COPY` line hold the same text and count as one wherever the answer says how many agree.
 3. `report.py <topic_dir> --check` passes before delivery.
 
 ## Deliver

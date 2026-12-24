@@ -122,6 +122,18 @@ class IndexesTest(unittest.TestCase):
         code, lines = self.run_it(Web(), "q", "--kinds", "repos")
         self.assertEqual((code, lines[0]), (1, ["FAIL", "github", "q", "http 503"]))
 
+    def test_semantic_scholar_is_asked_only_with_a_key(self):
+        web = Web(crossref={"message": {"items": []}})
+        with mock.patch.dict(m.os.environ):
+            m.os.environ.pop("SEMANTIC_SCHOLAR_API_KEY", None)
+            lines = self.run_it(web, "speaker diarization", "--kinds", "papers")[1]
+            self.assertIn(["SKIP", "semantic-scholar", "no SEMANTIC_SCHOLAR_API_KEY"], lines)
+            self.assertNotIn("api.semanticscholar.org", [host for host, _ in web.asked])
+            m.os.environ["SEMANTIC_SCHOLAR_API_KEY"] = "k"
+            lines = self.run_it(web, "speaker diarization", "--kinds", "papers")[1]
+            self.assertNotIn("SKIP", [l[0] for l in lines])
+            self.assertIn("api.semanticscholar.org", [host for host, _ in web.asked])
+
     def test_a_429_is_tried_once_more_and_a_404_is_not(self):
         for status, calls in ((429, 2), (404, 1)):
             opened = mock.Mock(side_effect=lambda *a, **k: (_ for _ in ()).throw(urllib.error.HTTPError("u", status, "e", {}, None)))

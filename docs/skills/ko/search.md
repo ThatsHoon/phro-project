@@ -17,9 +17,11 @@
 ## 작동 방식
 
 1. **요구 파악.** 대화와 프로젝트를 읽고, 계획이 달라질 것만 묻고, 비용을 쓰기 전에 조사 계획을 보여 준다.
-2. **조사.** `indexes.py`가 key 없이 쓰는 색인을 한꺼번에 찾아(OpenAlex, Crossref, Semantic Scholar, Europe PMC, arXiv, GitHub, Hugging Face, 한국어는 AI Hub와 data.go.kr) 논문, 저장소, 모델, 데이터셋으로 합친다. 한 분야의 핵심이 논문이 아니라 데이터셋이나 도구인 때가 많아서다. 웹 도구만 가진 서브에이전트가 모으고, 원문은 메인 세션이 내려받아 `~/research/<topic>/sources/`에 둔다.
+2. **조사.** `indexes.py`가 key 없이 쓰는 색인을 한꺼번에 찾아(OpenAlex, Crossref, Europe PMC, arXiv, GitHub, Hugging Face, Semantic Scholar는 API key가 있을 때만, 한국어는 AI Hub와 data.go.kr) 논문, 저장소, 모델, 데이터셋으로 합친다. 한 분야의 핵심이 논문이 아니라 데이터셋이나 도구인 때가 많아서다. 웹 도구만 가진 서브에이전트가 모으고, 원문은 메인 세션이 내려받아 `~/research/<topic>/sources/`에 둔다.
 3. **확인.** 모든 주장은 보관한 원문의 줄이나 URL을 가리킨다. `report.py`가 인용문을 그 줄과 대조하고, `check.py`가 답의 형식을 본다.
 4. **마무리.** 결과가 맞았는지 묻고 답을 기록한다.
+
+creator처럼 다른 스킬이 brief를 넘기며 부르면 질문도 보고서도 없이 표를 돌려준다. 축마다 가장 강한 것, 작동 방식, 안을 볼 수 있는 곳, 사람들이 부딪힌 한계가 들어간다. 읽는 사람을 위한 부분을 빼서 scan의 agent 호출이 최대 13번에서 9번으로, 작은 조사는 3번으로 준다([called.md](../../../skills/search/references/called.md)).
 
 ## 필요한 것
 

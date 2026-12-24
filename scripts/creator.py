@@ -5,6 +5,15 @@ tried, that an output changed, and that the result works.
   creator.py open <root> <name> --kind ability|fact|structure --problem "<text>" [--ordered "<the owner's words>"]
         start a record and print what earlier records already tried; with only <root> <name>, print that record.
         --ordered: the owner asked for it to exist. Only the owner stops it, and refute-1 attacks the design, not the need
+  creator.py open <root> <name> --better "<axis>; <axis>"
+        the owner asked for something better than what exists, on these axes; also given with --kind, or later to add one.
+        `done` then wants a comparison won on every axis
+  creator.py hold <root> <name> <input>...
+        keep half of the inputs (chosen by a hash of their names) unopened for that comparison, and print the half to build on
+  creator.py compare <root> <name> --against "<the strongest tool, its version>" -- <command with {input}>
+        run the command on every held input, once: it runs both tools and prints, per axis, `WIN`, `TIE` or `LOSE`, a tab,
+        the axis, a tab and both numbers. An axis is won with more wins than losses. The inputs count as opened afterwards,
+        so after a loss the next comparison needs new ones
   creator.py attempt <root> <name> --approach "<principle>" --by "<tool or model>" --again-when "<fact>" -- <command>
         run one attempt that did not get there and keep what it printed; the fact is what could make it work
   creator.py changed <root> <name> --before -- <command>     run the command and keep its output, before a fix
@@ -33,9 +42,11 @@ import sys
 from pathlib import Path
 
 ATTEMPTS = 3
+HELD = 3
 NOTES = "# {name}\n\n## Facts\n\nEach with how it was observed.\n\n## Dead ends\n\n"
 MONTH = re.compile(r"(?<!\d)20\d\d[-./]\d{1,2}(?!\d)|(?<!\d)20\d\d년 \d{1,2}월")
 AGAIN = re.compile(r"(?:again when|재검토 조건)\s*[:：]\s*\S", re.I)
+OUTCOME = re.compile(r"^(WIN|TIE|LOSE)\t([^\t\n]+)(?:\t(.*))?$", re.M)
 VERDICT = re.compile(r"^\W*VERDICT\W+(HOLDS|WEAKENED|REFUTED)\b", re.M)
 
 
@@ -86,6 +97,8 @@ def show(folder, record):
     print(f"{record['status'].upper()}\t{record['name']}\t{record['kind']}\t{record['problem']}")
     if record.get("ordered"):
         print(f"  ordered by the owner: {record['ordered']}")
+    if record.get("better"):
+        print(f"  must be better on: {'; '.join(record['better'])}")
     if record.get("reason"):
         print(f"  not built, {record.get('closed', '')[:7]}: {record['reason']} (again when: {record.get('again_when') or 'not recorded, so test it afresh'})")
     for line in dead_ends(folder).splitlines():
@@ -95,12 +108,22 @@ def show(folder, record):
         print(f"  attempt, {t['at'][:7]}, {t['by']}: {t['approach']} -> exit {t['code']}, {last} (again when: {t['again_when']})")
 
 
+def axes(text):
+    return list(dict.fromkeys(" ".join(x.split()).casefold() for x in (text or "").split(";") if x.strip()))
+
+
 def open_(a):
     folder = base(a.root) / a.name
     if (folder / "record.json").exists():
         if a.problem or a.kind:
             stop(f"EXISTS\t{a.name}\topen it without --kind and --problem, or choose another name")
-        return show(folder, load(folder))
+        record = load(folder)
+        if a.better:
+            if record["status"] != "open":
+                stop(f"CLOSED\t{a.name}\talready {record['status']}")
+            record["better"] = list(dict.fromkeys(record.get("better", []) + axes(a.better)))
+            save(folder, record)
+        return show(folder, record)
     if not a.problem or not a.kind:
         stop(f"NO RECORD\t{a.name}\tgive --kind and --problem to start it")
     mine = words(a.name + " " + a.problem)
@@ -111,7 +134,7 @@ def open_(a):
     if not (folder / "notes.md").exists():
         (folder / "notes.md").write_text(NOTES.format(name=a.name), encoding="utf-8")
     save(folder, {"name": a.name, "kind": a.kind, "problem": a.problem, "opened": now(), "status": "open", "changes": [],
-                  **({"ordered": a.ordered} if a.ordered else {})})
+                  **({"ordered": a.ordered} if a.ordered else {}), **({"better": axes(a.better)} if axes(a.better) else {})})
     print(f"OPENED\t{folder}")
     close = sorted((e for e in earlier if e[0]), key=lambda e: -e[0])
     if close:
@@ -213,6 +236,85 @@ def grade(command, path, a):
     return found[1], last[:200]
 
 
+def hold(a, command):
+    folder = base(a.root) / a.name
+    record = load(folder)
+    held = record.setdefault("held", [])
+    known, fresh = {h["sha256"] for h in held}, {}
+    for given in a.inputs:
+        path = (Path(a.root) / given).resolve()
+        if not path.exists():
+            stop(f"NOT FOUND\t{path}")
+        total = digest(path)
+        if total in known:
+            stop(f"KNOWN\t{path}\tit was given to `hold` before: give only new inputs")
+        fresh.setdefault(total, path)
+    if len(fresh) < 2 * HELD:
+        stop(f"TOO FEW\t{len(fresh)} different inputs\tgive at least {2 * HELD}, since half is held and {HELD} is the least a comparison counts")
+    order = sorted(fresh.items(), key=lambda e: hashlib.sha256(e[1].name.encode()).hexdigest())
+    cut = len(order) // 2
+    held += [{"input": str(path), "sha256": total, "at": now(), "opened": None} for total, path in order[:cut]]
+    held += [{"input": str(path), "sha256": total, "at": now(), "opened": "to build on"} for total, path in order[cut:]]
+    save(folder, record)
+    for _, path in order[cut:]:
+        print(f"BUILD ON\t{path}")
+    print(f"HELD\t{cut} of {len(order)}\tlisted in record.json: open none of them before `compare`")
+
+
+def compare(a, command):
+    folder = base(a.root) / a.name
+    record = load(folder)
+    wanted = record.get("better")
+    if not wanted:
+        stop(f"NO AXES\tname what must be better first: open {a.root} {a.name} --better \"<axis>; <axis>\"")
+    if not (a.against or "").strip():
+        stop("MISSING\t--against")
+    if not any("{input}" in part for part in command):
+        stop("NO COMMAND\tgive it after --, with {input} in it: it runs both tools on that input")
+    held = [h for h in record.get("held", []) if not h["opened"]]
+    if len(held) < HELD:
+        stop(f"NOT HELD\t{len(held)} unopened inputs\tgive {2 * HELD} or more new ones to `hold`")
+    ran = [part for t in (*record.get("attempts", []), *record["changes"], record.get("before") or {"command": []}) for part in t["command"]]
+    tally, rows = {x: {"WIN": 0, "TIE": 0, "LOSE": 0} for x in wanted}, []
+    for h in held:
+        path = Path(h["input"])
+        if not path.exists() or digest(path) != h["sha256"]:
+            stop(f"NOT THE SAME\t{path}\tit is gone or changed since `hold`")
+        if any(path.name in part for part in ran):
+            stop(f"OPENED\t{path}\ta recorded run already used it, so it proves nothing")
+    for h in held:
+        result = run([part.replace("{input}", h["input"]) for part in command], a.root, a.timeout)
+        said = {" ".join(x.split()).casefold(): (word, numbers.strip()) for word, x, numbers in OUTCOME.findall(result["out"])}
+        lack = [x for x in wanted if x not in said]
+        if lack:
+            stop(f"COMPARISON BROKEN\t{h['input']}\texit {result['code']}, no WIN, TIE or LOSE line for: {'; '.join(lack)}")
+        for x in wanted:
+            tally[x][said[x][0]] += 1
+            rows.append({"input": h["input"], "axis": x, "said": said[x][0], "numbers": said[x][1][:200]})
+    for h in held:
+        h["opened"] = now()
+    won = all(t["WIN"] > t["LOSE"] for t in tally.values())
+    record.setdefault("comparisons", []).append({"against": a.against, "command": command, "at": now(), "won": won, "tally": tally, "rows": rows})
+    save(folder, record)
+    for r in rows:
+        print(f"{r['said']}\t{r['axis']}\t{Path(r['input']).name}\t{r['numbers']}")
+    for x, t in tally.items():
+        print(f"{'BETTER' if t['WIN'] > t['LOSE'] else 'NOT BETTER'}\t{x}\t{t['WIN']} won, {t['TIE']} even, {t['LOSE']} lost against {a.against}")
+    if not won:
+        stop("NOT WON\tthese inputs are opened now: learn from them, then `hold` new ones and compare again")
+
+
+def compared(record):
+    if not record.get("better"):
+        return None
+    last = (record.get("comparisons") or [None])[-1]
+    if not last or set(record["better"]) - set(last["tally"]):
+        stop(f"NOT COMPARED\tit must be better on: {'; '.join(record['better'])}\trun `hold` and `compare` against the strongest tool")
+    if not last["won"]:
+        stop(f"NOT WON\tthe last comparison, against {last['against']}, was not won on every axis\t`hold` new inputs and compare again")
+    return last["against"]
+
+
 def done(a, command):
     folder = base(a.root) / a.name
     record = load(folder)
@@ -238,6 +340,7 @@ def done(a, command):
         return print(f"NOT BUILT\t{a.name}\t{a.not_built}")
     if not a.good or not a.bad or not any("{input}" in part for part in command):
         stop("GRADER MISSING\tgive --good, --bad and, after --, a grader command with {input} in it")
+    rival = compared(record)
     first, second = verdict(folder, 1), verdict(folder, 2)
     inputs = [(kind, (Path(a.root) / p).resolve()) for kind, given in (("good", a.good), ("bad", a.bad)) for p in given]
     for _, path in inputs:
@@ -260,6 +363,8 @@ def done(a, command):
     record.update(status="done", closed=now(), grader=command, graded=graded, refuted=[first, second])
     save(folder, record)
     print(f"DONE\t{a.name}\t{len(inputs)} inputs graded right; refuter: {first}, {second}")
+    if rival:
+        print(f"  better than {rival} on: {'; '.join(record['better'])}, on inputs held back from the build")
     if record.get("ordered"):
         print(f"  built on the owner's word: {record['ordered']}")
 
@@ -273,7 +378,7 @@ def main():
         given, command = given[:at], given[at + 1:]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subs = parser.add_subparsers(dest="do", required=True)
-    for name in ("open", "attempt", "changed", "done"):
+    for name in ("open", "hold", "compare", "attempt", "changed", "done"):
         p = subs.add_parser(name)
         p.add_argument("root")
         p.add_argument("name")
@@ -281,8 +386,13 @@ def main():
             p.add_argument("--kind", choices=("ability", "fact", "structure"))
             p.add_argument("--problem")
             p.add_argument("--ordered")
+            p.add_argument("--better")
         else:
             p.add_argument("--timeout", type=int, default=600)
+        if name == "hold":
+            p.add_argument("inputs", nargs="+")
+        if name == "compare":
+            p.add_argument("--against")
         if name == "attempt":
             p.add_argument("--approach")
             p.add_argument("--by")
@@ -303,7 +413,7 @@ def main():
     if a.do == "open":
         open_(a)
     else:
-        {"attempt": attempt, "changed": changed, "done": done}[a.do](a, command)
+        {"hold": hold, "compare": compare, "attempt": attempt, "changed": changed, "done": done}[a.do](a, command)
 
 
 if __name__ == "__main__":

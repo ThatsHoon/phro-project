@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,61 @@ def test_an_order_from_the_owner_still_has_its_design_refuted():
     assert code == 0 and "reader를 고도화해" in out, out
 
 
+def test_better_than_what_exists_needs_a_comparison_won_on_unopened_inputs():
+    root, folder = ordered()
+    inputs(root)
+    refuted(folder)
+    code, out = run("open", root, "reader-gap", "--better", "Speed; reading order")
+    assert code == 0 and "must be better on: speed; reading order" in out, out
+    closing = ["done", root, "reader-gap", "--good", "good.txt", "--bad", "bad.txt", "--", *PY, "-c", GRADER, "{input}"]
+    code, out = run(*closing)
+    assert code == 1 and out.startswith("NOT COMPARED") and status(folder) == "open", out
+
+    def judge(order, speed="WIN"):
+        return ("compare", root, "reader-gap", "--against", "other 2.1", "--", *PY, "-c",
+                f"print('{speed}\\tspeed\\t1 ms, 2 ms'); print({order!r})", "{input}")
+
+    def batch(tag, count=6):
+        names = [f"{tag}{n}.txt" for n in range(count)]
+        for name in names:
+            (root / name).write_text(name, encoding="utf-8")
+        return run("hold", root, "reader-gap", *names)
+
+    win = "WIN\treading order\t9, 7"
+    assert run(*judge(win))[1].startswith("NOT HELD")
+    assert batch("few", 5)[1].startswith("TOO FEW")
+    code, out = batch("a")
+    assert code == 0 and out.count("BUILD ON") == 3 and "HELD\t3 of 6" in out, out
+    assert run("hold", root, "reader-gap", *[f"a{n}.txt" for n in range(6)])[1].startswith("KNOWN")
+    assert run(*judge("no line for it"))[1].startswith("COMPARISON BROKEN")
+    code, out = run(*judge("LOSE\treading order\t7, 9"))
+    assert code == 1 and "BETTER\tspeed\t3 won" in out and "NOT BETTER\treading order\t0 won, 0 even, 3 lost" in out, out
+    assert run(*closing)[1].startswith("NOT WON") and status(folder) == "open"
+    assert run(*judge(win))[1].startswith("NOT HELD")
+    batch("b")
+    held = [Path(h["input"]).name for h in json.loads((folder / "record.json").read_text(encoding="utf-8"))["held"] if not h["opened"]]
+    assert len(held) == 3 and all(n.startswith("b") for n in held), held
+    code, out = run(*judge(win))
+    assert code == 0 and "NOT" not in out, out
+    code, out = run(*closing)
+    assert code == 0 and "better than other 2.1 on: speed; reading order" in out and status(folder) == "done", out
+
+
+def test_a_held_input_that_a_recorded_run_used_proves_nothing():
+    root, folder = ordered()
+    names = [f"c{n}.txt" for n in range(6)]
+    for name in names:
+        (root / name).write_text(name, encoding="utf-8")
+    run("open", root, "reader-gap", "--better", "speed")
+    run("hold", root, "reader-gap", *names)
+    held = next(Path(h["input"]) for h in json.loads((folder / "record.json").read_text(encoding="utf-8"))["held"] if not h["opened"])
+    run("attempt", root, "reader-gap", "--approach", "x", "--by", "y", "--again-when", "z", "--", *PY, "-c", "print(1)", held.name)
+    compare = ("compare", root, "reader-gap", "--against", "other", "--", *PY, "-c", "print('WIN\\tspeed\\t1')", "{input}")
+    assert run(*compare)[1].startswith("OPENED")
+    held.write_text("changed", encoding="utf-8")
+    assert run(*compare)[1].startswith(("NOT THE SAME", "OPENED"))
+
+
 def test_only_the_owner_stops_what_they_ordered():
     root, folder = ordered()
     refuted(folder, second=None)
@@ -183,3 +239,24 @@ def test_blocked_needs_three_different_attempts_that_ran():
     assert code == 0 and status(folder) == "not built", out
     code, out = run("open", root, "table-again", "--kind", "fact", "--problem", "표가 잘린다")
     assert "python 3.12: 원본 출력 비교 -> exit 0, d (again when: 새 버전)" in out, out
+
+
+def test_the_steps_are_numbered_once_and_every_step_named_exists():
+    skill = (ROOT / "skills/creator/SKILL.md").read_text(encoding="utf-8")
+    refs = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "skills/creator/references").glob("*.md")}
+    steps = {name: re.findall(r"(?m)^(\d+\w?)\. ", text) for name, text in (("SKILL", skill.split("## Searching")[0]), ("place", refs["place.md"]))}
+    for name, found in steps.items():
+        assert found == [str(i + 1) for i in range(len(found))], (name, found)
+    for name, text in {"SKILL.md": skill, **refs}.items():
+        for first, last in re.findall(r"place\.md`? steps? (\d+\w?)(?: (?:to|and) (\d+))?", text):
+            assert first in steps["place"] and (not last or last in steps["place"]), (name, first, last)
+
+
+def test_an_ordered_build_is_refuted_in_a_step_every_recorded_size_takes():
+    """`done` wants refute-1 whatever the size, and an ordered build skips step 4."""
+    skill = (ROOT / "skills/creator/SKILL.md").read_text(encoding="utf-8")
+    medium = re.search(r"(?m)^\| Medium \|.*\| (\d+) to (\d+), (\d+) to (\d+),", skill)
+    a, b, c, d = map(int, medium.groups())
+    body = re.split(r"(?m)^(\d+)\. ", skill.split("## Searching")[0])
+    ordered = [int(n) for n, text in zip(body[1::2], body[2::2]) if "refuter, stage 1" in text and "refute-1.md" in text and int(n) != 4]
+    assert ordered and all(a <= n <= b or c <= n <= d for n in ordered), ordered

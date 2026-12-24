@@ -8,8 +8,8 @@ Scan or report: when the options are already known and a decision between them i
 
 - The confirmed brief heads `map.md`. Its required claims are 3 to 5 key questions, always including: which implementation patterns exist; which repositories represent each; what evidence of performance exists and how strong it is; which combination fits the user's goal. The decision axes from intake become the comparison table's columns.
 - Depth: a default run digests 40 to 60 repositories and checks 8 to 12 in depth. A request for a deep or thorough scan, in any language, digests up to 100 and checks up to 20.
-- Budget: discover 150 to 300 candidates, digest 40 to 60, 6 repo readers, 3 gatherers, 1 support reader, up to 3 verifier calls; ceiling 13 agent calls, with one repo reader per 10 digests and one gatherer per 4 repositories checked. A deep run says 10 repo readers, 5 gatherers and ceiling 19.
-- Log `discover`, `read`, `check`, `verify` and `write` sections in the round's shape of log.md.
+- Budget: discover every candidate with a star, one screening reader per 250 of them, digest 40 to 60, 6 repo readers, 3 gatherers, 1 support reader, up to 3 verifier calls; ceiling 13 agent calls plus the screening readers, with one repo reader per 10 digests and one gatherer per 4 repositories checked. A deep run says 10 repo readers, 5 gatherers and ceiling 19, plus the screening readers.
+- Log `discover`, `screen`, `read`, `check`, `verify` and `write` sections in the round's shape of log.md.
 
 ## 1. Discover
 
@@ -27,8 +27,24 @@ Write `<topic>/scan/plan.json` from the brief, in the field's terms from the pro
 
 ## 2. Pick and digest
 
-- Read `<topic>/scan/candidates.tsv` (its description and found columns) and keep the repositories relevant to the brief's object: drop lists, tutorials and course material unless the brief asks for them, and any repository that only shares a word with the field. Rank what is left by stars, and always keep the relevant rising ones (`rising` is yes: created in the last 12 months).
-- Write the picks, one `owner/name` per line, to `<topic>/scan/picked.txt`: 40 to 60 (deep: up to 100).
+- Relevance decides first, judged without stars. Spawn one `phro-project:local-reader` per 250 lines of `<topic>/scan/screen.tsv` (the last takes the rest), at most 6 at once, and save each reply as sent to `<topic>/scan/relevant-<k>.txt`:
+
+```
+You judge which GitHub repositories are relevant to something the user wants to build.
+
+What the user wants to build: <generic problem statement>
+Decision axes: <axis: what matters on it, ...>
+File: <topic>/scan/screen.tsv, lines <first> to <last> only (Read with offset and limit). Each line is a repository and its description, in any language.
+
+Relevant: it does the object itself or a part of it, or it is a component, a model or data such a thing is built from. Not relevant: it only shares a word with the field; a list, a tutorial or course material<, unless the brief asks for them>. Read every line; do not grep for words. When the description leaves it open, count it as relevant.
+
+Reply with nothing but:
+Lines: <first>-<last>
+<owner/name>, one per line, copied exactly
+```
+
+- Run `repos.py rank <topic>`. It stops when a line was read by nobody, and orders the relevant ones in `<topic>/scan/ranked.tsv` by stars on a logarithmic scale plus the match with the plan's queries, each from 0 to 100.
+- Pick from the top of `ranked.tsv`, and always keep the rising ones that do the object itself (`rising` is yes: created in the last 12 months). Write the picks, one `owner/name` per line, to `<topic>/scan/picked.txt`: 40 to 60 (deep: up to 100).
 - Run `repos.py digest <topic> --list <topic>/scan/picked.txt`. Digests land in `sources/repos/<owner>--<name>.md` with a row in `sources/index.tsv`; a digest already saved is reused, so a second scan on the topic costs nothing for it. A skill's or plugin's procedure is in its instruction files, not its README, so a digest also holds up to 8 of those (`## Instructions: <path>`), those that match the plan's words first; for one listed as cut or not saved that the brief turns on, `fetch.py` its raw file.
 - Core components: run `repos.py deps <topic>`. It adds to the candidates the repositories of the libraries at least 3 digests depend on (the field's building blocks, which product-shaped searches miss), each found `dep:<package> in <n> digests`. Keep those specific to the field (a speech model, a diarization toolkit) and drop general-purpose ones (numpy, a web framework) unless the brief is about them; add the kept ones to `picked.txt` and run `repos.py digest` again. They count toward the digest budget. A component that runs as a service rather than a library (a model server, a hosted API) is not in manifests: look for it in the READMEs during the read.
 
@@ -64,7 +80,7 @@ Then group the rows into 3 to 6 implementation patterns: repositories that solve
 - Write the combination for the user's goal: which pattern, which repositories or components, and why, against each decision axis. Where the evidence cannot decide, say so and name the check that would.
 - `locate.py <topic>` lists every finding of `notes/` with its place in the archived digest or page. Pick the findings the scan cites into a picks file and run `locate.py <topic> scan-<date> --picks <file>`: at most 3 central claims, the ones the combination rests on, each located and from a source that is not retracted; at most 40 claims in all.
 - Set each central claim's standing in the picks (`references/formats.md`).
-- Support pass (`references/briefs.md`) on every located quote of the view, then verify each central claim rated full under report's Verify rules (its table, brief and vote rule), at most 3 verifier calls in all. `report.py <topic> scan-<date> --check` must print OK.
+- Support pass (`references/briefs.md`) on every located quote of the view, then verify each central claim rated full under report's Verify rules (its table, brief and vote rule), at most 3 verifier calls in all. `report.py <topic> scan-<date> --check` must print OK; two sources on a `COPY` line count as one, and an `independent` grade cannot rest on a copy of the authors' own text.
 
 ## 6. Write
 

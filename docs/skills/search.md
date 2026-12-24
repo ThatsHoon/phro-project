@@ -17,9 +17,11 @@ One research skill, `phro-project:search`. It first works out what you need, the
 ## How it works
 
 1. **Intake.** It reads the conversation and the project for context, asks only what would change the plan, and shows the brief before spending anything.
-2. **Search.** `indexes.py` asks every keyless index at once (OpenAlex, Crossref, Semantic Scholar, Europe PMC, arXiv, GitHub, Hugging Face; AI Hub and data.go.kr for Korean) and merges papers, repositories, models and datasets, since a field's core is often a dataset or a tool. Subagents with web tools only gather; the main session downloads each original and keeps it under `~/research/<topic>/sources/`.
+2. **Search.** `indexes.py` asks every keyless index at once (OpenAlex, Crossref, Europe PMC, arXiv, GitHub, Hugging Face; Semantic Scholar when its API key is set; AI Hub and data.go.kr for Korean) and merges papers, repositories, models and datasets, since a field's core is often a dataset or a tool. Subagents with web tools only gather; the main session downloads each original and keeps it under `~/research/<topic>/sources/`.
 3. **Check.** Every claim points at a line of an archived original or a URL. `report.py` checks each quote against its line, and `check.py` the reply's form.
 4. **Close.** It asks whether the result fit and logs the answer.
+
+When another skill calls it with a brief, as creator does, it asks nothing, writes no report, and hands back a table: the strongest on each axis, how it works, where its inside can be read, and what limits people met. Leaving out the parts written for a reader takes a scan from at most 13 agent calls to 9, or 3 for a small one ([called.md](../../skills/search/references/called.md)).
 
 The scripts are in `scripts/search/`, the texts in `skills/search/references/`, and the four agents (`web-gatherer`, `verifier`, `local-reader`, `repo-reader`) in `agents/`.
 

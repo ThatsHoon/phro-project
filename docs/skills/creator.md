@@ -58,7 +58,7 @@ Needs Claude Code and Python 3. Then ask in plain words:
 ```mermaid
 flowchart TD
     P["1 Problem: a real case"] --> E["2 Try what exists on it"]
-    E --> K["3 Kind: ability, fact, structure"]
+    E --> K["3 Prove the need: ability, fact, structure"]
     K -- not ordered --> R1["4 Refute the need, then ask the user"]
     R1 -- stop --> N["Recorded as not built"]
     R1 -- build --> T
@@ -66,13 +66,13 @@ flowchart TD
     T --> W["6 Design: join them, and two other principles"]
     W --> F["7 Follow what the design brings"]
     F -- "a new problem" --> T
-    F --> G["8 Grader first, then the user's yes"]
+    F --> G["8 Grader first, an ordered design refuted, then the user's yes"]
     G --> B["9 Build and connect"]
     B -- "a new problem" --> F
     B --> R2["10 Refuter again, then creator.py done"]
 ```
 
-A small change (no new file) takes steps 1, 2 and 9 only. The user sets the size.
+A small change (no new file) takes steps 1, 2 and 9 only. creator sets the size in step 1 and says so; your word overrides it.
 
 ---
 
@@ -82,21 +82,21 @@ A small change (no new file) takes steps 1, 2 and 9 only. The user sets the size
 
 **2. What exists.** Tried on that case, not read about. When an engine here already handles this kind of thing, the ability goes into that engine.
 
-**3. Kind.** An *ability* is proven missing by a grader and plain Claude Code on a small and a large model, 3 runs each. A *fact* is proven by the original's own output. *Structure* (state between sessions, enforcing) is proven by trying the platform. When the proof goes against something you ordered, you are told in one line and the work goes on. Sign-ins, terms and copy protection go to the user at once.
+**3. Prove the need.** The kind, named in step 1, decides how. An *ability* is proven missing by a grader and plain Claude Code on a small and a large model, 3 runs each. A *fact* is proven by the original's own output. *Structure* (state between sessions, enforcing) is proven by trying the platform. When the proof goes against something you ordered, you are told in one line and the work goes on. Sign-ins, terms and copy protection go to the user at once.
 
 **4. Refute the need, then ask.** Only for what nobody ordered. The refuter gets the conclusion and the data, then you get one round of questions with a recommendation each.
 
-**5. Take apart the strongest.** A table: each axis, the tool that is best at it, how it does it from its source or output, what it drags in, and its limit, marked as seen or only read. A limit in a paper or an issue says where to look and never ends the search. Taking apart goes from public source down to the binary (with rea, when installed), stopping where the answer is found.
+**5. Take apart the strongest.** One `search` call holds every axis and hands back who is strongest on each and where its inside can be read, with no questions and no report. Then a table: each axis, the tool that is best at it, how it does it from its source or output, what it drags in, and its limit, marked as seen or only read. A limit in a paper or an issue says where to look and never ends the search. Taking apart goes from public source down to the binary (with rea, when installed), stopping where the answer is found.
 
 **6. Design.** Three designs that work on different principles. One joins the strongest mechanism of every axis into a single thing; one is borrowed from another field.
 
-**7. Follow what the design brings.** A process that must stay up, an install, state that goes stale, a core function inside someone else's tool: each goes back to step 5 as a problem of its own. Where an outside tool's limit would become the result's, an engine of its own is designed and compared on the case. It ends when none of them breaks the case. For something ordered, the refuter now looks for where the design breaks.
+**7. Follow what the design brings.** A process that must stay up, an install, state that goes stale, a core function inside someone else's tool: each goes back to step 5 as a problem of its own. Where an outside tool's limit would become the result's, an engine of its own is designed and compared on the case. It ends when none of them breaks the case.
 
-**8. Grader first.** Answers from the original program where possible, half of them kept closed until scoring. When you asked for better than a tool, the pass mark is beating it on its own strongest axis. You see the cost and the parts not yet known to work, and say yes.
+**8. Grader first.** Answers from the original program where possible, half of them kept closed until scoring. When you asked for better than a tool, the pass mark is beating it on its own strongest axis. For something ordered, at medium size too, the refuter now looks for where the design breaks. Then you see the cost and the parts not yet known to work, and say yes.
 
 **9. Build and connect.** The least certain part first, and where the model already passes: a hook, a command, a file it reads. Placement, joins, firing cases and their measurement are in [place.md](../../skills/creator/references/place.md).
 
-**10. Refute and close.** [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when either refutation is missing or ends in REFUTED. `changed` runs the same command before and after a fix and fails when nothing differs. Closing without building says why: `blocked` needs three attempts on different approaches that `attempt` ran, and what you ordered closes only on your word.
+**10. Refute and close.** When you asked for better than what exists, `creator.py compare` first runs the result and the strongest tool on inputs nobody opened during the build, and must win on every axis; a loss opens those inputs, and the next try needs new ones. [`creator.py done`](../../scripts/creator.py) runs the grader itself. It refuses when a good input fails, when a bad one passes, when the grader crashes instead of deciding, when a "bad" input is the same as a good one, and when either refutation is missing or ends in REFUTED. `changed` runs the same command before and after a fix and fails when nothing differs. Closing without building says why: `blocked` needs three attempts on different approaches that `attempt` ran, and what you ordered closes only on your word.
 
 ---
 
@@ -116,7 +116,7 @@ What the first run changed in the skill: extend the engine that exists instead o
 
 ## 7. Quantitative benchmark
 
-Measured on creator as it was before 2026-12-22, a skill builder. Those steps are now `place.md`. The rebuilt creator has not been measured against the model alone; that comparison is planned.
+Measured on creator as it was before 2026-12-22, a skill builder. Those steps are now `place.md`. The rebuilt creator has not been measured against the model alone and will not be: the owner decided on 2026-12-23 that it improves through real use.
 
 **Arms.** phro creator; Anthropic skill-creator; plugin-dev skill-development; superpowers writing-skills 6.4.2; no skill ([arms](../../bench/hard/creator/arms.json)). Each arm is a plugin holding only that one skill.
 
@@ -186,6 +186,6 @@ creator is broader on placement, vetting, cost and joins; skill-creator leads on
 - **Model generality.** Firing was judged on Haiku only. route.md tells users to measure on the model their project runs; how Haiku results carry over to other models was not measured.
 - **The 1 of 16 result** comes from one project's transcripts; its users are not described further.
 - **The 1% listing figure** is stated in SKILL.md without a cited source.
-- **Not documented:** a numeric pass threshold or an iteration limit for the fix-and-rerun loop in place.md step 11 (only "a difference of one or two cases is noise, rerun at 3 runs"); false-positive behaviour of the outside-repository checklist.
+- **Not documented:** a numeric pass threshold or an iteration limit for the fix-and-rerun loop in place.md step 12 (only "a difference of one or two cases is noise, rerun at 3 runs"); false-positive behaviour of the outside-repository checklist.
 - **Join verification by firing order** was not exercised by a bench case.
 - **Environment.** The hard case ran outside the eval sandbox, which refuses a shell on Windows, so every arm also loaded the same global `CLAUDE.md` ([benchmark.md](../benchmark.md#limits)).

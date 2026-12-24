@@ -1,11 +1,12 @@
-r"""Search many keyless indexes at once for one question, and merge what they return by kind.
+r"""Search many indexes at once for one question, and merge what they return by kind.
 
 Usage:
   indexes.py "<query>" ["<query>" ...] [--kinds papers,repos,models,datasets] [--topic <topic_dir>] [-n N]
 
 One index holds part of a field, and a field's core is rarely papers alone: the dataset, the tool and the curated
 list have pages of their own. Each query goes to every index of the asked kinds (default: all four):
-  papers     OpenAlex, Crossref, Semantic Scholar, Europe PMC, arXiv
+  papers     OpenAlex, Crossref, Europe PMC, arXiv; Semantic Scholar when SEMANTIC_SCHOLAR_API_KEY is set, since
+             without a key its shared limit refuses most requests
   repos      GitHub repository search
   models     Hugging Face models (matches names only)
   datasets   Hugging Face datasets (names only); for a query with Hangul also AI Hub and data.go.kr
@@ -25,6 +26,7 @@ against the egress term list first.
 
 Output, tab-separated:
   INDEX\t<index>\t<query>\t<n rows>           or FAIL\t<index>\t<query>\t<reason>
+  SKIP\t<index>\t<reason>                     an index that needs a key and has none
   # <kind>\t<shown> of <merged>
   <in or new>\t<lists>\t<title>\t<year>\t<count>\t<DOI or address>\t<indexes>
 in: the topic's sources/index.tsv or its map.md above Next leads holds it (always new without --topic). lists: how
@@ -159,9 +161,8 @@ def crossref(text, end):
 
 
 def semantic_scholar(text, end):
-    key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY")
     reply = json.loads(fetch("https://api.semanticscholar.org/graph/v1/paper/search/bulk?" + q(
-        query=text, fields="title,year,citationCount,externalIds,url", sort="citationCount:desc"), end, {"x-api-key": key} if key else None))
+        query=text, fields="title,year,citationCount,externalIds,url", sort="citationCount:desc"), end, {"x-api-key": os.environ["SEMANTIC_SCHOLAR_API_KEY"]}))
     return [item(w.get("title"), w.get("year"), w.get("citationCount"), (w.get("externalIds") or {}).get("DOI"), w.get("url"),
                  (w.get("externalIds") or {}).get("ArXiv")) for w in (reply.get("data") or [])[:ROWS]]
 
@@ -253,6 +254,7 @@ INDEXES = {
     "arxiv": ("papers", arxiv, 3, ASCII), "github": ("repos", github, 1, ANY),
     "hf-models": ("models", hugging_face("models"), 0.5, ASCII), "hf-datasets": ("datasets", hugging_face("datasets"), 0.5, ASCII),
     "ai-hub": ("datasets", ai_hub, 1, KOREAN), "data-go-kr": ("datasets", data_go_kr, 1, KOREAN)}
+NEEDS_KEY = {"semantic-scholar": "SEMANTIC_SCHOLAR_API_KEY"}
 
 
 def ask_index(name, queries, end):
@@ -366,6 +368,9 @@ def main(argv=None):
         return 2
     end = time.monotonic() + DEADLINE
     names = [n for n, v in INDEXES.items() if v[0] in args.kinds]
+    for n in [n for n in names if n in NEEDS_KEY and not os.environ.get(NEEDS_KEY[n])]:
+        names.remove(n)
+        print(f"SKIP\t{n}\tno {NEEDS_KEY[n]}")
     lists, answered = collections.defaultdict(list), 0
     with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
         for name, got in zip(names, pool.map(lambda n: ask_index(n, queries, end), names)):

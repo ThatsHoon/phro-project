@@ -160,6 +160,17 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(self.fetch("short", s.url + "/short"),
                          (1, ["FAIL", "short", "too short: 400 weighted characters (minimum 1500)"]))
 
+    def test_a_short_source_code_file_is_kept(self):
+        code = b"#include <x>\nint main() { return 0; }\n"
+        text = {"Content-Type": "text/plain; charset=utf-8"}
+        s = self.serve({"/tools/a.cpp": (200, text, code), "/Makefile": (200, text, code), "/notes.txt": (200, text, code),
+                        "/empty.py": (200, text, b" \n"), "/b.cpp": (200, HTML, page("<p>short</p>"))})
+        self.assertEqual(self.fetch("a-cpp", s.url + "/tools/a.cpp")[1][:3], ["OK", "a-cpp", "a-cpp.txt"])
+        self.assertEqual(self.fetch("make", s.url + "/Makefile")[0], 0)
+        self.assertEqual(self.fetch("empty", s.url + "/empty.py"), (1, ["FAIL", "empty", "empty file"]))
+        for name, path in (("prose", "/notes.txt"), ("posing", "/b.cpp")):
+            self.assertIn("too short", self.fetch(name, s.url + path)[1][2])
+
     def test_short_korean_article_passes(self):
         text = (FIX / "korean-article.html").read_text(encoding="utf-8")
         euckr = text.replace('charset="utf-8"', 'charset="euc-kr"').encode("euc-kr")

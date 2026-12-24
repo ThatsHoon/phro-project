@@ -58,6 +58,21 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         return (topic / "report.html").read_text(encoding="utf-8")
 
+    def test_two_quoted_sources_that_hold_the_same_text_are_named_as_one(self):
+        said = "The new reader finds nine of ten tables that the older readers had missed on scanned pages."
+        long = [f"Sentence number {w} of the shared release tells how the reader was made and tried." for w in
+                ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen")]
+        own = ["Nobody else has written this particular line about gardens and weather before now.", "A short end."]
+        files = {"press.md": said + "\n", "blog.md": "They say:\n" + said.replace("nine of ten", "nine  of\nten") + "\n", "own.md": "This page stands alone and shares nothing at all with any of the other pages here.\n",
+                 "a.txt": "\n".join(long + own) + "\n", "a.layout.txt": "\n".join(long) + "\n", "b.md": "\n".join(long) + "\n"}
+        claims = [claim(quote("press.md", 1, said)), claim(quote("blog.md", 1, "They say")), claim(quote("own.md", 1, "This page stands alone and shares nothing at all with any of the other pages here.")),
+                  claim(quote("a.txt", 17, "A short end")), claim(quote("a.layout.txt", 1, "Sentence number one")), claim(quote("b.md", 2, "Sentence number two"))]
+        code, out = self.report(self.topic(files, claims), "--check")
+        rows = [l.split("\t") for l in out.splitlines()]
+        self.assertEqual((code, [(r[1], r[3]) for r in rows if r[0] == "COPY"]),
+                         (0, [("a.layout.txt = b.md", "claim 5, claim 6"), ("a.txt = b.md", "claim 4, claim 6"), ("blog.md = press.md", "claim 2, claim 1")]))
+        self.assertEqual(rows[-1][0], "OK")
+
     def test_verbatim_quote_passes_and_writes_page(self):
         topic = self.topic({"a.md": "Intro\nThe model reaches 95 percent accuracy on the test set.\nEnd\n"},
                            [claim(quote("a.md", 2, "reaches 95 percent accuracy"))])
