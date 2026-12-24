@@ -608,6 +608,39 @@ def test_korean_windows_picture_checked_by_tesseract():
     assert ocr._page_of(asdict(page(GARBLED))).agree is None
 
 
+def test_picture_with_no_line_to_write_is_not_checked():
+    """A picture read with fewer than OCR_MIN_WORDS words writes no text whatever a check would say."""
+    for texts in ([], ["가나다"]):
+        tess = Tess({"eng", "kor"}, lambda g, langs: page(["화면", "메뉴", "목록"], "tess-" + langs, conf=90))
+        got = ocr.read_page(G, ocr.Engines(Win(lambda g: page(texts)), tess, True), FAR, "picture").page
+        assert tess.calls == [] and got.agree is None and ocr.picture_lines(got) == [], (texts, tess.calls)
+
+
+def test_wordy_picture_is_checked_by_its_middle_first():
+    """Over OCR_CHECK_SAMPLE words, Tesseract kor reads the band of the middle ones: an agreement of OCR_CHECK_SURE
+    there settles the check; under it, or with too few words, the whole picture is read as a small one is."""
+    n = 4 * limits.OCR_CHECK_SAMPLE
+    texts = [chr(0xAC00 + i) + chr(0xAC00 + 2 * i) for i in range(n)]
+    big = Gray(200, 20 * n, bytes([255, 0]) * (100 * 20 * n))
+    whole = OcrPage(200, 20 * n, [Word(t, 10, 20 * i, 60, 14, i, None) for i, t in enumerate(texts)], 0.0, 0,
+                    "win-ko", "1")
+    mid = texts[(n - limits.OCR_CHECK_SAMPLE) // 2:][:limits.OCR_CHECK_SAMPLE]
+    seen = []
+
+    def run(first, full):
+        def reads(g, langs):
+            seen.append((langs, g.h))
+            return page(first if langs == "kor" else full, "tess-" + langs, conf=90)
+        seen.clear()
+        eng = ocr.Engines(Win(lambda g: whole), Tess({"eng", "kor"}, reads), True)
+        return ocr.read_page(big, eng, FAR, "picture").page.agree
+    assert run(mid, []) == 1.0 and [x for x, _ in seen] == ["kor"], seen
+    assert 20 * len(mid) - 6 <= seen[0][1] <= 20 * len(mid) + 40, seen
+    unlike = ["하하", "허허", "호호"]
+    assert run(unlike, unlike) == 0.0 and seen[1:] == [("kor+eng", big.h)], seen
+    assert run(mid[:2], texts) == 1.0 and [x for x, _ in seen] == ["kor", "kor+eng"], seen
+
+
 def test_picture_agreement_counts_in_word_pairs():
     assert ocr.agreement(page(["인계인수", "MCU"]), page(["인계", "인수", "MCU1"])) == 4 / 5
     assert ocr.agreement(page(["가", "1"]), page(["가나다"])) is None  # no pair to count

@@ -96,7 +96,7 @@ HINT = ("Documents (pdf, hwp, hwpx, docx, xlsx, pptx and other office files): Re
         "docx, xlsx, pptx, odt and epub Read refuses first, and the note after it names the Markdown to Read). To find or check words "
         "inside one or a folder of them, run `python -I -X utf8 \"{read}\" grep \"<regex>\" <file or folder>`: it prints the "
         "page or section, the line (Read's offset) and the sentence. One at a URL, or a zip of them: the same script's "
-        "`fetch <url>` prints a Markdown path to Read per file. WebFetch cannot open these files, so fetch before calling "
+        "`fetch <url or zip>` prints a Markdown path to Read per file. WebFetch cannot open these files, so fetch before calling "
         "a record unreadable or a route missing.")
 
 
@@ -129,6 +129,9 @@ if __name__ == "__main__" and sys.argv[1:] == ["hook"]:
         sys.exit(0)
     if b'"PostToolBatch"' in _HOOK_INPUT:
         if b"cannot read binary files" not in _HOOK_INPUT:
+            if any(x in _HOOK_INPUT for x in (b'"Read"', b'"Grep"', b'"Bash"', b'"PowerShell"')):
+                import graph
+                graph.after_batch(_HOOK_INPUT)
             sys.exit(0)
     elif _not_a_document(_HOOK_INPUT) and not _opens_in_a_shell(_HOOK_INPUT):
         sys.exit(0)
@@ -341,7 +344,7 @@ def _fetch_name(headers, url: str) -> str:
         name = name.encode("latin-1").decode("utf-8")   # http.client reads a raw UTF-8 header as latin-1
     except (UnicodeEncodeError, UnicodeDecodeError):
         pass
-    name = unquote(name) or unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    name = unquote(name) or (os.path.basename(url) if os.path.isfile(url) else unquote(urlsplit(url).path.rsplit("/", 1)[-1]))
     name = Path(name.replace("\\", "/")).name.strip(" .")
     return name or "download"
 
@@ -379,8 +382,8 @@ def _unpack(path: Path, into: Path) -> list:
 
 
 def fetch(url: str, folder: Path, get=None) -> list:
-    """Download `url` into a new folder of its own and unpack a zip there: the files to convert. Kept: a folder that
-    holds `.done` is not downloaded again."""
+    """Download `url`, or copy the file on disk it names, into a new folder of its own and unpack a zip there: the files
+    to convert. Kept: a folder that holds `.done` is not downloaded again."""
     import zipfile
     files = folder / "files"
     if (folder / ".done").exists():
@@ -390,9 +393,13 @@ def fetch(url: str, folder: Path, get=None) -> list:
         shutil.rmtree(files)
     files.mkdir(parents=True)
     if get is None:
+        from email.message import Message
         from urllib.request import Request, urlopen
 
         def get(u):
+            if os.path.isfile(u):
+                with open(u, "rb") as f:
+                    return f.read(FETCH_BYTES + 1), Message()
             with urlopen(Request(u, headers={"User-Agent": FETCH_AGENT}), timeout=120) as r:
                 return r.read(FETCH_BYTES + 1), r.headers
     data, headers = get(url)
@@ -416,7 +423,12 @@ def cmd_fetch(a) -> int:
     import hashlib
     import subprocess
     from reader import cache
-    folder = Path(a.out) if a.out else cache.root() / "fetch" / hashlib.sha1(a.url.encode("utf-8")).hexdigest()
+    source = a.url
+    if os.path.isfile(source):
+        source = os.path.abspath(source)
+        stat = os.stat(source)
+        source += f"|{stat.st_size}|{stat.st_mtime_ns}"
+    folder = Path(a.out) if a.out else cache.root() / "fetch" / hashlib.sha1(source.encode("utf-8")).hexdigest()
     try:
         files = fetch(a.url, folder)
     except ReadError as e:
@@ -427,6 +439,9 @@ def cmd_fetch(a) -> int:
         return 1
     bad = 0
     for f in files:
+        if reader.ext_of(f) not in reader.FORMATS:
+            print(f"{f.name}\t{f}")
+            continue
         # each file in its own process: a document that hangs or crashes the reader ends alone
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(READ_PY), "convert", str(f)], capture_output=True)
         line = r.stdout.decode("utf-8", "replace").strip().splitlines()
@@ -518,7 +533,7 @@ def main(argv=None) -> int:
     mode.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_setup)
     f = sub.add_parser("fetch")
-    f.add_argument("url")
+    f.add_argument("url", help="a web address, or a zip on disk")
     f.add_argument("--out", help="the folder to download into (default: the reader cache)")
     f.set_defaults(fn=cmd_fetch)
     g = sub.add_parser("grep", help="search inside documents, or every document of a folder")

@@ -14,8 +14,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from reader import embedded, limits, markdown  # noqa: E402
 from reader.containers.cfb import Compound  # noqa: E402
 from reader.formats import hwp_chart, ooxml, sheet_grid  # noqa: E402
-from reader.model import Context, Para, Quote, Text  # noqa: E402
+from reader.model import Context, Doc, Para, Quote, Text  # noqa: E402
 from reader_fix import cfb_bytes, make_doc, make_ppt, make_xlsx, xlsx_cell, xlsx_row  # noqa: E402
+from pdf_fix import simple_pdf, text_ops  # noqa: E402
 import test_reader_doc_objects as in_doc  # noqa: E402
 import test_reader_docm as in_docm  # noqa: E402
 import test_reader_embedded as emb  # noqa: E402
@@ -86,6 +87,30 @@ def test_word_and_powerpoint_inside_a_docx():
         doc, ctx = in_docm.parse(p)
         out = lost(doc, ctx)
         assert out == "beforeafter\n\n" + want + "\n" and not ctx.skipped, (target, out, ctx.skipped)
+
+
+def packaged(name, data):
+    """A packager object's compound file: its Ole10Native stream holds a file under its name."""
+    label = name.encode("cp949") + b"\0"
+    body = struct.pack("<H", 2) + label + b"C:\\x\\" + label + struct.pack("<HH", 0, 3) + struct.pack("<I", len(label)) + label
+    body += struct.pack("<I", len(data)) + data
+    return cfb_bytes({"\x01Ole10Native": struct.pack("<I", len(body)) + body})[0]
+
+
+def test_pdf_rtf_and_packaged_files_are_read():
+    pdf = simple_pdf([text_ops("INNER PDF")])
+    rtf = b"{\\rtf1\\ansi INNER RTF\\par}"
+    for blob, head, word_ in ((cfb_bytes({"CONTENTS": pdf})[0], "Embedded PDF document", "INNER PDF"),
+                              (cfb_bytes({"CONTENTS": rtf})[0], "Embedded RTF document", "INNER RTF"),
+                              (packaged("견적서.docx", word()), "Embedded file 견적서.docx", "INNER WORD"),
+                              (packaged("q.pdf", pdf), "Embedded file q.pdf", "INNER PDF")):
+        ctx = Context()
+        got = embedded.read(blob, ctx, sheet_grid.Budget())
+        out = markdown.render(Doc(blocks=got[1]), tmp()) if got else ""
+        assert got and got[0] == "document" and head in out and word_ in out, (head, got, out)
+    for blob in (packaged("run.exe", b"MZ\0\0"), packaged("broken.docx", b"PK\3\4 nothing"), cfb_bytes({"CONTENTS": b"other data"})[0],
+                 cfb_bytes({"\x01Ole10Native": b"\xff\xff\xff\xff\2\0abc"})[0]):
+        assert embedded.read(blob, Context(), sheet_grid.Budget()) is None
 
 
 def test_title_properties_and_headers_of_an_embedded_document():

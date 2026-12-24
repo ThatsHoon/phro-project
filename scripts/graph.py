@@ -2,25 +2,28 @@
 the subsystems they and their documents form. One SQLite file per checkout in the user's cache, no daemon; every query first re-reads the files that changed.
 
   graph.py find "<name or words>" [--root DIR] [--limit N]   ranked places in the code and documents
-  graph.py impact "<name | path::name>" [--root DIR] [--depth N]   callers, tests, documents and subsystem of a symbol
+  graph.py impact "<name | path::name>" [--root DIR] [--depth N] [--all]   callers, tests, documents and subsystem of a symbol
   graph.py impact "<path | doc::heading>"   what a document names and what links to it; who imports a code file
   graph.py index [DIR] [--full]     build or refresh the index (the SessionStart hook runs it in the background)
   graph.py status [DIR]             what the index holds
   graph.py setup                    the venv with tree-sitter, for languages other than Python
   graph.py hook                     SessionStart: start a refresh, print the standing rule
-                                    SubagentStart: the same rule for an agent with a shell, once the index holds code
                                     PreToolUse on Edit: name the callers and documents of the symbol about to change,
                                     or the paths a document edit names that are not on disk, once a session
+                                    PostToolBatch: the copies of a code file just opened, and what a search for one symbol did
+                                    not show (called by read.py hook)
 
 Exit codes: 0 answered, 2 the index is not built yet, 3 the name is ambiguous (candidates listed), 4 nothing matches.
 An edge is EXTRACTED when the source states it (a local definition, an import, self) and INFERRED when only the name
 matches."""
 import ast
 import contextlib
+import difflib
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -28,6 +31,7 @@ import sys
 import threading
 import time
 import warnings
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,10 +47,21 @@ MINIFIED_LINE = 1000
 CONVERT_SECONDS = 90
 CONVERT_BUDGET = 180
 CONVERT_JOBS = 4
+READ_JOBS = min(4, os.cpu_count() or 1)
+READ_ALONE = 200
 RETRY_SECONDS = 86400
 LOCK_STALE = 900
 LOCK_WAIT = 60
-INDEX_VERSION = 3
+INDEX_VERSION = 4
+CONSTANT = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,}")
+SCRIPT_LANGS = {"javascript", "typescript", "tsx", "kotlin"}
+FAMILY = {"typescript": "javascript", "tsx": "javascript", "kotlin": "java"}
+BUILTIN_METHODS = {n for t in (str, bytes, list, dict, set, tuple, int, float) for n in dir(t)}
+SCRIPT_METHODS = set("""add all any apply at catch clear concat delete endsWith entries every filter find findIndex flat flatMap
+    forEach get has includes indexOf join keys let map match padStart pop push reduce repeat replace reverse set shift slice
+    some sort splice split startsWith substring test then toFixed toLowerCase toString toUpperCase trim unshift values""".split())
+JS_GLOBALS = {"console", "document", "window", "Math", "Object", "Date", "Array", "JSON", "Promise", "Number", "String",
+              "localStorage", "navigator", "location", "process"}
 SECTION_CHARS = 3000
 SENTENCE_CHARS = 160
 UNREAD_SHOWN = 10
@@ -58,8 +73,30 @@ LOOSE_FILES = 20_000
 BUDGET_CHARS = 2400
 PER_FILE = 2
 EXTRA_AFTER_EXACT = 3
+BELOW_FILES = 12
 EDIT_CALLERS = 6
+CALLER_LINES = 14
+CALLERS_SHOWN = 80
+CALLER_CHARS = 5600
+SEARCH_NOTES = 2
+SEARCH_CALLERS = 4
+SEARCH_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{4,}")
+SEARCH_COMMAND = re.compile(r"(?:^|[;&\n])\s*(?:grep|rg)\s+(?:-\S+\s+)*(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
 DOC_VOTES = 2
+COPY_LINES = 20
+COPY_ALIKE = 0.5
+COPY_NAMES = 3
+COPIES_SHOWN = 6
+COPY_GROUPS = 3
+DIFF_LINES = 30
+DIFF_WIDTH = 160
+COMPARES = re.compile(r"\b(?:diff|cmp|comm|md5sum|sha\d+sum|hash-object|Compare-Object|Get-FileHash)\b")
+RUNS_FIND = re.compile(r"\bgraph\.py[\"']?\s+find\b")
+FOUND_FILE = re.compile(r"^(\S.*?):\d+ ", re.M)
+OPENS = re.compile(r"\b(?:cat|sed\s+-n|head|tail|Get-Content)\b")
+SHELL_PATH = re.compile(r"[^\s\"';|&]+\.\w+")
+SHELL_FOLDER = re.compile(r"\bcd\s+\"?([^\"&;|\n]+?)\"?\s*(?:&&|;|\n)")
+SHOWS_CODE = re.compile(r"\w\.(" + "|".join(e[1:] for e in CODE) + r")\b")
 TOLD_SECONDS = 7 * 86400
 CORE_DOCS = "docs/core/"
 AREA_NAMES = 5
@@ -252,7 +289,7 @@ def py_extract(src: str, path: str):
     lines = src.split("\n")
     defs = [dict(kind="file", name=Path(path).stem, qual="", line=1, end=len(lines),
                  doc=(ast.get_docstring(tree) or "")[:600], body="")]
-    imports, uses = [], []
+    imports, uses, constants = [], [], set()
 
     def target(node):
         if isinstance(node, ast.Name):
@@ -261,7 +298,29 @@ def py_extract(src: str, path: str):
             return node.attr, node.value.id if isinstance(node.value, ast.Name) else "?"
         return None, None
 
-    def walk(node, quals, in_class):
+    def typed(scope, outer):
+        """The variables of `scope`, a function or the module, whose class its text states: an annotated parameter, or a
+        name bound once, to a call of a capitalized name. `outer` holds the enclosing scope's."""
+        args = getattr(scope, "args", None)
+        params = [*args.posonlyargs, *args.args, *args.kwonlyargs] if args else []
+        bound = {a.arg: [a.annotation] for a in params}
+        stack = list(ast.iter_child_nodes(scope))
+        while stack:
+            node = stack.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                continue
+            stack += ast.iter_child_nodes(node)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                    and isinstance(node.value, ast.Call):
+                bound.setdefault(node.targets[0].id, []).append(node.value.func)
+                stack.remove(node.targets[0])
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                bound.setdefault(node.id, []).append(None)
+        kept = {k: v for k, v in outer.items() if k not in bound}
+        return {**kept, **{k: v[0].id for k, v in bound.items()
+                           if len(v) == 1 and isinstance(v[0], ast.Name) and v[0].id[:1].isupper()}}
+
+    def walk(node, quals, in_class, types):
         for child in ast.iter_child_nodes(node):
             src_qual = ".".join(quals)
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -277,8 +336,8 @@ def py_extract(src: str, path: str):
                     if name:
                         uses.append((qual, name, recv, "inherits", child.lineno))
                 for dec in child.decorator_list:
-                    walk(ast.Expr(dec), quals, in_class)
-                walk(child, quals + [child.name], is_class)
+                    walk(ast.Expr(dec), quals, in_class, types)
+                walk(child, quals + [child.name], is_class, types if is_class else typed(child, types))
             elif isinstance(child, ast.Import):
                 for a in child.names:
                     imports.append((a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0], None))
@@ -287,15 +346,25 @@ def py_extract(src: str, path: str):
                 for a in child.names:
                     imports.append((a.asname or a.name, module, a.name))
             else:
+                if isinstance(child, (ast.Assign, ast.AnnAssign)) and isinstance(node, (ast.Module, ast.ClassDef)):
+                    for t in child.targets if isinstance(child, ast.Assign) else [child.target]:
+                        qual = ".".join(quals + [t.id]) if isinstance(t, ast.Name) and CONSTANT.fullmatch(t.id) else ""
+                        if qual and qual not in constants:
+                            constants.add(qual)
+                            end = getattr(child, "end_lineno", child.lineno)
+                            defs.append(dict(kind="constant", name=t.id, qual=qual, line=child.lineno, end=end, doc="",
+                                             body=body_words(lines, child.lineno, end)))
                 if isinstance(child, ast.Call):
                     name, recv = target(child.func)
                     if name:
-                        uses.append((src_qual, name, recv, "calls", child.lineno))
+                        uses.append((src_qual, name, types.get(recv, recv), "calls", child.lineno))
                 elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
                     uses.append((src_qual, child.id, None, "uses", child.lineno))
-                walk(child, quals, in_class)
+                elif isinstance(child, ast.Attribute) and CONSTANT.fullmatch(child.attr) and isinstance(child.value, ast.Name):
+                    uses.append((src_qual, child.attr, child.value.id, "uses", child.lineno))
+                walk(child, quals, in_class, types)
 
-    walk(tree, [], False)
+    walk(tree, [], False, typed(tree, {}))
     return defs, imports, uses
 
 
@@ -684,11 +753,16 @@ def link(db):
                     return cand
         return None
 
-    def imported(importer, local):
-        """The node an imported name stands for, and the file it comes from."""
-        if local not in imports.get(importer, {}):
-            return None, None
-        module, name = imports[importer][local]
+    def imported(importer, local, passed=()):
+        """The node an imported name stands for, and the file it comes from. A name the module only passes on, imported
+        there by name or by `*`, is followed to where it is defined; `passed` holds the files already followed."""
+        known = imports.get(importer, {})
+        if local not in known:
+            if "*" not in known or not passed:
+                return None, None
+            star = module_file(importer, known["*"][0])
+            return (by_qual.get((star, local)), star) if (star, local) in by_qual else (None, None)
+        module, name = known[local]
         target = module_file(importer, module)
         if name is None:
             return (file_node.get(target), target) if target else (None, None)
@@ -696,13 +770,35 @@ def link(db):
             hit = by_qual.get((target, name)) or by_qual.get((target, local))
             if hit:
                 return hit, target
+            if lang_of.get(importer) == "python" and target not in passed:
+                hit, source = imported(target, name, (*passed, importer, target))
+                if hit:
+                    return hit, source
         sub = module_file(importer, f"{module}.{name}" if not module.endswith(".") else module + name)
         if sub:
             return file_node[sub], sub
         return (file_node.get(target), target) if target and name == "default" else (None, None)
 
-    def guess(importer, name, kinds):
-        cands = [c for c in by_name.get(name, []) if c[1] in kinds]
+    def guess(importer, name, kinds, recv=None):
+        """The project's own definitions a call may mean, by its name alone. None for a call that cannot reach one: in
+        Python a bare name neither defined nor imported is a builtin unless the file imports `*`, a receiver imported
+        from outside the project stays outside, and any other receiver is an object, whose method may be a builtin's, as
+        in JavaScript and Kotlin."""
+        lang, known = lang_of.get(importer), imports.get(importer, {})
+        if lang == "python":
+            if recv is None and "*" not in known:
+                return []
+            if recv is not None and recv not in known:
+                if name in BUILTIN_METHODS:
+                    return []
+                kinds = ("method",)
+            elif recv is not None and imported(importer, recv)[1] is None:
+                return []
+        elif lang in SCRIPT_LANGS and recv is not None and recv not in known and (
+                recv in JS_GLOBALS or name in SCRIPT_METHODS):
+            return []
+        cands = [c for c in by_name.get(name, [])
+                 if c[1] in kinds and FAMILY.get(lang_of[c[2]], lang_of[c[2]]) == FAMILY.get(lang, lang)]
         if not is_test(importer):
             cands = [c for c in cands if not is_test(c[2])] or cands
         same_dir = [c for c in cands if os.path.dirname(c[2]) == os.path.dirname(importer)]
@@ -747,7 +843,8 @@ def link(db):
             if rel == "links" or "/" in name or os.path.splitext(name)[1].lower() in (*CODE, *TEXT_DOCS):
                 path = name.split("::")[0].lstrip("./")
                 near = os.path.normpath(os.path.join(os.path.dirname(file), name.split("::")[0])).replace(os.sep, "/")
-                hits = [f for f in (near, path) if f in file_node] or [f for f in file_node if f.endswith("/" + path)]
+                hits = [f for f in (near, path) if f in file_node] or [
+                    f for f in stems.get(path.split("/")[-1], []) if f.endswith("/" + path)]
                 if len(hits) == 1 or (hits and hits[0] in (near, path)):
                     symbol = by_qual.get((hits[0], name.split("::")[1].rstrip("()"))) if "::" in name else None
                     add(source, symbol or file_node[hits[0]], "mentions", "EXTRACTED", line)
@@ -780,8 +877,6 @@ def link(db):
                 for dst, conf in guess(file, name, ("function", "class")):
                     add(source, dst, rel, conf, line)
             continue
-        if rel == "uses":
-            continue
         hit = None
         if recv in ("self", "this", "cls"):
             chain = src.split(".")
@@ -796,8 +891,8 @@ def link(db):
                     hit = by_qual.get((target, name if orig is None or node == file_node.get(target) else f"{orig}.{name}"))
         if hit is not None:
             add(source, hit, rel, "EXTRACTED", line)
-        else:
-            for dst, conf in guess(file, name, ("method", "function")):
+        elif rel != "uses":
+            for dst, conf in guess(file, name, ("method", "function"), recv):
                 add(source, dst, rel, conf, line)
     code_files = {i for f, i in file_node.items() if lang_of[f] != "doc"}
     about = {file_of[s] for (s, d, rel) in edges if rel == "mentions" and d in code_files}
@@ -909,6 +1004,17 @@ def attempt(root: Path, rel: str, kind: str):
         return e
 
 
+def attempts(root: Path, todo):
+    """`attempt` on each (path, stat, kind) of `todo`, in order; more than READ_ALONE files are shared among READ_JOBS
+    processes."""
+    tasks = [[root] * len(todo), [t[0] for t in todo], [t[2] for t in todo]]
+    if len(todo) <= READ_ALONE or READ_JOBS < 2:
+        return list(map(attempt, *tasks))
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(READ_JOBS) as pool:
+        return list(pool.map(attempt, *tasks, chunksize=20))
+
+
 def stamp(db, root, **values):
     for key, value in {"root": root, "indexed_at": int(time.time()), **values}.items():
         db.execute("insert or replace into meta values(?,?)", (key, str(value)))
@@ -952,7 +1058,8 @@ def read_text(root: Path, full: bool):
         pending = str(sum(1 for w in waiting if not w[2]))
         told = db.execute("select value from meta where key='pending'").fetchone() or ("0",)
         if todo or gone:
-            read = [(rel, stat, kind, attempt(root, rel, kind)) for rel, stat, kind in sorted(todo)]
+            todo.sort()
+            read = [(*t, result) for t, result in zip(todo, attempts(root, todo))]
             for rel in gone:
                 drop_file(db, rel)
             skipped = 0
@@ -1163,7 +1270,8 @@ def find(root, query, limit):
     if not db.execute("select 1 from nodes limit 1").fetchone():
         print("The index is not built yet (a first build runs in the background); retry in a minute.")
         return 2
-    rows = search(db, query, limit)
+    ranked = search(db, query, limit + BELOW_FILES * PER_FILE)
+    rows = ranked[:limit]
     if not rows:
         unread = db.execute("select count(*) from unread").fetchone()[0]
         more = [f"note: {unread} file{'s' if unread > 1 else ''} could not be read; `graph.py status` says why"] if unread else []
@@ -1175,10 +1283,30 @@ def find(root, query, limit):
         doc = (sentence(db, root, r, terms) if r[1] in ("file", "section", "part") else "") or re.sub(r"\s+", " ", r[6] or "")[:90]
         lines.append(where(db, r) + (f"  - {doc}" if doc else ""))
     print(clip(lines + note(db, state)))
+    shown = {r[4] for r in rows}
+    below = list(dict.fromkeys(r[4] for r in ranked[limit:] if r[4] not in shown))[:BELOW_FILES]
+    if below:
+        print("also: " + by_folder(below))
     return 0
 
 
-def impact(root, token, depth):
+def by_folder(paths):
+    folders = {}
+    for p in paths:
+        folder, _, name = p.rpartition("/")
+        folders.setdefault(folder, []).append(name)
+    return "; ".join((f"{f}/: " if f else "") + ", ".join(names) for f, names in folders.items())
+
+
+def grouped(rows, most):
+    """(a line a file with its callers as `name:line`, how many of `rows` are left out past `most`)."""
+    by_file = {}
+    for r in sorted(rows[:most], key=lambda r: (is_test(r[4]), r[4], r[5])):
+        by_file.setdefault(r[4], []).append(f"{r[3] or '<module>'}:{r[5]}" + ("" if r[6] == "EXTRACTED" else "?"))
+    return [f"  {f}  {', '.join(names)}" for f, names in by_file.items()], len(rows) - len(rows[:most])
+
+
+def impact(root, token, depth, every=False):
     db, state = refresh(root)
     if state == "loose":
         print(LOOSE)
@@ -1219,13 +1347,21 @@ def impact(root, token, depth):
     direct = [r for r in direct if r[0] not in ids]
     code = [r for r in direct if not is_test(r[4])]
     tests = {r[4] for r in direct if is_test(r[4])}
-    lines.append(f"direct callers: {len(code)} in code, {len(tests)} test files")
-    for r in code[:14]:
-        tag = "" if r[6] == "EXTRACTED" else "  (INFERRED: name match only)"
-        verb = "" if r[7] == "calls" else f" [{r[7]}]"
-        lines.append(f"  {r[4]}:{r[5]}  {r[3] or '<module>'}{verb}{tag}")
-    if len(code) > 14:
-        lines.append(f"  (+{len(code) - 14} more)")
+    in_tests = [r for r in direct if is_test(r[4])]
+    guessed = any(r[6] != "EXTRACTED" for r in direct)
+    if len(code) <= CALLER_LINES:
+        lines.append(f"direct callers: {len(code)} in code, {len(in_tests)} in tests" + (", all listed" if direct else ""))
+        for r in code:
+            tag = "" if r[6] == "EXTRACTED" else "  (INFERRED: name match only)"
+            verb = "" if r[7] == "calls" else f" [{r[7]}]"
+            lines.append(f"  {r[4]}:{r[5]}  {r[3] or '<module>'}{verb}{tag}")
+        shown = grouped(in_tests, CALLERS_SHOWN if not every else None)
+    else:
+        shown = grouped(code + in_tests, CALLERS_SHOWN if not every else None)
+        lines.append(f"direct callers: {len(code)} in code, {len(in_tests)} in tests, "
+                     + (f"{CALLERS_SHOWN} shown (add --all for the rest)" if shown[1] else "all listed")
+                     + ("; ? marks a guess by name only" if guessed else ""))
+    lines += shown[0]
     seen, frontier, far = set(ids) | {r[0] for r in direct}, {r[0] for r in direct}, []
     for _ in range(max(0, depth - 1)):
         if not frontier:
@@ -1249,6 +1385,7 @@ def impact(root, token, depth):
         lines.append("tests that reach it: " + ", ".join(shown[:6]) + (f" (+{len(shown) - 6})" if len(shown) > 6 else ""))
     else:
         lines.append("tests that reach it: none found")
+    lines += twins(root, db, target[4])
     file_id = db.execute("select id from nodes where file=? and kind='file'", (target[4],)).fetchone()
     marks = ",".join("?" * len(ids))
     docs = db.execute(
@@ -1266,7 +1403,7 @@ def impact(root, token, depth):
             "select d.path from files d join files c on c.cluster=d.cluster where c.path=? and d.kind in ('doc','bin') "
             "order by d.path limit 4", (target[4],))]
         lines.append("documents: none name it" + (f"; its subsystem's documents: {', '.join(near)}" if near else ""))
-    print(clip(lines + note(db, state)))
+    print(clip(lines + note(db, state), CALLER_CHARS if every is False else 10 ** 9))
     return 0
 
 
@@ -1333,6 +1470,7 @@ def file_impact(root, db, state, file, kind, part):
         named = db.execute(
             "select distinct n.file, n.line, n.qual, e.conf from edges e join nodes n on n.id=e.src join nodes t "
             "on t.id=e.dst where e.rel='mentions' and t.file=? order by n.file, n.line", (file,)).fetchall()
+        lines += twins(root, db, file)
         lines.append(f"documents: {len({d[0] for d in named})} name it or its symbols")
         lines += [f"  {d[0]}:{d[1]}  {heading(d[2]) or '(top)'}" + ("" if d[3] == "EXTRACTED" else "  (INFERRED)")
                   for d in named[:6]]
@@ -1503,7 +1641,7 @@ def setup():
 def spans(root, db, rel):
     """[(qual, line, end)] of the functions, methods and classes of a code file as it stands on disk; as the index has
     them when the file is unchanged or does not parse now."""
-    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class') "
+    stored = db.execute("select qual, line, end from nodes where file=? and kind in ('function','method','class','constant') "
                         "order by line", (rel,)).fetchall()
     st = os.stat(Path(root) / rel)
     if db.execute("select 1 from files where path=? and mtime=? and size=?", (rel, st.st_mtime_ns, st.st_size)).fetchone():
@@ -1520,6 +1658,158 @@ def spans(root, db, rel):
         return [tuple(x) for x in json.loads(r.stdout)] or stored
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return stored
+
+
+def family(suffix):
+    lang = CODE.get(suffix.lower())
+    return FAMILY.get(lang, lang)
+
+
+def copies(root, db, file):
+    """[(path, how it differs)] of the code files that are the same work as `file`: the same name and most lines alike,
+    or the same name in another language with symbols in common, or with none when other files of the two folders are
+    such a pair."""
+    plain = lambda s: re.sub(r"[\W_]", "", s.lower())
+    suffix, stem = Path(file).suffix, plain(Path(file).stem)
+    code = [p for (p,) in db.execute("select path from files where kind='code' and path!=? order by path", (file,))]
+    alike = [p for p in code if plain(Path(p).stem) == stem]
+    if not alike:
+        return []
+    text = lambda p: [x.rstrip() for x in (Path(root) / p).read_text(encoding="utf-8", errors="replace").splitlines()]
+    names = lambda p: {plain(n) for (n,) in db.execute("select name from nodes where file=? and kind in "
+                                                       "('function','method','class','constant')", (p,)) if len(n) > 3}
+    count = lambda c: sum(c.values())
+    place = lambda p: (p.rpartition("/")[0], os.path.splitext(p)[1])
+    folders, known = {}, {}
+
+    def ported(p):
+        if not folders:
+            for x in code:
+                folders.setdefault(place(x), []).append((plain(Path(x).stem), x))
+        known_names = lambda x: known[x] if x in known else known.setdefault(x, names(x))
+        there = {}
+        for other, x in folders[place(p)]:
+            there.setdefault(other, []).append(x)
+        return any(len(known_names(x) & known_names(y)) >= COPY_NAMES
+                   for other, x in folders.get(place(file), []) if other != stem for y in there.get(other, []))
+
+    out = []
+    with contextlib.suppress(OSError):
+        mine, my_names = text(file), names(file)
+        lines = Counter(x.strip() for x in mine if x.strip())
+        for p in alike:
+            if Path(p).suffix != suffix:
+                shared = len(my_names & names(p))
+                if shared >= COPY_NAMES:
+                    out.append((p, f"another language, {shared} names in common"))
+                elif ported(p):
+                    out.append((p, f"another language, {shared or 'no'} name{'' if shared == 1 else 's'} in common, "
+                                   "but the files beside both are ports"))
+                continue
+            theirs = text(p)
+            other = Counter(x.strip() for x in theirs if x.strip())
+            size, same = max(count(lines), count(other)), count(lines & other)
+            if min(count(lines), count(other)) < COPY_LINES or same < COPY_ALIKE * size:
+                continue
+            n = size - same
+            out.append((p, "identical" if theirs == mine else
+                        f"{n} of {size} lines {'differs' if n == 1 else 'differ'}" if n else "same lines, other order or indent"))
+    return out
+
+
+def copy_lines(found):
+    return [f"  {p}  {how}" for p, how in found[:COPIES_SHOWN]] + (
+        [f"  (+{len(found) - COPIES_SHOWN} more)"] if len(found) > COPIES_SHOWN else [])
+
+
+def copy_note(root, db, file, found):
+    """The copies of `file` for an agent about to compare them: the lines that differ when they are few, else the
+    functions they are in and the command that shows them."""
+    raw = lambda p: (Path(root) / p).read_bytes()
+    text = lambda b: [x.rstrip() for x in b.decode("utf-8", "replace").splitlines()]
+    mine = raw(file)
+    lines, crlf, groups = text(mine), b"\r\n" in mine, {}
+    mixed = False
+    for p, how in found[:COPIES_SHOWN]:
+        theirs = raw(p) if Path(p).suffix == Path(file).suffix else None
+        mixed |= theirs is not None and (b"\r\n" in theirs) != crlf
+        groups.setdefault((how, tuple(text(theirs)) if theirs is not None else p), []).append(p)
+    out = [f"Code graph: {file} has {len(found)} {'copies' if len(found) > 1 else 'copy'} in this project"
+           + (" (some end lines with CRLF and some with LF, which is left out here; `diff` needs --strip-trailing-cr):"
+              if mixed else ":")]
+    for (how, theirs), paths in groups.items():
+        head = f"  {', '.join(paths)}  {how}"
+        if " differ" not in how:
+            out.append(head)
+            continue
+        changed = []
+        if int(how.split()[0]) <= DIFF_LINES:
+            for tag, a, b, c, d in difflib.SequenceMatcher(None, lines, theirs).get_opcodes():
+                if tag != "equal":
+                    changed += [(n + 1, "-", lines[n]) for n in range(a, b) if lines[n]]
+                    changed += [(n + 1, "+", theirs[n]) for n in range(c, d) if theirs[n]]
+        if 0 < len(changed) <= DIFF_LINES:
+            out += [head + ":", *(f"    {n}{sign} {x[:DIFF_WIDTH]}" for n, sign, x in changed)]
+            continue
+        names = []
+        for p, here, there in ((file, lines, theirs), (paths[0], theirs, lines)):
+            other = {x.strip() for x in there}
+            own = [n for n, x in enumerate(here, 1) if x.strip() and x.strip() not in other]
+            names += [name for name, at, end in db.execute(
+                "select name, line, end from nodes where file=? and kind in ('function','method') order by line", (p,))
+                if any(at <= n <= end for n in own)]
+        names = list(dict.fromkeys(names))
+        out.append(head + (f", in {', '.join(names[:8])}" + (f" (+{len(names) - 8} more)" if len(names) > 8 else "")
+                           if names else "")
+                   + f": `git diff --no-index --ignore-cr-at-eol {shlex.quote(file)} {shlex.quote(paths[0])}`")
+    if len(found) > COPIES_SHOWN:
+        out.append(f"  (+{len(found) - COPIES_SHOWN} more)")
+    return out
+
+
+def twins(root, db, file):
+    found = copies(root, db, file)
+    return [f"copies: {len(found)} of its file", *copy_lines(found)] if found else []
+
+
+def opened_code(root, cwd, call):
+    """The code files under `root` a finished Read or shell call showed."""
+    given = call.get("tool_input") or {}
+    if call.get("tool_name") == "Read":
+        paths = [str(given.get("file_path") or "")]
+    elif call.get("tool_name") in ("Bash", "PowerShell") and OPENS.search(str(given.get("command") or "")):
+        command = str(given["command"])
+        folders = ["", *SHELL_FOLDER.findall(command)]
+        paths = [os.path.join(cwd, f, p) for p in SHELL_PATH.findall(command) for f in folders]
+    else:
+        return []
+    out = []
+    for p in paths:
+        if os.path.splitext(p)[1].lower() in CODE:
+            with contextlib.suppress(ValueError, OSError):
+                if Path(p).is_file():
+                    out.append(Path(p).resolve().relative_to(Path(root).resolve()).as_posix())
+    return list(dict.fromkeys(out))
+
+
+def compared_code(db, call):
+    """The code files a shell command compares or a `find` of this script answered with. A command may keep the folder
+    and the name apart, as a loop does, so a file counts when both are in it."""
+    command = str((call.get("tool_input") or {}).get("command") or "").replace("\\", "/")
+    if call.get("tool_name") not in ("Bash", "PowerShell"):
+        return []
+    if RUNS_FIND.search(command):
+        said = call.get("tool_response")
+        said = str(said.get("stdout") or "") if isinstance(said, dict) else str(said or "")
+        known = {p for (p,) in db.execute("select path from files where kind='code'")}
+        return [p for p in dict.fromkeys(FOUND_FILE.findall(said)) if p in known]
+    if not COMPARES.search(command):
+        return []
+    has = lambda word: re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", command)
+    named = [p for (p,) in db.execute("select path from files where kind='code' order by path")
+             if "/" in p and Path(p).stem in command and has(Path(p).stem) and has(p.rpartition("/")[0])]
+    stems = Counter(Path(p).stem for p in named)
+    return [p for p in named if stems[Path(p).stem] > 1]
 
 
 def before_edit(root, event):
@@ -1548,8 +1838,18 @@ def before_edit(root, event):
     inner = [r for r in hit if not any(o is not r and r[1] <= o[1] and o[2] <= r[2] for o in hit)]
     session, now, out = str(event.get("session_id") or ""), int(time.time()), []
     db.execute("delete from told where at<?", (now - TOLD_SECONDS,))
+    same = []
+    for p, how in copies(root, db, rel):
+        with contextlib.suppress(OSError):
+            if Path(p).suffix == Path(rel).suffix and old in (Path(root) / p).read_text(
+                    encoding="utf-8", errors="replace").replace("\r\n", "\n"):
+                same.append((p, how))
+    if same and db.execute("insert or ignore into told values(?,?,?)",
+                           (session, f"copy:{rel}::{inner[0][0] if inner else ''}", now)).rowcount:
+        out += [f"Code graph: the text this edit changes in {rel} is also in its copies; change them too if it should hold there:",
+                *copy_lines(same)]
     for qual, _, _ in inner:
-        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class')",
+        found = db.execute("select id from nodes where file=? and qual=? and kind in ('function','method','class','constant')",
                            (rel, qual)).fetchone()
         if not found:
             continue
@@ -1577,9 +1877,81 @@ def before_edit(root, event):
     say(out)
 
 
-def say(out):
+def after_batch(raw):
+    """What the reads and searches of a finished tool batch left out: the copies of a code file just opened, compared or
+    found; for a function, class or method only one place defines, the definition and callers in files the search's result does not name. Each name is told once a session; a failure
+    ends silently, as in `hook`."""
+    try:
+        event = json.loads(raw.decode("utf-8", "replace"))
+        root = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
+        if not root or not Path(root).is_dir() or os.environ.get(CHILD):
+            return
+        asked, opened_now = [], []
+        for call in event.get("tool_calls") or []:
+            opened_now += opened_code(root, event.get("cwd") or root, call)
+            given = call.get("tool_input") or {}
+            if call.get("tool_name") == "Grep":
+                patterns = [str(given.get("pattern") or "")]
+            elif call.get("tool_name") in ("Bash", "PowerShell"):
+                patterns = ["".join(m) for m in SEARCH_COMMAND.findall(str(given.get("command") or ""))]
+            else:
+                continue
+            seen = json.dumps([given, call.get("tool_response")], ensure_ascii=False)
+            asked += [(name, seen) for p in patterns for name in SEARCH_NAME.findall(p) if CODE_SHAPED.search(name)]
+        shell = [c for c in event.get("tool_calls") or [] if c.get("tool_name") in ("Bash", "PowerShell")
+                 and re.search(f"{COMPARES.pattern}|{RUNS_FIND.pattern}", str((c.get("tool_input") or {}).get("command") or ""))]
+        db = connect(root, create=False, wait=HOOK_WAIT) if asked or opened_now or shell else None
+        if db is None:
+            return
+        for call in shell:
+            opened_now += compared_code(db, call)
+        session, now, out = str(event.get("session_id") or ""), int(time.time()), []
+        groups = 0
+        for file in dict.fromkeys(opened_now):
+            if groups == COPY_GROUPS:
+                break
+            if db.execute("select 1 from told where session=? and symbol=?", (session, f"copies:{file}")).fetchone():
+                continue
+            found = copies(root, db, file)
+            if found:
+                db.executemany("insert or ignore into told values(?,?,?)",
+                               [(session, f"copies:{p}", now) for p in (file, *(p for p, _ in found))])
+                out += copy_note(root, db, file, found)
+                groups += 1
+        notes = 0
+        for name, seen in dict(asked).items():
+            found = [r for r in exact(db, name) if not is_test(r[4])]
+            if len(found) != 1:
+                continue
+            node, _, _, qual, file, line = found[0][:6]
+            callers = [c for c in db.execute(
+                "select n.file, min(e.line), n.qual from edges e join nodes n on n.id=e.src where e.dst=? and n.file!=? "
+                "and e.rel in ('calls','uses','inherits') and e.conf='EXTRACTED' and n.kind!='section' "
+                "group by n.file, n.qual order by n.file, e.line", (node, file)) if Path(c[0]).name not in seen]
+            hidden = Path(file).name not in seen
+            shown = {family("." + e) for e in SHOWS_CODE.findall(seen)}
+            if hidden and (shown and family(Path(file).suffix) not in shown or found[0][1] == "constant" and not callers):
+                continue
+            if not (callers or hidden) or db.execute("insert or ignore into told values(?,?,?)",
+                                                     (session, f"search:{file}::{qual}", now)).rowcount == 0:
+                continue
+            out.append(f"Code graph: {qual} is defined at {file}:{line}" + (
+                "; also used where this search did not show:" if callers else ""))
+            out += [f"  {f}:{at}  {q or '<module>'}" for f, at, q in callers[:SEARCH_CALLERS]]
+            if len(callers) > SEARCH_CALLERS:
+                out.append(f"  (+{len(callers) - SEARCH_CALLERS} more: `impact {file}::{qual}`)")
+            notes += 1
+            if notes == SEARCH_NOTES:
+                break
+        db.commit()
+        say(out, "PostToolBatch")
+    except Exception:
+        return
+
+
+def say(out, event="PreToolUse"):
     if out:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(out)}},
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(out)}},
                          ensure_ascii=False))
 
 
@@ -1597,21 +1969,6 @@ def before_doc_edit(root, db, rel, tool, session):
              + ", ".join(f"`{g}`" for g in gone[:8]) + ". Fix them, or say in the text that they are planned."])
 
 
-def for_subagent(root, event):
-    """A subagent that can run a shell gets the rule too, once the index holds code or documents: no refresh, the
-    session's own runs."""
-    sys.path.append(str(HERE))
-    import agents
-    if not agents.has_shell(event.get("agent_type"), event.get("cwd")):
-        return
-    db = connect(root, create=False)
-    if db is None or not db.execute("select 1 from meta where key='indexed_at'").fetchone() \
-            or not db.execute("select 1 from files limit 1").fetchone():
-        return
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart",
-                                             "additionalContext": RULE.format(script=Path(__file__).resolve().as_posix())}}))
-
-
 def hook():
     """A hook must never break a session, so every failure ends silently."""
     try:
@@ -1624,8 +1981,6 @@ def hook():
             return
         if event.get("hook_event_name") == "PreToolUse":
             return before_edit(root, event)
-        if event.get("hook_event_name") == "SubagentStart":
-            return for_subagent(root, event)
         flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0
         subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "index", root],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -1679,7 +2034,7 @@ def main(argv):
 
     root_opt = option("--root", None)
     limit, depth, full = int(option("--limit", 8)), int(option("--depth", 2)), "--full" in rest
-    args = [a for a in rest if a != "--full"]
+    args = [a for a in rest if a not in ("--full", "--all")]
     if command in ("index", "status"):
         root = Path(args[0] if args else root_opt or os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
     else:
@@ -1705,7 +2060,7 @@ def main(argv):
         print(json.dumps([(d["qual"], d["line"], d["end"]) for d in got[0][1:]] if isinstance(got, tuple) else []))
         return 0
     if command in ("find", "impact") and args:
-        return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth)
+        return find(root, " ".join(args), limit) if command == "find" else impact(root, args[0], depth, "--all" in rest)
     print(__doc__)
     return 1
 

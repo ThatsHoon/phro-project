@@ -163,6 +163,9 @@ OCR_CHECK_PSM = 11         # Tesseract page segmentation mode (sparse text) of t
 #                            a picture is checked against
 OCR_CHECK_WORDS = 3        # words that check read needs for its agreement to count; under it (a short label Tesseract
 #                            misses) the Windows read stands
+OCR_CHECK_SAMPLE = 25      # words from the middle of a picture with more of them that Tesseract kor checks first
+OCR_CHECK_SURE = 0.1       # agreement of that first check from which the whole picture is not read; 2026-12-22, 33
+#                            pictures over 25 words: none with a whole agreement under OCR_AGREE reached it, 30 did
 OCR_AGREE = 0.05           # share of a checked picture read's in-word character pairs the check read also holds, under
 #                            which the picture is doubtful; 2026-11-26 corpus, 37 Windows picture reads written (one
 #                            Korean pdf's screenshots): text too small for either engine 0.00-0.03, the rest 0.09-1.00

@@ -17,8 +17,9 @@ from them is a stream that cannot be read). What comes back is what the object s
     package, read whole (`document`) and quoted. The caller places it where it would place tables; nothing of it is
     charged to CHART_TOTAL;
   * ("bad", "", frozenset()): an equation that cannot be read or does not convert;
-  * None: anything else (a PDF's CONTENTS, a packager's Ole10Native, bytes that are no container, an object whose
-    parser failed). The caller keeps the object's preview picture and counts it
+    A PDF or RTF file kept in CONTENTS, and a file a packager's Ole10Native holds, are read so too when the reader takes
+    their kind;
+  * None: anything else (bytes that are no container, another kind of file, an object whose parser failed). The caller keeps the object's preview picture and counts it
     under object.
 
 A document has one `Objects` (`of(ctx)`), whatever reads through it: EMBED_OBJECTS at most, the sheets of every
@@ -49,7 +50,9 @@ ReadError ends the document, as it does everywhere.
 import contextlib
 import copy
 import struct
+import tempfile
 import time
+from pathlib import Path
 
 from . import images, limits, officeart
 from .containers import vba
@@ -61,6 +64,7 @@ from .model import Cell, Context, Doc, Equation, NoteRef, Para, Quote, Section, 
 NATIVE = "Equation Native"
 _PACKAGES = ("Package", "package_stream", "EmbeddedOdf")
 _COMP_OBJ = "\x01CompObj"
+_CONTENTS, _PACKAGED = "CONTENTS", "\x01Ole10Native"
 _PRESENTATION, _CF_DIB = "\x02OlePres000", 8
 _COMP_OBJ_MAX = 4096  # bytes of a CompObj stream read to find MS Graph's ProgID
 _SKIP = ("damaged", "too_large", "unsupported", "encrypted")
@@ -334,6 +338,14 @@ def _storage(cf, ctx, sheets):
     if cf.exists("PowerPoint Document"):
         from .formats import ppt
         return document(lambda own: ppt.read_compound(cf, own), ctx, "PowerPoint presentation")
+    if cf.exists(_CONTENTS) and cf.size(_CONTENTS) <= limits.EMBED_BYTES:
+        data = cf.read(_CONTENTS)
+        for mark, ext in ((b"%PDF-", "pdf"), (b"{\\rtf", "rtf")):
+            if data.startswith(mark):
+                return _file(data, ext, f"{ext.upper()} document", ctx)
+    if cf.exists(_PACKAGED) and cf.size(_PACKAGED) <= limits.EMBED_BYTES:
+        held = packaged(cf.read(_PACKAGED))
+        return _file(held[1], Path(held[0]).suffix[1:].lower(), f"file {held[0]}", ctx) if held else None
     if cf.exists("Workbook") or cf.exists("Book"):
         own = of(ctx).inner()
         vba.compound(cf, own, "_VBA_PROJECT_CUR/")
@@ -356,6 +368,37 @@ def _storage(cf, ctx, sheets):
     if cf.exists(_COMP_OBJ) and cf.size(_COMP_OBJ) <= _COMP_OBJ_MAX and b"MSGraph" in cf.read(_COMP_OBJ):
         return CHART
     return None
+
+
+def packaged(data: bytes) -> tuple | None:
+    """(name, bytes) of the file a packager object's Ole10Native stream holds: its size, u16 2, a label and the
+    source path as 8-bit strings, two u16, the temporary path after its length, then the file after its. None for a
+    stream laid out another way."""
+    try:
+        if struct.unpack_from("<H", data, 4)[0] != 2:
+            return None
+        at = data.index(b"\0", 6)
+        label = data[6:at].decode("cp949", "replace")
+        at = data.index(b"\0", at + 1) + 5
+        at += 4 + struct.unpack_from("<I", data, at)[0]
+        size = struct.unpack_from("<I", data, at)[0]
+    except (struct.error, ValueError):
+        return None
+    held = data[at + 4:at + 4 + size]
+    name = " ".join(label.replace("\\", "/").rsplit("/", 1)[-1].split())
+    return (name, held) if name and len(held) == size else None
+
+
+def _file(data: bytes, ext: str, what: str, ctx):
+    """The "document" object of a whole file, read by the parser its extension names; None for one the reader does not
+    take."""
+    from . import BUILT, parse
+    if ext not in BUILT:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / f"object.{ext}"
+        path.write_bytes(data)
+        return document(lambda own: parse(path, own), ctx, what)
 
 
 def _tables(blocks) -> list:

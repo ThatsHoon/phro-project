@@ -176,6 +176,10 @@ def test_ended_line_ends_paragraph():
     assert _paras("Here is a numbered list:", "1) Number bullet 1", "2) Number bullet 2", "3) Number bullet 3") == [
         "Here is a numbered list:", "1) Number bullet 1", "2) Number bullet 2", "3) Number bullet 3"]
     assert _paras("• Bullet one", "• Bullet two") == ["• Bullet one", "• Bullet two"]
+    for marks in ("--", "ㅇㅇ", "※※", ("가.", "나."), ("①첫째", "②둘째")):
+        items = [f"{mark} item of the list" for mark in marks]
+        assert _paras(*items) == items, items
+    assert _paras("앞 문장이 여기에서 끝나지 않습니", "다. 그리고 다음 문장이 이어집니다") != ["앞 문장이 여기에서 끝나지 않습니", "다. 그리고 다음 문장이 이어집니다"]
 
 
 def test_piece_that_goes_on_along_the_line_stays_in_its_paragraph():
